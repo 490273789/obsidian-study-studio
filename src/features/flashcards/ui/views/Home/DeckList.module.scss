@@ -97,6 +97,8 @@
 /* ── Hero adjustments ────────────────────────────────────────────────────── */
 
 .overview {
+	/* Keep the expanded footprint at its content height in the scrollable page body. */
+	flex: 0 0 auto;
 	min-width: 0;
 	border: 1px solid color-mix(in srgb, var(--fc-primary) 26%, var(--fc-line));
 	border-radius: var(--fc-radius-lg);
@@ -325,10 +327,6 @@
 	.overview .overviewFootprint {
 		padding: var(--fc-space-2) var(--fc-space-3);
 	}
-
-	.modeGuide {
-		display: none;
-	}
 }
 
 /* ── Workspace ───────────────────────────────────────────────────────────── */
@@ -406,23 +404,6 @@
 	color: var(--fc-muted);
 	font-size: var(--fc-font-xs);
 	font-variant-numeric: tabular-nums;
-}
-
-.modeGuide {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: var(--fc-space-1) var(--fc-space-3);
-	padding: 0 var(--fc-space-2) var(--fc-space-2);
-	color: var(--fc-faint);
-	font-size: var(--fc-font-xs);
-	line-height: var(--fc-line-body);
-
-	> span + span::before {
-		content: "·";
-		margin-inline-end: var(--fc-space-3);
-		color: var(--fc-line-strong);
-	}
 }
 
 .deckList {
@@ -817,7 +798,7 @@
 		:global(body:not(.is-phone)) .workspace {
 			display: grid;
 			grid-template-columns: minmax(0, 1fr) max-content;
-			grid-template-rows: auto auto auto;
+			grid-template-rows: auto auto;
 			gap: 0;
 
 			.deckIndex {
@@ -832,12 +813,8 @@
 				align-items: center;
 			}
 
-			.modeGuide {
-				grid-area: 2 / 1 / 3 / -1;
-			}
-
 			.deckList {
-				grid-area: 3 / 1 / 4 / -1;
+				grid-area: 2 / 1 / 3 / -1;
 			}
 
 			.homeActions {

@@ -482,12 +482,6 @@ export const DeckList = React.memo(function DeckList({
 										</span>
 									</div>
 								</div>
-								<div className={styles.modeGuide}>
-									<span>{t("home.studyGuide")}</span>
-									<span>{t("home.practiceGuide")}</span>
-									<span>{t("home.challengeGuide")}</span>
-								</div>
-
 								<ReorderableList
 									interaction={sorting}
 									language={language}
