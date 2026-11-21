@@ -6,7 +6,11 @@ import { createVideoPlayerFeature } from "../feature";
 import type { PlayerViewMount } from "../ui/playerViewInteraction";
 import type { ShadowingViewBridge } from "../ui/VideoPlayerView";
 
-const captured = vi.hoisted(() => ({ definition: null as unknown, clearDrafts: vi.fn() }));
+const captured = vi.hoisted(() => ({
+	definition: null as unknown,
+	attachCalls: [] as Array<{ view: unknown; doc: Document }>,
+	detachCalls: 0,
+}));
 vi.mock("obsidian", () => ({ Notice: vi.fn(), Platform: { resourcePathPrefix: "app://vault/" } }));
 vi.mock("../../../core/host/reactItemView", () => ({
 	createReactItemView: (definition: unknown) => {
@@ -32,10 +36,13 @@ vi.mock("../obsidian/videoShadowingDesktopAdapter", () => ({
 			getSnapshot: () => ({ enabled: false, cues: [] }),
 			subscribe: () => () => undefined,
 			act: vi.fn(),
-			stopForPresenterLoss: vi.fn(),
-			clearSubtitleDrafts: captured.clearDrafts,
 		};
-		bindPresenterWindow() {}
+		attachPlayerView(view: unknown, doc: Document) {
+			captured.attachCalls.push({ view, doc });
+			return () => {
+				captured.detachCalls++;
+			};
+		}
 		dispose() {}
 	},
 }));
@@ -77,12 +84,13 @@ describe("player view lifetime", () => {
 			const rendered = definition.render({ rootEl, language, resource: first.resource });
 			expect(rendered.props.children.props.shadowing).toBeDefined();
 		}
+		expect(captured.attachCalls).toHaveLength(2);
 		first.dispose();
 		expect(first.resource.view.dispose).toHaveBeenCalledOnce();
 		expect(second.resource.view.dispose).not.toHaveBeenCalled();
-		expect(captured.clearDrafts).not.toHaveBeenCalled();
+		expect(captured.detachCalls).toBe(1);
 		second.dispose();
-		expect(captured.clearDrafts).toHaveBeenCalledOnce();
+		expect(captured.detachCalls).toBe(2);
 		feature.stop();
 	});
 });

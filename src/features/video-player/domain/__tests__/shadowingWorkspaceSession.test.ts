@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import {
-	ShadowSubtitleEditConflict,
-	type ShadowSubtitleEditTarget,
-	type VideoSubtitleJobs,
-} from "../shadowSubtitlesJobs";
+import type { ShadowSubtitleDocument } from "../shadowSubtitles";
+import type { ShadowSubtitleCheckpoint } from "../shadowSubtitlesJobs";
 import { ShadowingWorkspaceSession } from "../shadowingWorkspaceSession";
 import { VideoPlayerRuntime, emptyState } from "../videoPlayerRuntime";
 import type {
@@ -36,6 +33,16 @@ class FakeMedia extends EventTarget implements VideoMediaPort {
 	}
 }
 
+function makeDoc(sourceId: string, cues: ShadowSubtitleDocument["cues"]): ShadowSubtitleDocument {
+	return {
+		sourceId,
+		revision: 1,
+		cues,
+		candidate: null,
+		previous: null,
+	};
+}
+
 function setup(initialEnabled: readonly string[] = ["one", "two"]) {
 	const runtime = new VideoPlayerRuntime({
 		store: { load: emptyState, save: () => undefined, clear: () => undefined },
@@ -54,7 +61,6 @@ function setup(initialEnabled: readonly string[] = ["one", "two"]) {
 		else enabled.delete(id);
 	});
 
-	let jobsListener: (() => void) | null = null;
 	let resolveRead!: (data: ArrayBuffer) => void;
 	const readTake = vi.fn(
 		() =>
@@ -62,10 +68,58 @@ function setup(initialEnabled: readonly string[] = ["one", "two"]) {
 				resolveRead = resolve;
 			}),
 	);
-	const startJob = vi.fn(async () => undefined);
-	const translateSubtitles = vi.fn(async () => undefined);
-	const reloadSource = vi.fn(async (): Promise<void> => undefined);
-	const restore = vi.fn(async () => undefined);
+
+	const documents = new Map<string, ShadowSubtitleDocument>([
+		[
+			"one",
+			makeDoc("one", [
+				{
+					id: "c1",
+					start: 1,
+					end: 3,
+					text: "first",
+					translation: "第一",
+					revision: 1,
+					textEdited: false,
+					translationEdited: false,
+				},
+				{
+					id: "c2",
+					start: 4,
+					end: 6,
+					text: "second",
+					translation: "第二",
+					revision: 1,
+					textEdited: false,
+					translationEdited: false,
+				},
+			]),
+		],
+		["two", makeDoc("two", [])],
+	]);
+	const storeLoad = vi.fn(async (sourceId: string) => {
+		const doc = documents.get(sourceId);
+		return doc ? structuredClone(doc) : null;
+	});
+	const storeSave = vi.fn(async (document: ShadowSubtitleDocument) => {
+		documents.set(document.sourceId, structuredClone(document));
+	});
+	let savedCheckpoints: ShadowSubtitleCheckpoint[] = [];
+	const checkpoints = {
+		load: vi.fn(() => structuredClone(savedCheckpoints)),
+		save: vi.fn((next: ShadowSubtitleCheckpoint[]) => {
+			savedCheckpoints = structuredClone(next);
+		}),
+	};
+	const extract = vi.fn(async () => ({
+		audio: new ArrayBuffer(4),
+		duration: 10,
+		totalDuration: 10,
+		sourceSignature: "src-sig",
+	}));
+	const transcribe = vi.fn(async () => [{ start: 0, end: 2, text: "generated cue" }]);
+	const translate = vi.fn(async (text: string) => `译:${text}`);
+
 	const record: ShadowPracticeRecord = {
 		id: "take-1",
 		sourceId: "one",
@@ -77,59 +131,10 @@ function setup(initialEnabled: readonly string[] = ["one", "two"]) {
 		mimeType: "audio/webm",
 		audioPath: "Study Studio/one/take-take-1.webm",
 	};
+	const reloadRecords = vi.fn(async () => [record]);
 	const saveTake = vi.fn<ShadowPracticeRecordsPort["saveTake"]>(async () => record);
 	const markDifficult = vi.fn<ShadowPracticeRecordsPort["markDifficult"]>(async () => record);
 	const removeRecord = vi.fn(async () => undefined);
-	const cues = [
-		{ id: "c1", start: 1, end: 3, text: "first", translation: "第一" },
-		{ id: "c2", start: 4, end: 6, text: "second", translation: "第二" },
-	];
-	const documents: Record<string, { cues: typeof cues }> = {
-		one: { cues },
-		two: { cues: [] },
-	};
-	const editTargets = new Map<string, ShadowSubtitleEditTarget>();
-	editTargets.set("one:c1", {
-		cueId: "c1",
-		sourceId: "one",
-		version: "initial",
-		text: "first",
-		translation: "第一",
-	});
-	editTargets.set("one:c2", {
-		cueId: "c2",
-		sourceId: "one",
-		version: "initial",
-		text: "second",
-		translation: "第二",
-	});
-	const getCueEditTarget = vi.fn(
-		(sid: string, cid: string) => editTargets.get(`${sid}:${cid}`) ?? null,
-	);
-	const saveCueEdit = vi.fn<VideoSubtitleJobs["saveCueEdit"]>(async (target, patch) => {
-		const saved = { ...target, ...patch, version: target.version + "-saved" };
-		editTargets.set(target.sourceId + ":" + target.cueId, saved);
-		jobsListener?.();
-		return saved;
-	});
-
-	const jobs = {
-		getSnapshot: () => ({ documents, tasks: [], translationFailures: {} }),
-		subscribe: (listener: () => void) => {
-			jobsListener = listener;
-			return () => {
-				jobsListener = null;
-			};
-		},
-		start: startJob,
-		translateSubtitles,
-		restore,
-		reloadSource,
-		getCueEditTarget,
-		saveCueEdit,
-	} as unknown as VideoSubtitleJobs;
-
-	const reloadRecords = vi.fn(async () => [record]);
 	const records: ShadowPracticeRecordsPort = {
 		list: vi.fn(async () => [record]),
 		reload: reloadRecords,
@@ -157,7 +162,15 @@ function setup(initialEnabled: readonly string[] = ["one", "two"]) {
 
 	const workspaceSession = new ShadowingWorkspaceSession({
 		runtime,
-		jobs,
+		subtitles: {
+			store: { load: storeLoad, save: storeSave },
+			checkpoints,
+			extract,
+			transcribe,
+			translate,
+			sourceSignature: () => "src-sig",
+			serviceSignature: () => "svc-sig",
+		},
 		recorder,
 		records,
 		audioPlayer,
@@ -170,29 +183,28 @@ function setup(initialEnabled: readonly string[] = ["one", "two"]) {
 		runtime,
 		media,
 		recorder,
-		restore,
-		startJob,
-		translateSubtitles,
+		storeLoad,
+		storeSave,
+		checkpoints,
+		extract,
+		transcribe,
+		translate,
 		writeEnabled,
-		jobs,
 		saveTake,
 		reloadRecords,
 		readTake,
-		reloadSource,
 		audioPlayer,
 		playAudio,
 		stopAudio,
-		saveCueEdit,
-		getCueEditTarget,
-		editTargets,
-		cues,
 		documents,
 		record,
 		finishRead(data: ArrayBuffer) {
 			resolveRead(data);
 		},
-		notifyJobsChanged() {
-			jobsListener?.();
+		async waitLoaded(expectedCueCount = 2) {
+			await vi.waitFor(() =>
+				expect(workspaceSession.getSnapshot().cues).toHaveLength(expectedCueCount),
+			);
 		},
 	};
 }
@@ -208,6 +220,7 @@ function pending<T>() {
 }
 
 async function editFirstCue(state: ReturnType<typeof setup>) {
+	await state.waitLoaded();
 	await state.session.act({ type: "choose-cue", cueId: "c1", extend: false });
 	await state.session.act({ type: "toggle-cue-editor" });
 	await state.session.act({ type: "set-cue-field", field: "text", value: "My correction" });
@@ -217,17 +230,17 @@ describe("ShadowingWorkspaceSession", () => {
 	it("keeps subtitles opt-in per video and loads them only after enabling", async () => {
 		const state = setup([]);
 		expect(state.session.getSnapshot().enabled).toBe(false);
-		expect(state.restore).not.toHaveBeenCalled();
+		expect(state.storeLoad).not.toHaveBeenCalled();
 
 		await state.session.setEnabled(true);
 		expect(state.writeEnabled).toHaveBeenCalledWith("one", true);
-		await vi.waitFor(() => expect(state.restore).toHaveBeenCalledWith("one"));
+		await vi.waitFor(() => expect(state.storeLoad).toHaveBeenCalledWith("one"));
 		state.runtime.selectSource("two");
 		expect(state.session.getSnapshot().enabled).toBe(false);
-		expect(state.restore).not.toHaveBeenCalledWith("two");
+		expect(state.storeLoad).not.toHaveBeenCalledWith("two");
 
 		await state.session.setEnabled(true);
-		await vi.waitFor(() => expect(state.restore).toHaveBeenCalledWith("two"));
+		await vi.waitFor(() => expect(state.storeLoad).toHaveBeenCalledWith("two"));
 		state.runtime.selectSource("one");
 		expect(state.session.getSnapshot().enabled).toBe(true);
 
@@ -283,7 +296,8 @@ describe("ShadowingWorkspaceSession", () => {
 
 	it("captures async errors into snapshot.taskError", async () => {
 		const state = setup();
-		state.reloadSource.mockRejectedValueOnce(new Error("Disk failed"));
+		await state.waitLoaded();
+		state.storeLoad.mockRejectedValueOnce(new Error("Disk failed"));
 		await state.session.act({ type: "reload-subtitles" });
 		expect(state.session.getSnapshot().taskError).toBe("Disk failed");
 		state.session.dispose();
@@ -312,19 +326,53 @@ describe("ShadowingWorkspaceSession", () => {
 		state.session.dispose();
 	});
 
-	it("starts generation and imported translation directly on jobs without host callbacks", async () => {
-		const state = setup();
-		const expectedSource = state.runtime.getSnapshot().sources[0]!;
+	it("runs generation and imported translation through internal subtitle jobs", async () => {
+		const state = setup(["two"]);
+		state.runtime.selectSource("two");
+		await vi.waitFor(() => expect(state.storeLoad).toHaveBeenCalledWith("two"));
+
 		await state.session.act({ type: "generate" });
+		await vi.waitFor(() => expect(state.transcribe).toHaveBeenCalledTimes(1));
+		await vi.waitFor(() =>
+			expect(state.session.getSnapshot().cues).toEqual([
+				expect.objectContaining({
+					text: "generated cue",
+					translation: "译:generated cue",
+				}),
+			]),
+		);
+
+		state.documents.set(
+			"two",
+			makeDoc("two", [
+				{
+					id: "imp-1",
+					start: 0,
+					end: 2,
+					text: "imported line",
+					translation: "",
+					revision: 1,
+					textEdited: false,
+					translationEdited: false,
+				},
+			]),
+		);
+		await state.session.act({ type: "reload-subtitles" });
 		await state.session.act({ type: "translate-imported" });
-		expect(state.startJob).toHaveBeenCalledWith(expectedSource);
-		expect(state.translateSubtitles).toHaveBeenCalledWith(expectedSource);
+		expect(state.translate).toHaveBeenCalledWith(
+			"imported line",
+			expect.objectContaining({ source: expect.objectContaining({ id: "two" }) }),
+			expect.any(AbortSignal),
+		);
+		expect(state.session.getSnapshot().cues[0]?.translation).toBe("译:imported line");
+
 		state.session.dispose();
 		expect(state.recorder.dispose).toHaveBeenCalledOnce();
 	});
 
 	it("manages cue selection, range editing, and triggers practice via act()", async () => {
 		const state = setup();
+		await state.waitLoaded();
 		expect(state.session.getSnapshot().selectedCueIds).toEqual([]);
 		expect(state.session.getSnapshot().canPractice).toBe(false);
 
@@ -360,8 +408,9 @@ describe("ShadowingWorkspaceSession", () => {
 		state.session.dispose();
 	});
 
-	it("manages cue drafts, edit saving, and conflict resolution via act()", async () => {
+	it("manages cue drafts, real edit saving, and conflict resolution via act()", async () => {
 		const state = setup();
+		await state.waitLoaded();
 		await state.session.act({ type: "choose-cue", cueId: "c1", extend: false });
 		expect(state.session.getSnapshot().editor).toBeNull();
 
@@ -374,9 +423,9 @@ describe("ShadowingWorkspaceSession", () => {
 		expect(snap.editor?.translation).toBe("第一");
 		expect(snap.editor?.canSave).toBe(false);
 		await state.session.act({ type: "save-cue-edit" });
-		expect(state.saveCueEdit).not.toHaveBeenCalled();
+		expect(state.storeSave).not.toHaveBeenCalled();
 
-		// Edit text field
+		// Edit text field and reject stale expectedEditor
 		const initialEditor = snap.editor;
 		await state.session.act({
 			type: "set-cue-field",
@@ -387,7 +436,6 @@ describe("ShadowingWorkspaceSession", () => {
 		snap = state.session.getSnapshot();
 		expect(snap.editor?.text).toBe("first edit");
 
-		// Stale expectedEditor is ignored
 		await state.session.act({
 			type: "set-cue-field",
 			field: "text",
@@ -396,36 +444,53 @@ describe("ShadowingWorkspaceSession", () => {
 		});
 		expect(state.session.getSnapshot().editor?.text).toBe("first edit");
 
-		// Save edit successfully
+		// Save edit through real internal VideoSubtitleJobs + store
 		await state.session.act({
 			type: "save-cue-edit",
 			expectedEditor: snap.editor,
 		});
-		expect(state.saveCueEdit).toHaveBeenCalledWith(expect.objectContaining({ cueId: "c1" }), {
+		expect(state.storeSave).toHaveBeenCalledTimes(1);
+		expect(state.documents.get("one")?.cues[0]).toMatchObject({
+			id: "c1",
 			text: "first edit",
+			textEdited: true,
 		});
-		// Editor is closed and draft cleared after successful save
 		expect(state.session.getSnapshot().editor).toBeNull();
 
-		// Open editor again and simulate conflict
+		// Open editor again and hit real version conflict on save queued behind reload
 		await state.session.act({ type: "toggle-cue-editor" });
 		await state.session.act({ type: "set-cue-field", field: "translation", value: "" });
 		snap = state.session.getSnapshot();
-		state.saveCueEdit.mockRejectedValueOnce(new ShadowSubtitleEditConflict());
 
-		await state.session.act({
+		const vaultEdited = makeDoc("one", [
+			{
+				id: "c1",
+				start: 1,
+				end: 3,
+				text: "Vault edit",
+				translation: "新译文",
+				revision: 2,
+				textEdited: true,
+				translationEdited: true,
+			},
+			state.documents.get("one")!.cues[1]!,
+		]);
+		state.documents.set("one", vaultEdited);
+		const reloading = pending<ShadowSubtitleDocument | null>();
+		state.storeLoad.mockReturnValueOnce(reloading.promise);
+		const reloadAction = state.session.act({ type: "reload-subtitles" });
+		const saveAction = state.session.act({
 			type: "save-cue-edit",
 			expectedEditor: snap.editor,
 		});
-		expect(state.saveCueEdit).toHaveBeenLastCalledWith(
-			expect.objectContaining({ cueId: "c1" }),
-			{ translation: "" },
-		);
+		reloading.resolve(structuredClone(vaultEdited));
+		await Promise.all([reloadAction, saveAction]);
+
 		snap = state.session.getSnapshot();
 		expect(snap.editor?.conflict).toBe(true);
 		expect(snap.editor?.canSave).toBe(false);
 
-		// Request reload and confirm reload
+		// Request reload, cancel, then confirm reload
 		await state.session.act({
 			type: "request-cue-reload",
 			expectedEditor: snap.editor,
@@ -440,16 +505,6 @@ describe("ShadowingWorkspaceSession", () => {
 		snap = state.session.getSnapshot();
 		expect(snap.editor?.confirmingReload).toBe(false);
 
-		const replacement = {
-			...state.editTargets.get("one:c1")!,
-			version: "reloaded",
-			text: "Vault edit",
-			translation: "新译文",
-		};
-		state.reloadSource.mockImplementationOnce(async () => {
-			state.editTargets.set("one:c1", replacement);
-			state.notifyJobsChanged();
-		});
 		await state.session.act({
 			type: "request-cue-reload",
 			expectedEditor: snap.editor,
@@ -458,10 +513,9 @@ describe("ShadowingWorkspaceSession", () => {
 			type: "confirm-cue-reload",
 			expectedEditor: state.session.getSnapshot().editor,
 		});
-		expect(state.reloadSource).toHaveBeenCalledWith("one", "c1");
 		expect(state.session.getSnapshot().editor).toMatchObject({
-			text: replacement.text,
-			translation: replacement.translation,
+			text: "Vault edit",
+			translation: "新译文",
 			conflict: false,
 			canSave: false,
 		});
@@ -473,28 +527,28 @@ describe("ShadowingWorkspaceSession", () => {
 		async (externalEdit) => {
 			const state = setup();
 			await editFirstCue(state);
-			const writing = pending<ShadowSubtitleEditTarget>();
-			state.saveCueEdit.mockReturnValueOnce(writing.promise);
+			const writing = pending<void>();
+			state.storeSave.mockReturnValueOnce(writing.promise);
 			const saving = state.session.act({ type: "save-cue-edit" });
 			await state.session.act({ type: "choose-cue", cueId: "c2", extend: false });
 			await state.session.act({ type: "choose-cue", cueId: "c1", extend: false });
-			const receipt = {
-				...state.editTargets.get("one:c1")!,
-				text: "My correction",
-				version: "saved",
-			};
-			state.editTargets.set("one:c1", receipt);
-			state.notifyJobsChanged();
 			expect(state.session.getSnapshot().editor).toMatchObject({
 				busy: true,
 				conflict: false,
 			});
-			if (externalEdit) {
-				state.editTargets.set("one:c1", { ...receipt, version: "external" });
-				state.notifyJobsChanged();
-			}
-			writing.resolve(receipt);
+			writing.resolve();
 			await saving;
+			if (externalEdit) {
+				const currentDoc = state.documents.get("one")!;
+				state.documents.set(
+					"one",
+					makeDoc("one", [
+						{ ...currentDoc.cues[0]!, text: "External edit", revision: 3 },
+						currentDoc.cues[1]!,
+					]),
+				);
+				await state.session.act({ type: "reload-subtitles" });
+			}
 			expect(state.session.getSnapshot().editor).toMatchObject({
 				text: "My correction",
 				conflict: externalEdit,
@@ -508,9 +562,7 @@ describe("ShadowingWorkspaceSession", () => {
 					value: "Follow-up correction",
 				});
 				await state.session.act({ type: "save-cue-edit" });
-				expect(state.saveCueEdit).toHaveBeenLastCalledWith(receipt, {
-					text: "Follow-up correction",
-				});
+				expect(state.documents.get("one")?.cues[0]?.text).toBe("Follow-up correction");
 			}
 			state.session.dispose();
 		},
@@ -519,8 +571,8 @@ describe("ShadowingWorkspaceSession", () => {
 	it("keeps a failed save with its original cue while another cue is being edited", async () => {
 		const state = setup();
 		await editFirstCue(state);
-		const writing = pending<ShadowSubtitleEditTarget>();
-		state.saveCueEdit.mockReturnValueOnce(writing.promise);
+		const writing = pending<void>();
+		state.storeSave.mockReturnValueOnce(writing.promise);
 		const saving = state.session.act({ type: "save-cue-edit" });
 		await state.session.act({ type: "choose-cue", cueId: "c2", extend: false });
 		await state.session.act({ type: "toggle-cue-editor" });
@@ -540,19 +592,28 @@ describe("ShadowingWorkspaceSession", () => {
 	it("recovers a deleted subtitle after a confirmed reload without disturbing the active editor", async () => {
 		const state = setup();
 		await editFirstCue(state);
-		state.saveCueEdit.mockRejectedValueOnce(new ShadowSubtitleEditConflict());
-		await state.session.act({ type: "save-cue-edit" });
+
+		// Create a real conflict first
+		const modifiedDoc = makeDoc("one", [
+			{ ...state.documents.get("one")!.cues[0]!, text: "Changed on disk", revision: 2 },
+			state.documents.get("one")!.cues[1]!,
+		]);
+		state.documents.set("one", modifiedDoc);
+		await state.session.act({ type: "reload-subtitles" });
+		expect(state.session.getSnapshot().editor?.conflict).toBe(true);
+
+		// Request reload when c1 has now been deleted from disk
 		await state.session.act({ type: "request-cue-reload" });
-		const reading = pending<void>();
-		state.reloadSource.mockReturnValueOnce(reading.promise);
+		const withoutFirstCue = makeDoc("one", [state.documents.get("one")!.cues[1]!]);
+		state.documents.set("one", withoutFirstCue);
+		const reading = pending<ShadowSubtitleDocument | null>();
+		state.storeLoad.mockReturnValueOnce(reading.promise);
 		const reload = state.session.act({ type: "confirm-cue-reload" });
 		await state.session.act({ type: "choose-cue", cueId: "c2", extend: false });
 		await state.session.act({ type: "toggle-cue-editor" });
-		state.documents.one!.cues = state.cues.filter((cue) => cue.id !== "c1");
-		state.editTargets.delete("one:c1");
-		state.notifyJobsChanged();
-		reading.resolve();
+		reading.resolve(structuredClone(withoutFirstCue));
 		await reload;
+
 		const snapshot = state.session.getSnapshot();
 		expect(snapshot.editor).toMatchObject({ cueId: "c2", conflict: false });
 		expect(snapshot.deletedDrafts).toMatchObject([
@@ -576,8 +637,8 @@ describe("ShadowingWorkspaceSession", () => {
 	it("releases drafts when the workspace closes, even with a save in flight", async () => {
 		const state = setup();
 		await editFirstCue(state);
-		const writing = pending<ShadowSubtitleEditTarget>();
-		state.saveCueEdit.mockReturnValueOnce(writing.promise);
+		const writing = pending<void>();
+		state.storeSave.mockReturnValueOnce(writing.promise);
 		const saving = state.session.act({ type: "save-cue-edit" });
 		state.session.clearSubtitleDrafts();
 		await editFirstCue(state);
@@ -597,6 +658,7 @@ describe("ShadowingWorkspaceSession", () => {
 
 	it("preserves selection and uncommitted drafts per source when switching sources", async () => {
 		const state = setup();
+		await state.waitLoaded();
 		await state.session.act({ type: "choose-cue", cueId: "c1", extend: false });
 		await state.session.act({ type: "toggle-cue-editor" });
 		await state.session.act({
@@ -622,6 +684,7 @@ describe("ShadowingWorkspaceSession", () => {
 
 	it("steps across subtitle cues and replays the current sentence via act()", async () => {
 		const state = setup();
+		await state.waitLoaded();
 		// Step forward from initial state selects the first cue after currentTime (0)
 		await state.session.act({ type: "step-cue", direction: 1 });
 		expect(state.session.getSnapshot().selectedCueIds).toEqual(["c1"]);

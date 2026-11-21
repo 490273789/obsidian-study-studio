@@ -16,16 +16,16 @@
 
 ## 影子跟读
 
-`VideoSubtitleJobs` 是插件生命周期的字幕任务 owner，字幕文档存在资料库，外部视频路径与任务检查点存在设备本地。`ObsidianShadowVaultStore`（`obsidian/shadowVaultStore.ts`）统一实现 `ShadowSubtitleStore` 与 `ShadowPracticeRecordsPort`，将每个 source ID 固定到第一次选定的资料库目录，并管理字幕文档历史/冲突保护以及难段与用户保留的录音；任务检查点收敛在设备本地的 `ObsidianShadowCheckpointStore`（`obsidian/localVideoPlayerStorage.ts`）。字幕冲突后通过 `reloadSource` 丢弃当前未保存草稿并重新读取资料库版本，不要让视图直接改 store。
+`ShadowingWorkspaceSession` 是跟读与字幕域的唯一深 module（deep module），内部拥有 `VideoSubtitleJobs` 字幕任务与文档事务协调，同时拥有范围播放、休整计时、倒计时、录音、回听与失败保存队列，以及字幕选区、微调范围、修正草稿状态；字幕文档存在资料库，外部视频路径与任务检查点存在设备本地。`ObsidianShadowVaultStore`（`obsidian/shadowVaultStore.ts`）统一实现 `ShadowSubtitleStore` 与 `ShadowPracticeRecordsPort`，将每个 source ID 固定到第一次选定的资料库目录，并管理字幕文档历史/冲突保护以及难段与用户保留的录音；任务检查点收敛在设备本地的 `ObsidianShadowCheckpointStore`（`obsidian/localVideoPlayerStorage.ts`）。字幕冲突后通过 `reload-subtitles` / `confirm-cue-reload` 丢弃当前未保存草稿并重新读取资料库版本，不要让视图直接改 store。
 
 `src/features/video-player/obsidian/videoShadowingDesktopAdapter.ts`（`VideoShadowingDesktopAdapter`）是桌面环境的宿主适配器：
 
 - 拥有桌面状态持久化：`SHADOW_ENABLED_KEY` 启用列表与 `FFMPEG_PATH_KEY`；稳定视频源身份映射收敛在 `VideoPlayerRuntime` 与 `ObsidianVideoSourceIdentityStore`；
-- 拥有桌面环境生命周期：通过 `bindPresenterWindow` 接管活动 presenter 窗口引用，平滑维护 Electron `require` 探测与麦克风录音器单例；
+- 拥有桌面环境生命周期：通过 `attachPlayerView(view, ownerDocument)` 接管活动 presenter 窗口交接、失焦停练与最后一个视图关闭时的字幕草稿清理，平滑维护 Electron `require` 探测与麦克风录音器单例；
 - 文件选取与稳定身份分配收敛为运行时的单一原子意图（`pickAndAddSources` / `pickAndReplaceSource`），经由平台 `VideoFilePickerPort` 完成，视图只渲染快照；
-- 装配桌面端 `VideoSubtitleJobs`（注入 `sourceSignature` / `serviceSignature` 等 ports，避免宿主回绕）与 `ShadowingWorkspaceSession`，对外收敛为 `shadowingSession`、`bindPresenterWindow`、`getFfmpegPath`、`setFfmpegPath` 与 `dispose`。
+- 装配 `ShadowingWorkspaceSession`（经 `subtitles` 注入 `sourceSignature` / `serviceSignature` 等 ports，避免宿主回绕），对外收敛为 `shadowingSession`、`attachPlayerView`、`getFfmpegPath`、`setFfmpegPath` 与 `dispose`。
 
-`ShadowingWorkspaceSession` 是跟读与字幕域的唯一深 module（deep module），同时拥有范围播放、休整计时、倒计时、录音、回听与失败保存队列，以及字幕选区、微调范围、修正草稿状态；`VideoPlayerRuntime.playRange` 只实现有界播放。`ShadowingWorkspaceSession` 发布视图所需的单一快照与 `act(action)` 意图，主视图与浮动视图共用同一实例。Presenter 交接时停止活动会话，关闭 view 不销毁插件生命周期的字幕任务。配置的跨功能借用只在 `src/features/index.ts`；`video-player` 不导入听说练习或翻译功能的内部模块。
+`VideoPlayerRuntime.playRange` 只实现有界播放。`ShadowingWorkspaceSession` 发布视图所需的单一快照与 `act(action)` 意图，主视图与浮动视图共用同一实例。Presenter 交接时停止活动会话，关闭 view 不销毁插件生命周期的字幕任务。配置的跨功能借用只在 `src/features/index.ts`；`video-player` 不导入听说练习或翻译功能的内部模块。
 
 字幕和跟读按当前视频单独启用，默认关闭；启用列表只保存在设备本地。关闭时隐藏主视图的字幕侧栏及浮动字幕控件，并取消当前跟读会话。队列是顶部紧凑栏，展开列表浮在内容上方，不改变视频宽度。
 
@@ -47,10 +47,10 @@ video-player 只传递已接受的签名。每条排队字幕在发请求前重�
 `domain/shadowingWorkspaceSession.ts` 的 `ShadowingWorkspaceSession` 拥有字幕选区、微调范围、修正草稿、提交、冲突恢复以及跟读练习/录音/失败重试状态机。UI view 通过单一快照读取状态并经单一 `act(action)` 接缝发送语义动作。
 
 - 草稿与选区按视频保存在 session 内部的 `sources` 映射中；切换视频后再切回仍可恢复。关闭或释放 session 时统一清理。
-- 编辑时从 `VideoSubtitleJobs.getCueEditTarget` 捕获目标；提交通过 `saveCueEdit` 绑定原视频和字幕。仅成功保存才退出编辑，失败保留输入，忙碌时阻止重复提交和修改字段。
-- `VideoSubtitleJobs` 拥有文档事务和持久化顺序：当前字幕变化或文档换代使旧编辑目标过期，其他字幕变化不使它过期。保存失败的修正不得进入共享文档或后续后台保存。
-- 切换或关闭 view 不取消已接受的保存，晚到结果只影响原草稿；关闭后的失败由 Obsidian Notice 提示。冲突恢复须明确确认丢弃该条草稿，再经 jobs 重新载入；不提供强制覆盖。
-- 交互测试通过真实 `ShadowingWorkspaceSession` 的 interface 验证状态流转与生命周期；文档测试通过真实 jobs 和延迟/失败的存储 adapter 验证提交语义。React UI 测试只验证快照展示与动作接线。
+- 编辑时在 `ShadowingWorkspaceSession` 内部从 `VideoSubtitleJobs` 捕获目标；提交绑定原视频和字幕版本。仅成功保存才退出编辑，失败保留输入，忙碌时阻止重复提交和修改字段。
+- `VideoSubtitleJobs` 作为 `ShadowingWorkspaceSession` 的内部模块拥有文档事务和持久化顺序：当前字幕变化或文档换代使旧编辑目标过期，其他字幕变化不使它过期。保存失败的修正不得进入共享文档或后续后台保存。
+- 切换或关闭 view 不取消已接受的保存，晚到结果只影响原草稿；关闭后的失败由 Obsidian Notice 提示。冲突恢复须明确确认丢弃该条草稿，再经内部文档事务重新载入；不提供强制覆盖。
+- 交互与集成测试通过真实 `ShadowingWorkspaceSession` 的 interface（配合内部真实 `VideoSubtitleJobs` 与内存存储 adapter）验证状态流转与生命周期；`subtitleEditing.test.ts` 与 `shadowSubtitles.test.ts` 作为内部接缝测试验证文档事务与分块合并算法。React UI 测试只验证快照展示与动作接线。
 
 ### 播放呈现
 

@@ -4,7 +4,6 @@ import type {
 	VideoShadowingServices,
 	VideoShadowingSignatureOptions,
 } from "../domain/shadowingServices";
-import { VideoSubtitleJobs } from "../domain/shadowSubtitlesJobs";
 import type { ShadowRecorderPort } from "../domain/types";
 import {
 	createDesktopShadowAudioExtractor,
@@ -22,6 +21,11 @@ const SHADOW_ENABLED_KEY = "study-studio.shadowing.enabled-sources.v1";
 const FFMPEG_PATH_KEY = "study-studio.shadowing.ffmpeg-path.v1";
 
 export type { VideoShadowingCue, VideoShadowingServices, VideoShadowingSignatureOptions };
+
+export interface AttachablePlayerView {
+	getSnapshot(): { readonly role: "presenter" | "waiting" };
+	subscribe(listener: () => void): () => void;
+}
 
 export interface VideoShadowingDesktopAdapterOptions {
 	readonly app: App;
@@ -41,12 +45,12 @@ export class VideoShadowingDesktopAdapter {
 
 	private readonly enabledSources: Set<string>;
 	private ffmpegPath: string;
+	private mountedPlayerViews = 0;
 
 	private desktopWindow: (Window & { require?: (id: string) => unknown }) | null;
 	private recorderWindow: Window | null = null;
 	private activeRecorder: ShadowRecorderPort | null = null;
 
-	private readonly jobs?: VideoSubtitleJobs;
 	readonly shadowingSession?: ShadowingWorkspaceSession;
 
 	constructor(options: VideoShadowingDesktopAdapterOptions) {
@@ -90,27 +94,25 @@ export class VideoShadowingDesktopAdapter {
 				() => this.readSettings().shadowVaultFolder,
 			);
 
-			this.jobs = new VideoSubtitleJobs({
-				store: vaultStore,
-				checkpoints: new ObsidianShadowCheckpointStore(this.app),
-				reportError: options.reportError,
-				extract: (source, offset, signal) =>
-					createDesktopShadowAudioExtractor({
-						requireModule: this.requireModule.bind(this),
-						ffmpegPath: this.ffmpegPath || undefined,
-					})(source, offset, signal),
-				sourceSignature: (source) =>
-					shadowVideoSourceSignature(source.path, this.requireModule.bind(this)),
-				serviceSignature: this.serviceSignature.bind(this),
-				transcribe: (audio, task, signal) =>
-					shadowing.transcribe(audio, task.config.serviceSignature, signal),
-				translate: (text, task, signal) =>
-					shadowing.translate(text, task.config.serviceSignature, signal),
-			});
-
 			this.shadowingSession = new ShadowingWorkspaceSession({
 				runtime: this.runtime,
-				jobs: this.jobs,
+				subtitles: {
+					store: vaultStore,
+					checkpoints: new ObsidianShadowCheckpointStore(this.app),
+					reportError: options.reportError,
+					extract: (source, offset, signal) =>
+						createDesktopShadowAudioExtractor({
+							requireModule: this.requireModule.bind(this),
+							ffmpegPath: this.ffmpegPath || undefined,
+						})(source, offset, signal),
+					sourceSignature: (source) =>
+						shadowVideoSourceSignature(source.path, this.requireModule.bind(this)),
+					serviceSignature: this.serviceSignature.bind(this),
+					transcribe: (audio, task, signal) =>
+						shadowing.transcribe(audio, task.config.serviceSignature, signal),
+					translate: (text, task, signal) =>
+						shadowing.translate(text, task.config.serviceSignature, signal),
+				},
 				recorder,
 				records: vaultStore,
 				audioPlayer: createBrowserTakeAudioPlayer(),
@@ -134,7 +136,41 @@ export class VideoShadowingDesktopAdapter {
 		}
 	}
 
-	bindPresenterWindow(win: Window | null): void {
+	/**
+	 * Attaches one mounted player view to desktop presenter handoff and workspace
+	 * draft lifecycle, returning an idempotent cleanup function.
+	 */
+	attachPlayerView(view: AttachablePlayerView, ownerDocument: Document): () => void {
+		this.mountedPlayerViews++;
+		let wasPresenter = view.getSnapshot().role === "presenter";
+		if (wasPresenter) {
+			this.bindPresenterWindow(ownerDocument.defaultView);
+		}
+		const unsubscribe = view.subscribe(() => {
+			const presenter = view.getSnapshot().role === "presenter";
+			if (wasPresenter && !presenter) {
+				void this.shadowingSession?.stopForPresenterLoss();
+			}
+			if (!wasPresenter && presenter) {
+				this.bindPresenterWindow(ownerDocument.defaultView);
+			}
+			wasPresenter = presenter;
+		});
+		let detached = false;
+		return () => {
+			if (detached) return;
+			detached = true;
+			if (wasPresenter) {
+				void this.shadowingSession?.stopForPresenterLoss();
+			}
+			unsubscribe();
+			if (--this.mountedPlayerViews === 0) {
+				this.shadowingSession?.clearSubtitleDrafts();
+			}
+		};
+	}
+
+	private bindPresenterWindow(win: Window | null): void {
 		this.desktopWindow = win as (Window & { require?: (id: string) => unknown }) | null;
 		if (this.activeRecorder && this.recorderWindow !== this.desktopWindow) {
 			this.activeRecorder.dispose();
@@ -187,6 +223,5 @@ export class VideoShadowingDesktopAdapter {
 		this.activeRecorder?.dispose();
 		this.activeRecorder = null;
 		this.shadowingSession?.dispose();
-		this.jobs?.dispose();
 	}
 }

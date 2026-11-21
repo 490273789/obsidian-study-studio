@@ -2,9 +2,11 @@ import { errorMessage } from "../../../core/shared/utils";
 import type { VideoPlayerRuntime } from "./videoPlayerRuntime";
 import {
 	ShadowSubtitleEditConflict,
+	VideoSubtitleJobs,
 	type ShadowSubtitleEditTarget,
 	type ShadowVideoSource,
-	type VideoSubtitleJobs,
+	type VideoSubtitleJobsPorts,
+	type VideoSubtitleJobsSnapshot,
 } from "./shadowSubtitlesJobs";
 import type {
 	ShadowingCueRow,
@@ -61,7 +63,7 @@ const EMPTY_DRAFT_SNAPSHOT: DraftSnapshot = {
 
 export interface ShadowingWorkspaceSessionOptions {
 	readonly runtime: VideoPlayerRuntime;
-	readonly jobs: VideoSubtitleJobs;
+	readonly subtitles: VideoSubtitleJobsPorts;
 	readonly records: ShadowPracticeRecordsPort;
 	readonly recorder: ShadowRecorderPort;
 	readonly audioPlayer?: TakeAudioPlayerPort;
@@ -84,10 +86,11 @@ interface SourceSelection {
  * saved takes persistence, audio replay, and race tokens behind a small snapshot + act interface.
  */
 export class ShadowingWorkspaceSession {
+	private readonly jobs: VideoSubtitleJobs;
 	private readonly draftSources = new Map<string, SourceDrafts>();
 	private activeDraftSource: SourceDrafts | null = null;
 	private draftSnapshot = EMPTY_DRAFT_SNAPSHOT;
-	private draftJobsSnapshot: ReturnType<VideoSubtitleJobs["getSnapshot"]> | null = null;
+	private draftJobsSnapshot: VideoSubtitleJobsSnapshot | null = null;
 	private readonly sources = new Map<string, SourceSelection>();
 	private snapshot: ShadowingWorkspaceState;
 	private readonly listeners = new Set<() => void>();
@@ -118,6 +121,7 @@ export class ShadowingWorkspaceSession {
 	private watchRate: VideoPlaybackRate;
 
 	constructor(private readonly options: ShadowingWorkspaceSessionOptions) {
+		this.jobs = new VideoSubtitleJobs(options.subtitles);
 		const current = options.runtime.getSnapshot();
 		this.sourceId = current.currentSourceId;
 		this.watchRate = current.playbackRate;
@@ -133,7 +137,7 @@ export class ShadowingWorkspaceSession {
 				}
 			}),
 		);
-		this.cleanup.push(options.jobs.subscribe(() => this.publish()));
+		this.cleanup.push(this.jobs.subscribe(() => this.publish()));
 
 		if (this.sourceId && options.readEnabled(this.sourceId)) {
 			void this.loadSource(this.sourceId);
@@ -197,35 +201,35 @@ export class ShadowingWorkspaceSession {
 		switch (action.type) {
 			case "generate":
 				return this.run(async () => {
-					if (this.sourceId) await this.options.jobs.start(this.sourceFor(this.sourceId));
+					if (this.sourceId) await this.jobs.start(this.sourceFor(this.sourceId));
 				});
 			case "translate-imported":
 				return this.run(async () => {
 					if (this.sourceId) {
-						await this.options.jobs.translateSubtitles(this.sourceFor(this.sourceId));
+						await this.jobs.translateSubtitles(this.sourceFor(this.sourceId));
 					}
 				});
 			case "retry-translation":
 				return this.run(async () => {
-					if (this.sourceId) await this.options.jobs.retryTranslation(this.sourceId);
+					if (this.sourceId) await this.jobs.retryTranslation(this.sourceId);
 				});
 			case "reload-subtitles":
 				return this.run(async () => {
-					if (this.sourceId) await this.options.jobs.reloadSource(this.sourceId);
+					if (this.sourceId) await this.jobs.reloadSource(this.sourceId);
 				});
 			case "pause-generation":
-				if (this.sourceId) this.options.jobs.pause(this.sourceId);
+				if (this.sourceId) this.jobs.pause(this.sourceId);
 				return;
 			case "resume-generation":
 				return this.run(async () => {
-					if (this.sourceId) await this.options.jobs.resume(this.sourceId);
+					if (this.sourceId) await this.jobs.resume(this.sourceId);
 				});
 			case "import-file":
 				return this.run(async () => {
 					const id = this.sourceId;
 					if (!id) return;
 					const format = action.file.name.toLowerCase().endsWith(".vtt") ? "vtt" : "srt";
-					await this.options.jobs.importSubtitles(
+					await this.jobs.importSubtitles(
 						id,
 						await action.file.text(),
 						format,
@@ -234,11 +238,11 @@ export class ShadowingWorkspaceSession {
 				});
 			case "adopt-candidate":
 				return this.run(async () => {
-					if (this.sourceId) await this.options.jobs.adoptCandidate(this.sourceId);
+					if (this.sourceId) await this.jobs.adoptCandidate(this.sourceId);
 				});
 			case "restore-previous":
 				return this.run(async () => {
-					if (this.sourceId) await this.options.jobs.restorePrevious(this.sourceId);
+					if (this.sourceId) await this.jobs.restorePrevious(this.sourceId);
 				});
 			case "select-range":
 				if (this.sourceId) {
@@ -342,6 +346,7 @@ export class ShadowingWorkspaceSession {
 		this.loadToken++;
 		this.activityToken++;
 		for (const release of this.cleanup) release();
+		this.jobs.dispose();
 		this.leavePractice({ publish: false });
 		this.options.recorder.dispose();
 		this.audioPlayer?.dispose?.();
@@ -506,7 +511,7 @@ export class ShadowingWorkspaceSession {
 	private async loadSource(sourceId: string): Promise<void> {
 		const token = ++this.loadToken;
 		try {
-			await this.options.jobs.restore(sourceId);
+			await this.jobs.restore(sourceId);
 			const records = await this.options.records.list(sourceId);
 			if (this.disposed || token !== this.loadToken || sourceId !== this.sourceId) return;
 			this.setRecords(records);
@@ -872,7 +877,7 @@ export class ShadowingWorkspaceSession {
 
 	private makeSnapshot(): ShadowingWorkspaceState {
 		const id = this.sourceId;
-		const jobs = this.options.jobs.getSnapshot();
+		const jobs = this.jobs.getSnapshot();
 		const document = id ? jobs.documents[id] : undefined;
 		const task = id ? jobs.tasks.find((item) => item.source.id === id) : undefined;
 		const status =
@@ -967,7 +972,7 @@ export class ShadowingWorkspaceSession {
 			if (cueId === null) return;
 			let draft = source.drafts.get(cueId);
 			if (!draft) {
-				const target = this.options.jobs.getCueEditTarget(source.id, cueId);
+				const target = this.jobs.getCueEditTarget(source.id, cueId);
 				if (!target) return;
 				draft = {
 					target,
@@ -988,7 +993,7 @@ export class ShadowingWorkspaceSession {
 	private snapshotDraftsForView(): DraftSnapshot {
 		const source = this.activeDraftSource;
 		if (!source) return EMPTY_DRAFT_SNAPSHOT;
-		const jobs = this.options.jobs.getSnapshot();
+		const jobs = this.jobs.getSnapshot();
 		if (this.draftJobsSnapshot === jobs) return this.draftSnapshot;
 		this.draftJobsSnapshot = jobs;
 
@@ -1001,7 +1006,7 @@ export class ShadowingWorkspaceSession {
 			if (!isOpen && draft.busy) continue;
 			const latest = draft.busy
 				? draft.target
-				: this.options.jobs.getCueEditTarget(source.id, draft.target.cueId);
+				: this.jobs.getCueEditTarget(source.id, draft.target.cueId);
 			if (!latest) {
 				const row = {
 					sourceId: source.id,
@@ -1065,7 +1070,7 @@ export class ShadowingWorkspaceSession {
 			case "save-cue-edit":
 				if (!editor.canSave) return;
 				return this.runDraftWork(source, draft, async () => {
-					const saved = await this.options.jobs.saveCueEdit(draft.target, {
+					const saved = await this.jobs.saveCueEdit(draft.target, {
 						...(draft.text !== draft.target.text ? { text: draft.text } : {}),
 						...(draft.translation !== draft.target.translation
 							? { translation: draft.translation }
@@ -1081,12 +1086,9 @@ export class ShadowingWorkspaceSession {
 			case "confirm-cue-reload":
 				if (!draft.confirmingReload) return;
 				return this.runDraftWork(source, draft, async () => {
-					await this.options.jobs.reloadSource(source.id, draft.target.cueId);
+					await this.jobs.reloadSource(source.id, draft.target.cueId);
 					if (this.draftSources.get(source.id) !== source) return;
-					const target = this.options.jobs.getCueEditTarget(
-						source.id,
-						draft.target.cueId,
-					);
+					const target = this.jobs.getCueEditTarget(source.id, draft.target.cueId);
 					if (target) this.resetDraft(draft, target);
 				});
 		}

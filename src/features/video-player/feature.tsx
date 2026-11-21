@@ -96,7 +96,6 @@ export function createVideoPlayerFeature(
 				}
 			};
 
-			let mountedPlayerViews = 0;
 			host.registerView(
 				VIEW_TYPE_VIDEO_PLAYER,
 				createReactItemView({
@@ -107,34 +106,15 @@ export function createVideoPlayerFeature(
 					renderErrorMessage: (language) => videoPlayerStrings(language).openFailed,
 					acquire: ({ rootEl }) => {
 						const view = interaction.mount({ ownerDocument: rootEl.ownerDocument });
-						mountedPlayerViews++;
-						let wasPresenter = view.getSnapshot().role === "presenter";
-						if (wasPresenter) {
-							desktopAdapter.bindPresenterWindow(rootEl.ownerDocument.defaultView);
-						}
-						const unsubscribe = view.subscribe(() => {
-							const presenter = view.getSnapshot().role === "presenter";
-							if (wasPresenter && !presenter) {
-								void desktopAdapter.shadowingSession?.stopForPresenterLoss();
-							}
-							if (!wasPresenter && presenter) {
-								desktopAdapter.bindPresenterWindow(
-									rootEl.ownerDocument.defaultView,
-								);
-							}
-							wasPresenter = presenter;
-						});
+						const detachShadowing = desktopAdapter.attachPlayerView(
+							view,
+							rootEl.ownerDocument,
+						);
 						return {
 							resource: { view },
 							dispose: () => {
-								if (wasPresenter) {
-									void desktopAdapter.shadowingSession?.stopForPresenterLoss();
-								}
-								unsubscribe();
+								detachShadowing();
 								view.dispose();
-								if (--mountedPlayerViews === 0) {
-									desktopAdapter.shadowingSession?.clearSubtitleDrafts();
-								}
 							},
 						};
 					},
