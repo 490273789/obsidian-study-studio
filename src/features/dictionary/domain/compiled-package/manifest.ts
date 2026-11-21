@@ -1,3 +1,4 @@
+import { MAX_EUDIC_DICTIONARY_BYTES } from "../eudic-image";
 import type { CompiledDictionarySettings } from "../types";
 import {
 	COMPILED_DICTIONARY_DIRECTORY,
@@ -11,7 +12,7 @@ import {
 	type CompiledFileDescriptor,
 	type CompiledFrameDescriptor,
 } from "./internal";
-import type { CompiledPackageQueryPlan } from "./types";
+import type { CompiledPackageQueryPlan, CompiledPackageSourceFormat } from "./types";
 import { CompiledPackageError } from "./types";
 import { isRecord } from "../../../../core/shared/isRecord";
 
@@ -23,6 +24,26 @@ export const SAFE_COMPILED_PACKAGE_FILE =
 	/^(?:blocks|indexes)\/[a-z\d][a-z\d.-]*\.(?:bin|fst|json)$|^(?:script\.js|style\.css)$/i;
 export const SAFE_COMPILED_OUTPUT_FILE =
 	/^(?:blocks|indexes)\/[a-z\d][a-z\d.-]*\.(?:bin|fst|json)$|^(?:manifest\.json|script\.js|style\.css)$/i;
+
+/** Validates source stylesheet, script, and Eudic archive sizes before compilation. */
+export function areCompiledSourceFileSizesValid(
+	files: readonly { readonly name: string; readonly size: number }[],
+	format: CompiledPackageSourceFormat,
+): boolean {
+	for (const file of files) {
+		const lower = file.name.toLowerCase();
+		if (lower.endsWith(".css") && file.size > MAX_COMPILED_STYLESHEET_BYTES) return false;
+		if (lower.endsWith(".js") && file.size > MAX_COMPILED_SCRIPT_BYTES) return false;
+		if (
+			format === "eudic" &&
+			lower.endsWith(".eudic") &&
+			(file.size <= 0 || file.size > MAX_EUDIC_DICTIONARY_BYTES)
+		) {
+			return false;
+		}
+	}
+	return true;
+}
 
 interface CompiledPackageFacts extends CompiledDictionarySettings {
 	readonly manifest: CompiledDictionaryManifest;

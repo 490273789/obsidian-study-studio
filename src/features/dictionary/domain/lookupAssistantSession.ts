@@ -1,3 +1,4 @@
+import { orderSelectionDictionaries } from "../../../core/selectionHelper/domain/dictionaryOrder";
 import type { DictionaryQuerySession } from "./querySession";
 import type { DictionarySourceState, DictionaryViewState } from "./types";
 
@@ -24,16 +25,7 @@ export function resolveSelectionSourceIds(
 		? availableSources.filter((source) => selected.has(source.id))
 		: availableSources;
 
-	const byId = new Map(enabledSources.map((source) => [source.id, source]));
-	const orderedIds: string[] = [];
-	for (const id of dictionaryOrder) {
-		if (!byId.delete(id)) continue;
-		orderedIds.push(id);
-	}
-	for (const id of byId.keys()) {
-		orderedIds.push(id);
-	}
-	return orderedIds;
+	return orderSelectionDictionaries(enabledSources, dictionaryOrder).map((source) => source.id);
 }
 
 export interface LookupAssistantSnapshot {
@@ -80,7 +72,7 @@ function buildSnapshot(
 
 /**
  * Owns one 查词助手 popup lifecycle: source filtering & ordering, normalized
- * lookup state, lazy `DictionaryQuerySession` creation, and clean disposal.
+ * lookup state, lazy/effect-bound `DictionaryQuerySession` mounting, and clean disposal.
  */
 export class LookupAssistantSession {
 	private readonly activeSourceIds: readonly string[];
@@ -100,17 +92,7 @@ export class LookupAssistantSession {
 		);
 		this.createQuerySession = deps.createQuerySession;
 		this.displayedWord = normalizeLookupQuery(deps.initialWord);
-
-		if (this.displayedWord && this.activeSourceIds.length > 0) {
-			this.attachQuerySession(
-				this.createQuerySession(this.displayedWord, this.activeSourceIds),
-			);
-		}
-		this.snapshot = buildSnapshot(
-			this.displayedWord,
-			this.activeSourceIds,
-			this.querySession?.getSnapshot() ?? null,
-		);
+		this.snapshot = buildSnapshot(this.displayedWord, this.activeSourceIds, null);
 	}
 
 	getSnapshot(): LookupAssistantSnapshot {
@@ -122,6 +104,23 @@ export class LookupAssistantSession {
 		this.listeners.add(listener);
 		return () => {
 			this.listeners.delete(listener);
+		};
+	}
+
+	/**
+	 * Starts or restores query work after effect mount and returns a reversible
+	 * cleanup hook so StrictMode double-effects never permanently poison the session.
+	 */
+	mount(): () => void {
+		this.disposed = false;
+		if (this.displayedWord && !this.querySession && this.activeSourceIds.length > 0) {
+			this.attachQuerySession(
+				this.createQuerySession(this.displayedWord, this.activeSourceIds),
+			);
+			this.refreshSnapshot();
+		}
+		return () => {
+			this.teardownQuerySession();
 		};
 	}
 
@@ -170,11 +169,15 @@ export class LookupAssistantSession {
 	dispose(): void {
 		if (this.disposed) return;
 		this.disposed = true;
+		this.teardownQuerySession();
+		this.listeners.clear();
+	}
+
+	private teardownQuerySession(): void {
 		this.unsubscribeQuery?.();
 		this.unsubscribeQuery = null;
 		this.querySession?.dispose();
 		this.querySession = null;
-		this.listeners.clear();
 	}
 
 	private attachQuerySession(session: DictionaryQuerySession | null): void {

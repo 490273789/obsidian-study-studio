@@ -140,6 +140,35 @@ export const PracticeSetup = React.memo(function PracticeSetup(props: PracticeSe
 		if (request) onStartSession(request);
 	};
 
+	const renderSelectionDetail = (showCount: boolean, customLabel: string) => (
+		<div className={styles.controlDetail}>
+			{showCount
+				? renderCountFields(t, {
+						count,
+						countInput,
+						countMinutes,
+						showCustomEstimate,
+						quickCounts,
+						maxCount,
+						allCountMinutes,
+						customLabel,
+						onPickCount: (nextCount) =>
+							session.act({ type: "pick-count", count: nextCount }),
+						onChangeCount: (value) => session.act({ type: "edit-count", value }),
+						onCommitCount: () => session.act({ type: "commit-count" }),
+					})
+				: renderRangeFields(t, {
+						startInput: rangeStartInput,
+						endInput: rangeEndInput,
+						count: rangeCount,
+						minutes: rangeMinutes,
+						onChangeStart: (value) => session.act({ type: "edit-range-start", value }),
+						onChangeEnd: (value) => session.act({ type: "edit-range-end", value }),
+						onCommitRange: () => session.act({ type: "commit-range" }),
+					})}
+		</div>
+	);
+
 	return (
 		<SetupPage
 			icon={isSpelling ? Keyboard : Target}
@@ -279,35 +308,10 @@ export const PracticeSetup = React.memo(function PracticeSetup(props: PracticeSe
 							onChange={(mode) => session.act({ type: "set-selection-mode", mode })}
 						/>
 
-						<div className={styles.controlDetail}>
-							{selectionMode === "smart"
-								? renderCountFields(t, {
-										count,
-										countInput,
-										countMinutes,
-										showCustomEstimate,
-										quickCounts,
-										maxCount,
-										allCountMinutes,
-										customLabel: t("spelling.customCount"),
-										onPickCount: (nextCount) =>
-											session.act({ type: "pick-count", count: nextCount }),
-										onChangeCount: (value) =>
-											session.act({ type: "edit-count", value }),
-										onCommitCount: () => session.act({ type: "commit-count" }),
-									})
-								: renderRangeFields(t, {
-										startInput: rangeStartInput,
-										endInput: rangeEndInput,
-										count: rangeCount,
-										minutes: rangeMinutes,
-										onChangeStart: (value) =>
-											session.act({ type: "edit-range-start", value }),
-										onChangeEnd: (value) =>
-											session.act({ type: "edit-range-end", value }),
-										onCommitRange: () => session.act({ type: "commit-range" }),
-									})}
-						</div>
+						{renderSelectionDetail(
+							selectionMode === "smart",
+							t("spelling.customCount"),
+						)}
 					</SetupControlGroup>
 				) : (
 					<>
@@ -340,40 +344,10 @@ export const PracticeSetup = React.memo(function PracticeSetup(props: PracticeSe
 								}
 							/>
 
-							<div className={styles.controlDetail}>
-								{selectionMode === "random"
-									? renderCountFields(t, {
-											count,
-											countInput,
-											countMinutes,
-											showCustomEstimate,
-											quickCounts,
-											maxCount,
-											allCountMinutes,
-											customLabel: t("practice.customCount"),
-											onPickCount: (nextCount) =>
-												session.act({
-													type: "pick-count",
-													count: nextCount,
-												}),
-											onChangeCount: (value) =>
-												session.act({ type: "edit-count", value }),
-											onCommitCount: () =>
-												session.act({ type: "commit-count" }),
-										})
-									: renderRangeFields(t, {
-											startInput: rangeStartInput,
-											endInput: rangeEndInput,
-											count: rangeCount,
-											minutes: rangeMinutes,
-											onChangeStart: (value) =>
-												session.act({ type: "edit-range-start", value }),
-											onChangeEnd: (value) =>
-												session.act({ type: "edit-range-end", value }),
-											onCommitRange: () =>
-												session.act({ type: "commit-range" }),
-										})}
-							</div>
+							{renderSelectionDetail(
+								selectionMode === "random",
+								t("practice.customCount"),
+							)}
 						</SetupControlGroup>
 
 						<SetupControlGroup

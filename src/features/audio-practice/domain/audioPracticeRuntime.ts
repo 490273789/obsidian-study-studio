@@ -26,7 +26,6 @@ export type { AudioPracticeMaterialObserver };
 export interface AudioPracticeRuntimeOptions {
 	readonly repository: AudioPracticeRepository;
 	readonly files: AudioPracticeFiles;
-	readonly observer?: AudioPracticeMaterialObserver;
 }
 
 interface MaterialEdit {
@@ -80,7 +79,6 @@ export class AudioPracticeRuntime {
 	constructor(options: AudioPracticeRuntimeOptions) {
 		this.repository = options.repository;
 		this.files = options.files;
-		this.observer = options.observer;
 
 		this.data = normalizeAudioPracticeData(this.repository.load());
 		this.releases.push(

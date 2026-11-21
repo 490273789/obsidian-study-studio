@@ -421,13 +421,7 @@ export class PracticeSetupSession {
 			}
 			case "commit-count": {
 				const { draft, limits } = this.activeContext();
-				if (limits.maxCount <= 0) return;
-				const parsed = parseInt(draft.countInput, 10);
-				const normalized =
-					Number.isNaN(parsed) || parsed < 1 ? 1 : Math.min(parsed, limits.maxCount);
-				draft.count = normalized;
-				draft.countInput = normalized.toString();
-				this.notify();
+				if (this.commitCountDraft(draft, limits)) this.notify();
 				return;
 			}
 			case "edit-range-start": {
@@ -486,12 +480,7 @@ export class PracticeSetupSession {
 			};
 		}
 
-		const parsed = parseInt(draft.countInput, 10);
-		const normalized =
-			Number.isNaN(parsed) || parsed < 1 ? 1 : Math.min(parsed, limits.maxCount);
-		if (draft.count !== normalized || draft.countInput !== normalized.toString()) {
-			draft.count = normalized;
-			draft.countInput = normalized.toString();
+		if (this.commitCountDraft(draft, limits, true)) {
 			this.notify();
 		}
 
@@ -554,6 +543,27 @@ export class PracticeSetupSession {
 				isSpelling: false,
 			},
 		};
+	}
+
+	private commitCountDraft(
+		draft: ModeDraft<PracticeSelectionMode> | ModeDraft<SpellingSelectionMode>,
+		limits: ModeLimits,
+		onlyIfChanged = false,
+	): boolean {
+		if (limits.maxCount <= 0) return false;
+		const parsed = parseInt(draft.countInput, 10);
+		const normalized =
+			Number.isNaN(parsed) || parsed < 1 ? 1 : Math.min(parsed, limits.maxCount);
+		if (
+			onlyIfChanged &&
+			draft.count === normalized &&
+			draft.countInput === normalized.toString()
+		) {
+			return false;
+		}
+		draft.count = normalized;
+		draft.countInput = normalized.toString();
+		return true;
 	}
 
 	private commitRangeDraft(

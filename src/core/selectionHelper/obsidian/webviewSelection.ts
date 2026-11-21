@@ -59,6 +59,7 @@ interface WebviewSelectionOptions {
 }
 
 let nextPage = 0;
+const MAX_GUEST_TEXT_LENGTH = 10000;
 const collectorKey = "__studyStudioSelectionCollector";
 const shortcutPlaceholder = "__STUDY_STUDIO_OPEN_SHORTCUT__";
 const removeCollector = `(() => { window.${collectorKey}?.dispose(); delete window.${collectorKey}; delete window.${collectorKey}_manualOrigin; })()`;
@@ -335,7 +336,7 @@ export class WebviewSelectionAdapter {
 					const input = active?.matches('input,textarea') ? active : null;
 					const selection = window.getSelection();
 					const text = (input ? input.value.slice(input.selectionStart, input.selectionEnd) : selection?.toString() ?? '').trim();
-					if (!text || text.length > 80) return null;
+					if (!text || text.length > ${MAX_GUEST_TEXT_LENGTH}) return null;
 					window.${collectorKey}_manualOrigin = input ?? selection?.anchorNode;
 					const bounds = input ? input.getBoundingClientRect() : selection?.rangeCount ? selection.getRangeAt(0).getBoundingClientRect() : null;
 					return { text, x: bounds?.left ?? 0, y: bounds?.bottom ?? 0 };
@@ -348,7 +349,7 @@ export class WebviewSelectionAdapter {
 					const rect = this.visibleRect(source);
 					if (
 						typeof value.text === "string" &&
-						value.text.length <= 80 &&
+						value.text.length <= MAX_GUEST_TEXT_LENGTH &&
 						typeof value.x === "number" &&
 						Number.isFinite(value.x) &&
 						typeof value.y === "number" &&

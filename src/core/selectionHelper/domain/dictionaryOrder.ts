@@ -1,5 +1,5 @@
 /** Keep saved sources first; append newly available sources in catalog order. */
-export function orderSelectionDictionaries<T extends { id: string }>(
+export function orderSelectionDictionaries<T extends { readonly id: string }>(
 	sources: readonly T[],
 	order: readonly string[],
 ): T[] {

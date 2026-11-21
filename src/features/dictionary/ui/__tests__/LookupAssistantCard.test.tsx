@@ -77,6 +77,8 @@ beforeEach(() => {
 function fakeAssistantSession(
 	overrides: Partial<LookupAssistantSnapshot> = {},
 ): LookupAssistantSession & {
+	mount: ReturnType<typeof vi.fn>;
+	unmount: ReturnType<typeof vi.fn>;
 	lookup: ReturnType<typeof vi.fn>;
 	selectSource: ReturnType<typeof vi.fn>;
 	selectSection: ReturnType<typeof vi.fn>;
@@ -144,9 +146,13 @@ function fakeAssistantSession(
 					null)
 				: null),
 	};
+	const unmount = vi.fn();
+	const mount = vi.fn(() => unmount);
 	return {
 		getSnapshot: () => snapshot,
 		subscribe: () => () => {},
+		mount,
+		unmount,
 		lookup: vi.fn((raw: string) => raw.trim()),
 		selectSource: vi.fn(),
 		selectSection: vi.fn(),
@@ -184,7 +190,7 @@ describe("LookupAssistantCard", () => {
 		expect(allowsMainTabShortcut(makeEvent({ key: "a" }), card, "Ctrl+Enter")).toBe(false);
 	});
 
-	it("submits lookup on Enter, reuses the session across popup drags, and disposes on unmount", () => {
+	it("submits lookup on Enter, reuses session across popup drags, and runs mount cleanup", () => {
 		const session = fakeAssistantSession({ displayedWord: "test" });
 		const createSession = vi.fn(() => session);
 
@@ -201,6 +207,7 @@ describe("LookupAssistantCard", () => {
 		};
 
 		const tree = LookupAssistantCardView(props) as React.ReactElement<Record<string, unknown>>;
+		expect(session.mount).toHaveBeenCalledOnce();
 		const input = findElement(tree, (el) => el.type === "input");
 		expect(input).toBeDefined();
 
@@ -229,7 +236,44 @@ describe("LookupAssistantCard", () => {
 		expect(createSession).toHaveBeenCalledTimes(1);
 
 		for (const effect of hooks.effects) effect?.cleanup?.();
-		expect(session.dispose).toHaveBeenCalledOnce();
+		expect(session.unmount).toHaveBeenCalledOnce();
+	});
+
+	it("renders input prompt rather than no-dictionaries warning when opened blank with sources", () => {
+		const session = fakeAssistantSession({
+			displayedWord: "",
+			hasSources: true,
+			query: null,
+			activeSource: null,
+		});
+		const tree = LookupAssistantCardView({
+			word: "",
+			createSession: () => session,
+			onClose: vi.fn(),
+			openMainShortcut: "Ctrl+Enter",
+		}) as React.ReactElement<Record<string, unknown>>;
+
+		const output = findElement(tree, (el) => el.type === "output");
+		expect(output?.props.children).toBe("查询单词或短语");
+	});
+
+	it("renders no-dictionaries status when hasSources is false", () => {
+		const session = fakeAssistantSession({
+			displayedWord: "",
+			activeSourceIds: [],
+			hasSources: false,
+			query: null,
+			activeSource: null,
+		});
+		const tree = LookupAssistantCardView({
+			word: "",
+			createSession: () => session,
+			onClose: vi.fn(),
+			openMainShortcut: "Ctrl+Enter",
+		}) as React.ReactElement<Record<string, unknown>>;
+
+		const output = findElement(tree, (el) => el.type === "output");
+		expect(String(output?.props.children)).toContain("暂无可用的字典源");
 	});
 
 	it("triggers favorite and main-tab actions on button clicks", () => {

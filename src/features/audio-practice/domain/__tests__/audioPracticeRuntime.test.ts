@@ -987,16 +987,16 @@ function draftHarness(
 	const runtime = new AudioPracticeRuntime({
 		repository: repo,
 		files,
-		observer: {
-			onMaterialSelected: vi.fn(),
-			onMaterialDiscarded: async (id) => generation.discard(id),
-			onMaterialAudioChanged: vi.fn(),
-			isGenerating: (id) => {
-				return (
-					genSnapshot.taskKey === id &&
-					["preparing", "transcribing", "aligning"].includes(genSnapshot.status)
-				);
-			},
+	});
+	runtime.attachObserver({
+		onMaterialSelected: vi.fn(),
+		onMaterialDiscarded: async (id) => generation.discard(id),
+		onMaterialAudioChanged: vi.fn(),
+		isGenerating: (id) => {
+			return (
+				genSnapshot.taskKey === id &&
+				["preparing", "transcribing", "aligning"].includes(genSnapshot.status)
+			);
 		},
 	});
 

@@ -324,7 +324,7 @@ interface SettingsPageBuilder {
 	): void;
 }
 
-interface SettingsGroupBuilder {
+export interface SettingsGroupBuilder {
 	row(key: string, copy: SettingsRowCopy, build?: (row: SettingsRowBuilder) => void): void;
 	button(key: string, copy: SettingsRowCopy, spec: SettingsButtonSpec): void;
 	toggle(key: string, copy: SettingsRowCopy, spec: SettingsValueSpec<boolean>): void;

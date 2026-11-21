@@ -4,7 +4,6 @@
 // import calls.
 /// <reference types="node" />
 import type { CompiledDictionarySettings } from "../types";
-import { MAX_EUDIC_DICTIONARY_BYTES } from "../eudic-image";
 import { pathExists } from "../fs-errors";
 import { DictionaryCompiler } from "./compiler";
 import {
@@ -15,10 +14,9 @@ import {
 	type DictionaryCompileSource,
 } from "./internal";
 import {
+	areCompiledSourceFileSizesValid,
 	compiledPackageMaximumBytes,
 	describeCompiledPackage,
-	MAX_COMPILED_SCRIPT_BYTES,
-	MAX_COMPILED_STYLESHEET_BYTES,
 	parseCompiledPackageManifest,
 	SAFE_COMPILED_OUTPUT_FILE,
 	validateCompiledPackageFile,
@@ -155,17 +153,7 @@ function validatePublishRequest(request: CompiledPackagePublishRequest): void {
 		request.files.some(
 			(file) => !/^[^/\\]+\.(?:eudic|mdx|(?:\d+\.)?mdd|css|js)$/i.test(file.name),
 		) ||
-		request.files.some(
-			(file) =>
-				file.name.toLowerCase().endsWith(".css") &&
-				file.size > MAX_COMPILED_STYLESHEET_BYTES,
-		) ||
-		request.files.some(
-			(file) =>
-				file.name.toLowerCase().endsWith(".js") && file.size > MAX_COMPILED_SCRIPT_BYTES,
-		) ||
-		(request.format === "eudic" &&
-			request.files.some((file) => file.size <= 0 || file.size > MAX_EUDIC_DICTIONARY_BYTES))
+		!areCompiledSourceFileSizesValid(request.files, request.format)
 	) {
 		throw new CompiledPackageError("storage-failed");
 	}

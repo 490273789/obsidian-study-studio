@@ -94,11 +94,12 @@ describe("resolveSelectionSourceIds", () => {
 });
 
 describe("LookupAssistantSession", () => {
-	it("starts a query immediately for a non-empty normalized word and exposes activeSource", () => {
-		let created: ReturnType<typeof fakeQuerySession> | null = null;
+	it("defers query creation to mount() and restores cleanly across StrictMode re-mounts", () => {
+		const createdHandles: ReturnType<typeof fakeQuerySession>[] = [];
 		const createQuerySession = vi.fn((query: string, sourceIds: readonly string[]) => {
-			created = fakeQuerySession(query, sourceIds);
-			return created.session;
+			const handle = fakeQuerySession(query, sourceIds);
+			createdHandles.push(handle);
+			return handle.session;
 		});
 
 		const session = new LookupAssistantSession({
@@ -108,27 +109,45 @@ describe("LookupAssistantSession", () => {
 			createQuerySession,
 		});
 
-		expect(createQuerySession).toHaveBeenCalledWith("take care", ["ai", "youdao"]);
+		// Construction itself is side-effect free until mount().
+		expect(createQuerySession).not.toHaveBeenCalled();
 		expect(session.getSnapshot()).toMatchObject({
 			displayedWord: "take care",
 			activeSourceIds: ["ai", "youdao"],
 			hasSources: true,
-			activeSource: { id: "ai", kind: "ai" },
+			query: null,
+			activeSource: null,
 		});
 
+		const unmount = session.mount();
+		expect(createQuerySession).toHaveBeenCalledTimes(1);
+		expect(createQuerySession).toHaveBeenCalledWith("take care", ["ai", "youdao"]);
+		expect(session.getSnapshot().activeSource).toMatchObject({ id: "ai", kind: "ai" });
+
+		// Simulate React StrictMode unmount -> remount: listener remains active and query restarts.
+		const listener = vi.fn();
+		session.subscribe(listener);
+		unmount();
+		expect(createdHandles[0]!.dispose).toHaveBeenCalledOnce();
+
+		const remountCleanup = session.mount();
+		expect(createQuerySession).toHaveBeenCalledTimes(2);
+		expect(listener).toHaveBeenCalled();
+
+		const active = createdHandles[1]!;
 		session.selectSource("youdao");
-		expect(created!.send).toHaveBeenCalledWith({ type: "select-source", sourceId: "youdao" });
+		expect(active.send).toHaveBeenCalledWith({ type: "select-source", sourceId: "youdao" });
 		expect(session.getSnapshot().activeSource?.id).toBe("youdao");
 
 		session.selectSection("youdao", 1);
-		expect(created!.send).toHaveBeenCalledWith({
+		expect(active.send).toHaveBeenCalledWith({
 			type: "select-section",
 			sourceId: "youdao",
 			sectionIndex: 1,
 		});
 
 		session.retryActiveSource();
-		expect(created!.send).toHaveBeenCalledWith({
+		expect(active.send).toHaveBeenCalledWith({
 			type: "retry-source",
 			sourceId: "youdao",
 		});
@@ -136,11 +155,13 @@ describe("LookupAssistantSession", () => {
 		session.selectSource("ai");
 		session.retryActiveSource();
 		session.generateAi();
-		expect(created!.send).toHaveBeenCalledWith({ type: "generate-ai" });
-		expect(created!.send).toHaveBeenCalledTimes(6);
+		expect(active.send).toHaveBeenCalledWith({ type: "generate-ai" });
+		expect(active.send).toHaveBeenCalledTimes(6);
+
+		remountCleanup();
+		expect(active.dispose).toHaveBeenCalledOnce();
 
 		session.dispose();
-		expect(created!.dispose).toHaveBeenCalledOnce();
 		expect(session.lookup("later")).toBeNull();
 	});
 
@@ -158,6 +179,7 @@ describe("LookupAssistantSession", () => {
 			createQuerySession,
 		});
 
+		const cleanup = session.mount();
 		expect(createQuerySession).not.toHaveBeenCalled();
 		expect(session.getSnapshot()).toMatchObject({
 			displayedWord: "",
@@ -180,6 +202,8 @@ describe("LookupAssistantSession", () => {
 		expect(createQuerySession).toHaveBeenCalledTimes(1);
 		expect(handles[0]!.send).toHaveBeenCalledWith({ type: "lookup", query: "banana" });
 
+		cleanup();
+		expect(handles[0]!.dispose).toHaveBeenCalledOnce();
 		session.dispose();
 	});
 
@@ -192,6 +216,7 @@ describe("LookupAssistantSession", () => {
 			createQuerySession,
 		});
 
+		const cleanup = session.mount();
 		expect(session.getSnapshot()).toMatchObject({
 			displayedWord: "hello",
 			activeSourceIds: [],
@@ -201,6 +226,7 @@ describe("LookupAssistantSession", () => {
 		});
 		expect(session.lookup("world")).toBe("world");
 		expect(createQuerySession).not.toHaveBeenCalled();
+		cleanup();
 		session.dispose();
 	});
 });

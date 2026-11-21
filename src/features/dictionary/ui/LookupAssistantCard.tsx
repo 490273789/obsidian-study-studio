@@ -90,11 +90,7 @@ export function LookupAssistantCardView(props: LookupAssistantCardProps) {
 		[createSession, word, selectedKey, orderKey],
 	);
 
-	useEffect(() => {
-		return () => {
-			session.dispose();
-		};
-	}, [session]);
+	useEffect(() => session.mount(), [session]);
 
 	const snapshot = useSyncExternalStore(
 		useCallback((listener: () => void) => session.subscribe(listener), [session]),
@@ -262,8 +258,12 @@ export function LookupAssistantCardView(props: LookupAssistantCardProps) {
 				key={`${displayedWord}-${activeSource?.id}`}
 				className={cls(styles.body, activeSource?.result && styles.resultBody)}
 			>
-				{!hasSources || !query || query.sources.length === 0 ? (
+				{!hasSources || (query !== null && query.sources.length === 0) ? (
 					<output className={styles.status}>{strings.noDictionariesAvailable}</output>
+				) : !query ? (
+					<output className={styles.status}>
+						{displayedWord ? strings.loading : strings.lookupInputLabel}
+					</output>
 				) : activeSource?.kind === "ai" && activeSource.status === "idle" ? (
 					<div className={styles.aiAction}>
 						<button

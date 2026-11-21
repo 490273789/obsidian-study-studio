@@ -16,15 +16,12 @@ import type { Language } from "../../../core/shared/types";
 import {
 	defineSettings,
 	settingsKey,
+	type SettingsGroupBuilder,
 	type SettingsPresentation,
 } from "../../../core/settings/presentation";
 import { pickLocalDictionaryFiles } from "./localDictionaryFilePicker";
 import { confirmLocalDictionaryDeletion, promptLocalDictionaryName } from "./modals";
 import { FavoriteCategoryModal, confirmFavoriteCategoryDelete } from "./favoriteCategoryModal";
-
-type DictionarySettingsGroupBuilder = Parameters<
-	Parameters<Parameters<Parameters<typeof defineSettings>[1]>[0]["group"]>[2]
->[0];
 
 function dictionaryImportErrorMessage(
 	code: LocalDictionaryAdministrationFailureCode,
@@ -151,7 +148,7 @@ export class DictionarySettingsEditor {
 	}
 
 	private buildGeneralGroup(
-		group: DictionarySettingsGroupBuilder,
+		group: SettingsGroupBuilder,
 		settings: DictionarySettings,
 		saving: boolean,
 		t: DictionaryStrings,
@@ -187,7 +184,7 @@ export class DictionarySettingsEditor {
 	}
 
 	private buildFavoritesGroup(
-		group: DictionarySettingsGroupBuilder,
+		group: SettingsGroupBuilder,
 		settings: DictionarySettings,
 		aiConfigs: readonly AiEngineConfig[],
 		saving: boolean,
@@ -279,7 +276,7 @@ export class DictionarySettingsEditor {
 	}
 
 	private buildSourcesGroup(
-		group: DictionarySettingsGroupBuilder,
+		group: SettingsGroupBuilder,
 		settings: DictionarySettings,
 		aiConfigs: readonly AiEngineConfig[],
 		saving: boolean,
@@ -417,7 +414,7 @@ export class DictionarySettingsEditor {
 	}
 
 	private buildLocalGroup(
-		group: DictionarySettingsGroupBuilder,
+		group: SettingsGroupBuilder,
 		localDictionaries: readonly LocalDictionaryListItem[],
 		busy: boolean,
 		t: DictionaryStrings,

@@ -6,16 +6,14 @@ import type {
 	LocalDictionarySettings,
 } from "./types";
 import {
+	areCompiledSourceFileSizesValid,
 	CompiledPackageError,
 	inspectCompiledPackage,
 	isCompiledPackageCompatible,
-	MAX_COMPILED_SCRIPT_BYTES,
-	MAX_COMPILED_STYLESHEET_BYTES,
 	type CompiledPackageProgressPhase,
 	type CompiledPackageSourceFormat,
 	type CompiledPackageStatus,
 } from "./compiled-package";
-import { MAX_EUDIC_DICTIONARY_BYTES } from "./eudic-image";
 import {
 	LocalDictionaryUnsupportedError,
 	type LocalDictionaryImportPlan,
@@ -338,25 +336,8 @@ export function groupDictionaryFiles(files: readonly File[]): LocalDictionaryCan
 function validCandidates(candidates: readonly LocalDictionaryCandidate[]): boolean {
 	return (
 		candidates.length > 0 &&
-		!candidates.some((candidate) =>
-			candidate.files.some(
-				(file) =>
-					file.name.toLowerCase().endsWith(".css") &&
-					file.size > MAX_COMPILED_STYLESHEET_BYTES,
-			),
-		) &&
-		!candidates.some((candidate) =>
-			candidate.files.some(
-				(file) =>
-					file.name.toLowerCase().endsWith(".js") &&
-					file.size > MAX_COMPILED_SCRIPT_BYTES,
-			),
-		) &&
-		!candidates.some(
-			(candidate) =>
-				candidate.format === "eudic" &&
-				((candidate.files[0]?.size ?? 0) <= 0 ||
-					(candidate.files[0]?.size ?? 0) > MAX_EUDIC_DICTIONARY_BYTES),
+		candidates.every((candidate) =>
+			areCompiledSourceFileSizesValid(candidate.files, candidate.format),
 		)
 	);
 }

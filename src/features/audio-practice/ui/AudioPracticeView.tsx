@@ -283,7 +283,7 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 										className={styles.editMaterialButton}
 										aria-label={t.original}
 										title={t.original}
-										disabled={busy || generating}
+										disabled={busy}
 										onClick={() => openMaterialDialog("edit")}
 									>
 										<span className={styles.editMaterialLabel}>
@@ -316,7 +316,7 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 											styles.regenerateButton,
 											snapshot.cues.length === 0 && styles.regenerateAiButton,
 										)}
-										disabled={busy || generating}
+										disabled={busy}
 										title={snapshot.cues.length ? t.regenerate : t.generate}
 										onClick={() => {
 											if (!material) return;
