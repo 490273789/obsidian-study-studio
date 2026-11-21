@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { Notice } from "obsidian";
-import type { AiService, AiSnapshot } from "../../../../core/ai";
+import type { AiEngineConfig, AiService, AiSnapshot } from "../../../../core/ai";
 import type { SettingsPresentation } from "../../../../core/settings/presentation";
 import type { TranslationSettings, TranslationSnapshot } from "../../domain/types";
 import { TranslationSettingsEditor, type TranslationSettingsRuntime } from "../settingsEditor";
@@ -34,30 +34,43 @@ function createRuntime(initial: TranslationSettings) {
 	return { runtime, configure, settings: () => settings };
 }
 
-function createAi(): AiService {
+const defaultEngines: AiEngineConfig[] = [
+	{
+		id: "deepseek",
+		kind: "llm",
+		name: "DeepSeek",
+		provider: "deepseek",
+		baseUrl: "https://api.deepseek.com",
+		secretId: "secret",
+		model: "chat",
+	},
+	{
+		id: "youdao-engine",
+		kind: "translation",
+		name: "Youdao",
+		provider: "youdao",
+		baseUrl: "https://openapi.youdao.com/api",
+		appKeySecretId: "app-key",
+		appSecretSecretId: "app-secret",
+	},
+	{
+		id: "speech",
+		kind: "asr",
+		name: "Speech",
+		provider: "openai-compatible",
+		baseUrl: "https://api.openai.com/v1",
+		workspaceId: "",
+		workspaceSecretId: "",
+		secretId: "speech-key",
+		model: "whisper-1",
+	},
+];
+
+function createAi(engines: AiEngineConfig[] = defaultEngines): AiService {
 	const aiSnapshot: AiSnapshot = {
 		settings: {
-			engines: [
-				{
-					id: "deepseek",
-					kind: "llm",
-					name: "DeepSeek",
-					provider: "deepseek",
-					baseUrl: "https://api.deepseek.com",
-					secretId: "secret",
-					model: "chat",
-				},
-				{
-					id: "youdao-engine",
-					kind: "translation",
-					name: "Youdao",
-					provider: "youdao",
-					baseUrl: "https://openapi.youdao.com/api",
-					appKeySecretId: "app-key",
-					appSecretSecretId: "app-secret",
-				},
-			],
-			defaults: { llm: "deepseek", asr: null },
+			engines,
+			defaults: { llm: "deepseek", asr: "speech" },
 		},
 		models: {},
 		loadingModels: [],
@@ -89,6 +102,65 @@ function findControl(presentation: SettingsPresentation, kind: string, label?: s
 }
 
 describe("TranslationSettingsEditor", () => {
+	it("offers only non-ASR engines, hides credential fields, and exposes four groups", () => {
+		const { runtime } = createRuntime(initial);
+		const editor = new TranslationSettingsEditor(runtime, createAi(), () => "zh", vi.fn());
+		const presentation = editor.presentation();
+		expect(presentation.snapshot.groups.map((group) => group.heading)).toEqual([
+			"常规设置",
+			"翻译方案管理",
+			"提示词模板",
+			"保存设置",
+		]);
+		const cards = findControl(presentation, "cards");
+		if (cards?.kind !== "cards") throw new Error("Missing profile cards");
+		const engineSelect = cards.items[0]?.fields
+			.find((field) => field.key === "engine")
+			?.controls.find((control) => control.key === "engine");
+		if (engineSelect?.kind !== "select") throw new Error("Missing engine select");
+		expect(engineSelect.options.map((option) => option.value)).toEqual([
+			"",
+			"deepseek",
+			"youdao-engine",
+		]);
+		expect(
+			presentation.snapshot.groups
+				.flatMap((group) => group.rows)
+				.flatMap((row) => row.controls)
+				.some((control) => control.kind === "text" || control.kind === "secret"),
+		).toBe(false);
+	});
+
+	it("keeps a missing selected engine available for repair", () => {
+		const { runtime } = createRuntime({
+			...initial,
+			profiles: [{ id: "first", name: "First", enabled: true, engineId: "deleted" }],
+		});
+		const editor = new TranslationSettingsEditor(runtime, createAi(), () => "en", vi.fn());
+		const cards = findControl(editor.presentation(), "cards");
+		if (cards?.kind !== "cards") throw new Error("Missing profile cards");
+		const select = cards.items[0]?.fields
+			.find((field) => field.key === "engine")
+			?.controls.find((control) => control.key === "engine");
+		if (select?.kind !== "select") throw new Error("Missing engine select");
+		expect(select.value).toBe("deleted");
+		expect(select.options[0]).toEqual({
+			value: "deleted",
+			label: "Deleted engine configuration",
+		});
+	});
+
+	it("explains when no non-ASR engine can be selected yet", () => {
+		const { runtime } = createRuntime(initial);
+		const editor = new TranslationSettingsEditor(runtime, createAi([]), () => "zh", vi.fn());
+		const cards = findControl(editor.presentation(), "cards");
+		if (cards?.kind !== "cards") throw new Error("Missing profile cards");
+		const engineField = cards.items[0]?.fields.find((field) => field.key === "engine");
+		expect(engineField?.description).toBe(
+			"尚无可用于翻译的 AI 引擎配置，请先在 AI 引擎设置中添加。",
+		);
+	});
+
 	it("stores only the shared engine id in a profile draft", async () => {
 		const { runtime, settings } = createRuntime(initial);
 		const editor = new TranslationSettingsEditor(runtime, createAi(), () => "zh", vi.fn());
@@ -114,6 +186,33 @@ describe("TranslationSettingsEditor", () => {
 			enabled: true,
 			engineId: "deepseek",
 		});
+	});
+
+	it("moves profiles and restores the default prompt in the draft", async () => {
+		const { runtime } = createRuntime({
+			...initial,
+			profiles: [
+				{ id: "first", name: "First", enabled: true, engineId: "deepseek" },
+				{ id: "second", name: "Second", enabled: true, engineId: "youdao-engine" },
+			],
+		});
+		const editor = new TranslationSettingsEditor(runtime, createAi(), () => "en", vi.fn());
+		const presentation = editor.presentation();
+		const cards = findControl(presentation, "cards");
+		const reset = findControl(presentation, "button", "Restore default prompt");
+		if (cards?.kind !== "cards" || reset?.kind !== "button")
+			throw new Error("Expected cards and reset controls");
+		const moveDown = cards.items[0]?.actions.find((action) => action.icon === "move-down");
+		if (!moveDown) throw new Error("Expected move-down action");
+		await presentation.invoke({ action: moveDown.action, value: undefined });
+		await presentation.invoke({ action: reset.action, value: undefined });
+		const nextPresentation = editor.presentation();
+		const nextCards = findControl(nextPresentation, "cards");
+		if (nextCards?.kind !== "cards") throw new Error("Expected next cards");
+		expect(nextCards.items.map((item) => item.key)).toEqual(["second", "first"]);
+		const textarea = findControl(nextPresentation, "textarea");
+		if (textarea?.kind !== "textarea") throw new Error("Expected prompt textarea");
+		expect(textarea.value).not.toBe("Prompt");
 	});
 
 	it("holds a draft and persists it only through Save", async () => {

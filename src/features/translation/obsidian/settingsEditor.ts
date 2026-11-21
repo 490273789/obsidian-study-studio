@@ -3,14 +3,10 @@ import { aiFailureCode, aiFailureHttpStatus, type AiService } from "../../../cor
 import { aiErrorText } from "../../../core/i18n/ai";
 import { translationSettingsStrings } from "../strings/settings";
 import type { Language } from "../../../core/shared/types";
-import {
-	buildTranslationSettingsViewModel,
-	type TranslationSettingsEditorActions,
-} from "../settings/viewModel";
+import { defineSettings, type SettingsPresentation } from "../../../core/settings/presentation";
 import { DEFAULT_TRANSLATION_PROMPT, normalizeTranslationSettings } from "../domain/configuration";
 import type { TranslationRuntime } from "../domain/translationRuntime";
-import type { TranslationSettings } from "../domain/types";
-import type { SettingsPresentation } from "../../../core/settings/presentation";
+import type { TranslationProfile, TranslationSettings } from "../domain/types";
 
 export type TranslationSettingsRuntime = Pick<
 	TranslationRuntime,
@@ -49,63 +45,195 @@ export class TranslationSettingsEditor {
 	}
 
 	presentation(): SettingsPresentation {
-		const snapshot = this.runtime.getSnapshot();
-		return buildTranslationSettingsViewModel(
-			{
-				snapshot,
-				draft: this.draft,
-				aiSnapshot: this.ai.getSnapshot(),
-				saving: this.saving || snapshot.saving,
-			},
-			this.actions(),
-			this.language(),
-		);
-	}
+		const language = this.language();
+		const t = translationSettingsStrings(language);
+		const draft = this.draft;
+		const saving = this.saving || this.runtime.getSnapshot().saving;
+		// Profiles may select any engine that is not speech recognition: LLM engines
+		// translate through a prompt, translation engines call their provider's API.
+		const engines = this.ai
+			.getSnapshot()
+			.settings.engines.filter((engine) => engine.kind !== "asr");
 
-	private actions(): TranslationSettingsEditorActions {
-		return {
-			patch: (patch) => this.patch(patch),
-			patchProfile: (id, patch) => {
-				this.patch({
-					profiles: this.draft.profiles.map((profile) =>
-						profile.id === id ? { ...profile, ...patch } : profile,
-					),
+		return defineSettings("translation", (page) => {
+			page.group("general", t.generalHeading, (group) => {
+				group.toggle(
+					"enabled",
+					{ name: t.enabled, description: t.enabledDesc },
+					{
+						value: draft.enabled,
+						disabled: saving,
+						onChange: (enabled) => this.patch({ enabled }),
+					},
+				);
+				group.toggle(
+					"thinking",
+					{ name: t.thinking, description: t.thinkingDesc },
+					{
+						value: draft.thinkingEnabled,
+						disabled: saving,
+						onChange: (thinkingEnabled) => this.patch({ thinkingEnabled }),
+					},
+				);
+			});
+
+			page.group("profiles", t.profilesHeading, (group) => {
+				group.button(
+					"add",
+					{
+						name: t.profiles,
+						description: engines.length
+							? `${t.profilesDesc} ${t.engineSelectDesc}`
+							: t.profilesDesc,
+					},
+					{
+						label: t.addProfile,
+						disabled: saving,
+						onPress: () => this.addProfile(),
+					},
+				);
+				group.cards(
+					"profile-cards",
+					{ name: "", layout: "wide" },
+					{
+						emptyText: t.profilesDesc,
+						disabled: saving,
+						items: draft.profiles.map((profile, index) => ({
+							key: profile.id,
+							badge: t.profile(index + 1),
+							enabled: profile.enabled,
+							build: (card) => {
+								card.title("name", {
+									value: profile.name,
+									placeholder: t.profileNamePlaceholder,
+									onChange: (name) => this.patchProfile(profile.id, { name }),
+								});
+								card.toggle("enabled", {
+									value: profile.enabled,
+									tooltip: t.profileEnabled,
+									onChange: (enabled) =>
+										this.patchProfile(profile.id, { enabled }),
+								});
+								card.action("move-up", {
+									label: t.moveUp,
+									icon: "move-up",
+									disabled: index === 0,
+									onPress: () => this.moveProfile(profile.id, -1),
+								});
+								card.action("move-down", {
+									label: t.moveDown,
+									icon: "move-down",
+									disabled: index === draft.profiles.length - 1,
+									onPress: () => this.moveProfile(profile.id, 1),
+								});
+								card.action("remove", {
+									label: t.remove,
+									icon: "remove",
+									disabled: draft.profiles.length <= 1,
+									onPress: () => this.removeProfile(profile.id),
+								});
+								card.field(
+									"engine",
+									{
+										name: t.engine,
+										description: engines.length ? undefined : t.noEngineConfigs,
+									},
+									(row) => {
+										row.select("engine", {
+											value: profile.engineId,
+											options: [
+												{ value: "", label: t.selectEngine },
+												...engines.map((engine) => ({
+													value: engine.id,
+													label: engine.name,
+												})),
+											],
+											missingValueLabel: t.missingEngineConfig,
+											onChange: (engineId) =>
+												this.patchProfile(profile.id, { engineId }),
+										});
+									},
+								);
+							},
+						})),
+					},
+				);
+			});
+
+			page.group("prompt", t.promptHeading, (group) => {
+				group.row("template", { name: t.prompt, description: t.promptDesc }, (row) => {
+					row.textarea("template", {
+						value: draft.promptTemplate,
+						disabled: saving,
+						onChange: (promptTemplate) => this.patch({ promptTemplate }),
+					});
+					row.button("reset", {
+						label: t.resetPrompt,
+						disabled: saving,
+						onPress: () => this.resetPrompt(),
+					});
 				});
-			},
-			addProfile: () => {
-				const number = this.draft.profiles.length + 1;
-				this.patch({
-					profiles: [
-						...this.draft.profiles,
-						{
-							id: `translation-profile-${crypto.randomUUID()}`,
-							name: translationSettingsStrings(this.language()).newProfileName(
-								number,
-							),
-							enabled: true,
-							// ADR-0016: a profile always selects its engine explicitly.
-							engineId: "",
-						},
-					],
+			});
+
+			if (this.openAiSettings)
+				page.group("connections", t.connectionsHeading, (group) => {
+					group.button(
+						"ai-engine-settings",
+						{ name: t.connectionsName, description: t.connectionsDesc },
+						{ label: t.openAiSettings, onPress: this.openAiSettings! },
+					);
 				});
-			},
-			removeProfile: (id) => {
-				if (this.draft.profiles.length <= 1) return;
-				this.patch({
-					profiles: this.draft.profiles.filter((profile) => profile.id !== id),
-				});
-			},
-			moveProfile: (id, offset) => this.moveProfile(id, offset),
-			resetPrompt: () => this.patch({ promptTemplate: DEFAULT_TRANSLATION_PROMPT }),
-			...(this.openAiSettings ? { openAiSettings: this.openAiSettings } : {}),
-			save: () => this.save(),
-		};
+
+			page.group("save", t.saveHeading, (group) => {
+				group.button(
+					"save",
+					{ name: t.save, description: t.saveDesc },
+					{
+						label: t.save,
+						disabled: saving,
+						tone: "primary",
+						onPress: () => this.save(),
+					},
+				);
+			});
+		});
 	}
 
 	private patch(patch: Partial<TranslationSettings>): void {
 		if (this.saving) return;
 		this.draft = normalizeTranslationSettings({ ...this.draft, ...patch });
 		this.refresh();
+	}
+
+	private patchProfile(id: string, patch: Partial<TranslationProfile>): void {
+		this.patch({
+			profiles: this.draft.profiles.map((profile) =>
+				profile.id === id ? { ...profile, ...patch } : profile,
+			),
+		});
+	}
+
+	private addProfile(): void {
+		const number = this.draft.profiles.length + 1;
+		this.patch({
+			profiles: [
+				...this.draft.profiles,
+				{
+					id: `translation-profile-${crypto.randomUUID()}`,
+					name: translationSettingsStrings(this.language()).newProfileName(number),
+					enabled: true,
+					// ADR-0016: a profile always selects its engine explicitly.
+					engineId: "",
+				},
+			],
+		});
+	}
+
+	private removeProfile(id: string): void {
+		if (this.draft.profiles.length <= 1) return;
+		this.patch({
+			profiles: this.draft.profiles.filter((profile) => profile.id !== id),
+		});
 	}
 
 	private moveProfile(id: string, offset: -1 | 1): void {
@@ -118,6 +246,10 @@ export class TranslationSettingsEditor {
 		if (!profile) return;
 		profiles.splice(to, 0, profile);
 		this.patch({ profiles });
+	}
+
+	private resetPrompt(): void {
+		this.patch({ promptTemplate: DEFAULT_TRANSLATION_PROMPT });
 	}
 
 	private async save(): Promise<void> {
