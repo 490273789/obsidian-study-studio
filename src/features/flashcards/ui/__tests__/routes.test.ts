@@ -79,13 +79,39 @@ const presented: PresentedCard = {
 };
 
 const context = {
+	shell: {
+		show: () => {},
+		goHome: () => {},
+		navigate: async () => {},
+		start: async () => {},
+		startChallenge: async () => {},
+		exit: async () => {},
+		result: async () => {},
+		requestMigration: async () => false,
+		openCreateCard: () => {},
+		openEditCard: async () => {},
+		deleteCard: async () => {},
+	},
+	shellBusy: false,
 	deckHome: deckHomeWith({ deck }),
 	deckHomeOwnerId: "owner",
 	shortcuts: [],
 	wordLearningDecks: {},
-	isNavigationBusy: false,
-	onStartChallenge: () => {},
-	onBackHome: () => {},
+	answerPresentation: {
+		transition: {},
+		snapshot: {
+			cardMotion: null,
+			lifecycle: idle,
+			presentedCard: null,
+			cardPresentation: {},
+			activity: { kind: "idle" },
+			spellingFeedback: null,
+		},
+	},
+	markdownRenderer: () => {},
+	onOpenSettings: () => {},
+	onOpenSourceFile: () => {},
+	onRecordWordListVisit: () => {},
 } as unknown as FlashcardPageContext;
 
 function pageFor(
@@ -287,16 +313,23 @@ describe("resolvePage", () => {
 	});
 
 	it("wires the lapse practice action and startup busy state to the study summary", () => {
-		const onPracticeLapses = vi.fn();
-		const studyResult = { kind: "result", mode: "study" } as SessionLifecycleSnapshot;
+		const result = vi.fn(async () => {});
+		const studyResult = {
+			kind: "result",
+			mode: "study",
+			reference: { kind: "result", mode: "study", key: "study-result", revision: 1 },
+		} as unknown as SessionLifecycleSnapshot;
 		const node = pageFor(home(), { lifecycle: studyResult }).render({
 			...context,
-			onPracticeLapses,
-			isNavigationBusy: true,
+			shell: { ...context.shell, result },
+			shellBusy: true,
 		}) as React.ReactElement<{ onPracticeLapses: () => void; isBusy: boolean }>;
 		expect(node.type).toBe(StudySummary);
 		expect(node.props.isBusy).toBe(true);
 		node.props.onPracticeLapses();
-		expect(onPracticeLapses).toHaveBeenCalledOnce();
+		expect(result).toHaveBeenCalledWith(
+			{ kind: "result", mode: "study", key: "study-result", revision: 1 },
+			"practice-lapses",
+		);
 	});
 });

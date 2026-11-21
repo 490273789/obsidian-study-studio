@@ -83,7 +83,7 @@ export interface PresentedCard {
 	readonly presentationKey: string;
 }
 
-interface AnswerPresentationSnapshot {
+export interface AnswerPresentationSnapshot {
 	readonly cardMotion: CardMotion;
 	readonly lifecycle: SessionLifecycleSnapshot;
 	readonly presentedCard: PresentedCard | null;

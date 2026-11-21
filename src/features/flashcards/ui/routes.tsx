@@ -3,11 +3,10 @@ import React from "react";
 import type { WorkbenchFeatureShortcut } from "../../../core/host/workbench";
 import type {
 	CardDirection,
-	Language,
 	PracticeSelection,
 	SpellingSelection,
 } from "../../../core/shared/types";
-import type { DeckHome, DeckHomeDestination } from "../domain/decks/deckHome";
+import type { DeckHome } from "../domain/decks/deckHome";
 import type {
 	ActiveChallengeSnapshot,
 	ActivePracticeSnapshot,
@@ -17,17 +16,15 @@ import type {
 	PracticeResultSnapshot,
 	SessionLifecycleSnapshot,
 	SessionRestartOrigin,
-	SessionStartRequest,
-	SpellingLifecycleFeedback,
 	SpellingResultSnapshot,
 	StudyResultSnapshot,
 } from "../domain/sessions/sessionLifecycle";
 import type {
+	AnswerPresentationSnapshot,
 	AnswerPresentationTransition,
-	CardMotion,
-	CardPresentationSnapshot,
 	PresentedCard,
 } from "./answerPresentationTransition";
+import type { FlashcardShell } from "./flashcardShell";
 import { ChallengeSetupModal, ChallengeSummary, ChallengeView } from "./views/Challenge";
 import { CardView } from "./views/Card";
 import { DeckHomeSnapshotRoute, HomeRoute } from "./views/Home/HomeRoute";
@@ -37,7 +34,7 @@ import { StatsView } from "./views/Stats";
 import { StudySetup, StudySummary } from "./views/Study";
 import { WordListView } from "./views/WordList";
 
-/** A non-session page the flashcard navigation can rest on. */
+/** A non-session page the flashcard shell can rest on. */
 export type ViewState =
 	| { type: "home" }
 	| {
@@ -112,7 +109,7 @@ export function wordList(deckId: string): ViewState {
 	return Object.freeze({ type: "word-list", deckId });
 }
 
-/** Maps domain restart provenance onto the route vocabulary owned by navigation. */
+/** Maps domain restart provenance onto the route vocabulary owned by the shell. */
 export function fromRestartOrigin(origin: SessionRestartOrigin): ViewState | null {
 	if (origin.mode === "challenge") return challengeSetup();
 	if (origin.mode === "study") {
@@ -144,43 +141,34 @@ export function fromRestartOrigin(origin: SessionRestartOrigin): ViewState | nul
 	});
 }
 
-/** The shell-owned actions and snapshots route pages receive. */
+/** The cohesive shell collaborators and host callbacks route pages receive. */
 export interface FlashcardPageContext {
+	readonly shell: Pick<
+		FlashcardShell,
+		| "show"
+		| "goHome"
+		| "navigate"
+		| "start"
+		| "startChallenge"
+		| "exit"
+		| "result"
+		| "requestMigration"
+		| "openCreateCard"
+		| "openEditCard"
+		| "deleteCard"
+	>;
+	readonly shellBusy: boolean;
 	readonly deckHome: DeckHome;
 	readonly deckHomeOwnerId: string;
 	readonly shortcuts: readonly WorkbenchFeatureShortcut[];
 	readonly wordLearningDecks: Readonly<Record<string, boolean>>;
-	readonly transition: AnswerPresentationTransition;
-	readonly presentedCard: PresentedCard | null;
-	readonly cardPresentation: CardPresentationSnapshot;
-	readonly isAnswerTransitioning: boolean;
-	readonly cardMotion: CardMotion;
-	readonly spellingFeedback: Readonly<SpellingLifecycleFeedback> | null;
-	readonly isNavigationBusy: boolean;
-	readonly language: Language;
+	readonly answerPresentation: {
+		readonly transition: AnswerPresentationTransition;
+		readonly snapshot: AnswerPresentationSnapshot;
+	};
 	readonly markdownRenderer: MarkdownRendererFn;
 	readonly onOpenSettings: () => void;
-	readonly onStartSession: (request: SessionStartRequest) => void;
-	readonly onBackHome: () => void;
-	readonly onOpenStats: () => void;
-	readonly onHomeNavigate: (destination: DeckHomeDestination, deckId: string) => void;
-	readonly onRequestMigration: (deckId?: string) => Promise<boolean>;
 	readonly onOpenSourceFile: (path: string) => void;
-	readonly onOpenAddCard: () => void;
-	readonly onOpenChallenge: () => void;
-	readonly onEditCard: (deckId: string, cardId: string) => void;
-	readonly onDeleteCard: (deckId: string, cardId: string) => void;
-	readonly onCloseActive: () => void;
-	readonly onComplete: () => void;
-	readonly onRestart: () => void;
-	readonly onRetryIncorrect: () => void;
-	readonly onPracticeLapses: () => void;
-	readonly onResultHome: () => void;
-	readonly onNextLevel: () => void;
-	readonly onStartChallenge: (
-		request: Extract<SessionStartRequest, { mode: "challenge" }>,
-		replaceExisting: boolean,
-	) => void;
 	readonly onRecordWordListVisit: (startTimeMs: number, endTimeMs: number) => void;
 }
 
@@ -237,14 +225,16 @@ function resolveActivePage(
 			<CardView
 				session={session}
 				presentedCard={presentedCard}
-				transition={context.transition}
-				isTransitioning={context.isAnswerTransitioning}
-				cardMotion={context.cardMotion}
-				onComplete={context.onComplete}
-				onEditCard={context.onEditCard}
-				onDeleteCard={context.onDeleteCard}
-				onClose={context.onCloseActive}
-				cardPresentation={context.cardPresentation}
+				transition={context.answerPresentation.transition}
+				isTransitioning={
+					context.answerPresentation.snapshot.activity.kind === "transitioning"
+				}
+				cardMotion={context.answerPresentation.snapshot.cardMotion}
+				onComplete={context.shell.goHome}
+				onEditCard={context.shell.openEditCard}
+				onDeleteCard={context.shell.deleteCard}
+				onClose={() => void context.shell.exit(session.reference)}
+				cardPresentation={context.answerPresentation.snapshot.cardPresentation}
 			/>
 		));
 	}
@@ -253,13 +243,15 @@ function resolveActivePage(
 			<PracticeView
 				session={session}
 				presentedCard={presentedCard}
-				transition={context.transition}
-				isTransitioning={context.isAnswerTransitioning}
-				cardMotion={context.cardMotion}
-				onEditCard={context.onEditCard}
-				onDeleteCard={context.onDeleteCard}
-				onClose={context.onCloseActive}
-				cardPresentation={context.cardPresentation}
+				transition={context.answerPresentation.transition}
+				isTransitioning={
+					context.answerPresentation.snapshot.activity.kind === "transitioning"
+				}
+				cardMotion={context.answerPresentation.snapshot.cardMotion}
+				onEditCard={context.shell.openEditCard}
+				onDeleteCard={context.shell.deleteCard}
+				onClose={() => void context.shell.exit(session.reference)}
+				cardPresentation={context.answerPresentation.snapshot.cardPresentation}
 			/>
 		));
 	}
@@ -268,13 +260,15 @@ function resolveActivePage(
 			<SpellingView
 				session={session}
 				presentedCard={presentedCard}
-				transition={context.transition}
-				isTransitioning={context.isAnswerTransitioning}
-				cardMotion={context.cardMotion}
-				feedback={context.spellingFeedback}
-				onEditCard={context.onEditCard}
-				onDeleteCard={context.onDeleteCard}
-				onClose={context.onCloseActive}
+				transition={context.answerPresentation.transition}
+				isTransitioning={
+					context.answerPresentation.snapshot.activity.kind === "transitioning"
+				}
+				cardMotion={context.answerPresentation.snapshot.cardMotion}
+				feedback={context.answerPresentation.snapshot.spellingFeedback}
+				onEditCard={context.shell.openEditCard}
+				onDeleteCard={context.shell.deleteCard}
+				onClose={() => void context.shell.exit(session.reference)}
 			/>
 		));
 	}
@@ -283,10 +277,12 @@ function resolveActivePage(
 			<ChallengeView
 				session={session}
 				presentedCard={presentedCard}
-				transition={context.transition}
-				isTransitioning={context.isAnswerTransitioning}
-				cardMotion={context.cardMotion}
-				onClose={context.onCloseActive}
+				transition={context.answerPresentation.transition}
+				isTransitioning={
+					context.answerPresentation.snapshot.activity.kind === "transitioning"
+				}
+				cardMotion={context.answerPresentation.snapshot.cardMotion}
+				onClose={() => void context.shell.exit(session.reference)}
 			/>
 		));
 	}
@@ -306,10 +302,12 @@ function resolveResultPage(
 		return page(key, SESSION_DEPTH, (context) => (
 			<StudySummary
 				result={result}
-				onHome={context.onResultHome}
-				onRestart={context.onRestart}
-				onPracticeLapses={context.onPracticeLapses}
-				isBusy={context.isNavigationBusy}
+				onHome={() => void context.shell.result(result.reference, "home")}
+				onRestart={() => void context.shell.result(result.reference, "restart")}
+				onPracticeLapses={() =>
+					void context.shell.result(result.reference, "practice-lapses")
+				}
+				isBusy={context.shellBusy}
 				markdownRenderer={context.markdownRenderer}
 				onOpenSourceFile={context.onOpenSourceFile}
 			/>
@@ -319,9 +317,11 @@ function resolveResultPage(
 		return page(key, SESSION_DEPTH, (context) => (
 			<PracticeSummary
 				result={result}
-				onRestart={context.onRestart}
-				onPracticeIncorrect={context.onRetryIncorrect}
-				onHome={context.onResultHome}
+				onRestart={() => void context.shell.result(result.reference, "restart")}
+				onPracticeIncorrect={() =>
+					void context.shell.result(result.reference, "retry-incorrect")
+				}
+				onHome={() => void context.shell.result(result.reference, "home")}
 				markdownRenderer={context.markdownRenderer}
 			/>
 		));
@@ -330,9 +330,11 @@ function resolveResultPage(
 		return page(key, SESSION_DEPTH, (context) => (
 			<SpellingSummary
 				result={result}
-				onRetryIncorrect={context.onRetryIncorrect}
-				onRestart={context.onRestart}
-				onHome={context.onResultHome}
+				onRetryIncorrect={() =>
+					void context.shell.result(result.reference, "retry-incorrect")
+				}
+				onRestart={() => void context.shell.result(result.reference, "restart")}
+				onHome={() => void context.shell.result(result.reference, "home")}
 				markdownRenderer={context.markdownRenderer}
 			/>
 		));
@@ -341,9 +343,9 @@ function resolveResultPage(
 		return page(key, SESSION_DEPTH, (context) => (
 			<ChallengeSummary
 				result={result}
-				onNextLevel={context.onNextLevel}
-				onRestart={context.onRestart}
-				onEnd={context.onResultHome}
+				onNextLevel={() => void context.shell.result(result.reference, "next-level")}
+				onRestart={() => void context.shell.result(result.reference, "restart")}
+				onEnd={() => void context.shell.result(result.reference, "home")}
 				markdownRenderer={context.markdownRenderer}
 			/>
 		));
@@ -364,9 +366,9 @@ function resolveViewState(viewState: Readonly<ViewState>, deckHome: DeckHome): R
 						{(snapshot) => (
 							<ChallengeSetupModal
 								readiness={snapshot.challenge}
-								isStarting={context.isNavigationBusy}
+								isStarting={context.shellBusy}
 								onStart={(challengeMode, intent) =>
-									context.onStartChallenge(
+									void context.shell.startChallenge(
 										{
 											mode: "challenge",
 											challengeMode,
@@ -376,7 +378,7 @@ function resolveViewState(viewState: Readonly<ViewState>, deckHome: DeckHome): R
 										snapshot.challenge.round !== null,
 									)
 								}
-								onClose={context.onBackHome}
+								onClose={context.shell.goHome}
 							/>
 						)}
 					</DeckHomeSnapshotRoute>
@@ -386,7 +388,7 @@ function resolveViewState(viewState: Readonly<ViewState>, deckHome: DeckHome): R
 			return page("stats", 1, (context) => (
 				<DeckHomeSnapshotRoute home={context.deckHome}>
 					{(snapshot) => (
-						<StatsView history={snapshot.studyHistory} onBack={context.onBackHome} />
+						<StatsView history={snapshot.studyHistory} onBack={context.shell.goHome} />
 					)}
 				</DeckHomeSnapshotRoute>
 			));
@@ -397,7 +399,7 @@ function resolveViewState(viewState: Readonly<ViewState>, deckHome: DeckHome): R
 				<WordListView
 					key={deck.id}
 					deck={deck}
-					onBack={context.onBackHome}
+					onBack={context.shell.goHome}
 					onRecordVisit={context.onRecordWordListVisit}
 				/>
 			));
@@ -424,8 +426,8 @@ function resolveViewState(viewState: Readonly<ViewState>, deckHome: DeckHome): R
 								spellingEnabled={Boolean(
 									context.wordLearningDecks[viewState.deckId],
 								)}
-								onStartSession={context.onStartSession}
-								onBack={context.onBackHome}
+								onStartSession={context.shell.start}
+								onBack={context.shell.goHome}
 							/>
 						);
 					}}
@@ -462,8 +464,8 @@ function resolveViewState(viewState: Readonly<ViewState>, deckHome: DeckHome): R
 								defaultDirection={viewState.initialDirection ?? "normal"}
 								initialDirection={viewState.initialDirection}
 								initialKind={viewState.initialKind}
-								onStartSession={context.onStartSession}
-								onBack={context.onBackHome}
+								onStartSession={context.shell.start}
+								onBack={context.shell.goHome}
 							/>
 						);
 					}}
@@ -480,13 +482,13 @@ function renderHome(context: FlashcardPageContext): React.ReactNode {
 		<HomeRoute
 			home={context.deckHome}
 			ownerId={context.deckHomeOwnerId}
-			onNavigate={context.onHomeNavigate}
-			onRequestMigration={context.onRequestMigration}
+			onNavigate={(destination, deckId) => void context.shell.navigate(destination, deckId)}
+			onRequestMigration={context.shell.requestMigration}
 			onOpenSourceFile={context.onOpenSourceFile}
-			onOpenStats={context.onOpenStats}
+			onOpenStats={() => context.shell.show(stats())}
 			onOpenSettings={context.onOpenSettings}
-			onOpenAddCard={context.onOpenAddCard}
-			onOpenChallenge={context.onOpenChallenge}
+			onOpenAddCard={() => context.shell.openCreateCard()}
+			onOpenChallenge={() => context.shell.show(challengeSetup())}
 			shortcuts={context.shortcuts}
 		/>
 	);

@@ -13,7 +13,7 @@ Read this guide before changing study, practice, spelling, FSRS scheduling, sess
 
 - Exactly one snapshot branch exists: `idle`, `active`, or `result`.
 - Only `active` counts as an active session. A retained practice/spelling result does not block source synchronization.
-- Practice setup state and calculations live in domain module `PracticeSetupSession`; view-local routes and confirmations belong to `FlashcardNavigation`. The lifecycle begins only after validated `start()` succeeds.
+- Practice setup state and calculations live in domain module `PracticeSetupSession`; view-local routes and confirmations belong to `FlashcardShell`. The lifecycle begins only after validated `start()` succeeds.
 - React uses immutable snapshots and revision-bound typed references. Stale callbacks must be rejected rather than applied to a newer state.
 - Lifecycle transitions make their write set durable before publishing observable state. Failure keeps the prior lifecycle and persisted data unchanged.
 - Closing the Obsidian view does not end an active session. Normal completion, explicit exit, or source-change termination does.
@@ -49,7 +49,7 @@ Pure engines and planners under `src/features/flashcards/domain/sessions/` are i
 
 ## Practice and spelling
 
-- Session startup uses domain-owned `SessionStartRequest`, `PracticeSelection`, and `SpellingSelection` definitions. Result snapshots expose mode-neutral `SessionRestartOrigin`; `FlashcardNavigation` maps setup origins through `routes.fromRestartOrigin`, so the domain never names `ViewState`. Result-owned identity sets restart through the lifecycle instead of a setup route.
+- Session startup uses domain-owned `SessionStartRequest`, `PracticeSelection`, and `SpellingSelection` definitions. Result snapshots expose mode-neutral `SessionRestartOrigin`; `FlashcardShell` maps setup origins through `routes.fromRestartOrigin`, so the domain never names `ViewState`. Result-owned identity sets restart through the lifecycle instead of a setup route.
 - Study results offer `practice-lapses` for the unique identities ever rated Again or Hard in that session. It starts ordinary practice in the study direction, records practice completion, and leaves FSRS schedules unchanged. Revalidate current identities and content on every start; omit unavailable cards, and keep the prior result and reference on startup failure. Preserve the original identity set for whole-set replay, including after an incorrect-only retry or a temporarily missing card returns.
 - `practiceSetupSession.ts` is the pure deep domain module for practice and spelling setup: it owns the unified setup state machine, internal duration estimation, range/count normalization, spelling-unavailable fallback, and `SessionStartRequest` assembly via `act()` / `start()`. `PracticeSetup.tsx` injects the browser `PracticePreferenceStore` adapter at the UI seam and renders the projected snapshot.
 - `sessionPlanner.ts` exposes semantic planning entries only: the three setup plans, `evaluateSpellingDeckEligibility`, `planSessionQueue`, `planPracticeCardSet`, and `planRetryIncorrectSession`. Sorting, day slicing, and per-mode plan helpers stay private; do not re-export them or add forwarding facades. Tests drive planning through the semantic entries. `practiceSessionEngine.ts` exposes session creation, answer, and undo only; `SessionLifecycle` orchestrates transitions and results.

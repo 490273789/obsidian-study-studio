@@ -1,11 +1,17 @@
-import type { Language } from "../../../core/shared/types";
+import type { Deck, Language } from "../../../core/shared/types";
 import type { DeckHome, DeckHomeDestination, DeckHomeOutcome } from "../domain/decks/deckHome";
+import type {
+	CardIdentityContinuity,
+	PluginCardChange,
+} from "../domain/identity/cardIdentityContinuity";
+import { describeCardChangeOutcome } from "../domain/identity/synchronizationFeedback";
 import {
 	type LifecycleOutcome,
 	type LifecycleReference,
 	type SessionLifecycle,
 	type SessionStartRequest,
 } from "../domain/sessions/sessionLifecycle";
+import { errorMessage } from "../../../core/shared/utils";
 import { createTranslator } from "../strings";
 import * as routes from "./routes";
 
@@ -19,15 +25,52 @@ export interface FlashcardConfirmation {
 	readonly tone: "primary" | "danger";
 }
 
-export interface FlashcardNavigationSnapshot {
-	readonly view: Readonly<routes.ViewState>;
-	readonly busy: boolean;
-	readonly confirmation: (FlashcardConfirmation & { readonly id: number }) | null;
+export interface CardEditorDraft {
+	readonly deckId: string;
+	readonly front: string;
+	readonly back: string;
+	readonly explanation?: string;
 }
 
-interface FlashcardNavigationOptions {
+interface CardEditorSnapshotBase {
+	readonly id: number;
+	readonly deckId: string;
+	readonly front: string;
+	readonly back: string;
+	readonly explanation: string;
+	readonly saving: boolean;
+	readonly error: string | null;
+}
+
+export type CardEditorSnapshot = CardEditorSnapshotBase &
+	({ readonly mode: "create" } | { readonly mode: "edit"; readonly cardId: string });
+
+export interface PageIdentity {
+	readonly key: string;
+	readonly depth: number;
+}
+
+export type PageTransitionDirection = "forward" | "backward" | "replace";
+
+export interface PageTransition {
+	readonly key: string;
+	readonly depth: number;
+	readonly direction: PageTransitionDirection;
+}
+
+export interface FlashcardShellSnapshot {
+	readonly view: Readonly<routes.ViewState>;
+	readonly routeDeck: Deck | null;
+	readonly busy: boolean;
+	readonly confirmation: (FlashcardConfirmation & { readonly id: number }) | null;
+	readonly editor: CardEditorSnapshot | null;
+	readonly preparing: boolean;
+}
+
+export interface FlashcardShellOptions {
 	readonly lifecycle: SessionLifecycle;
-	readonly home: Pick<DeckHome, "act">;
+	readonly home: Pick<DeckHome, "act" | "getDeck" | "subscribe" | "getSnapshot">;
+	readonly continuity: Pick<CardIdentityContinuity, "prepareEdit" | "change">;
 	readonly ownerId: string;
 	readonly language?: Language;
 	readonly notify: (message: string) => void;
@@ -45,54 +88,107 @@ interface PendingConfirmation {
 	readonly resolve: (confirmed: boolean) => void;
 }
 
-/** View-local coordination; session state and durable transitions stay in the lifecycle. */
-export class FlashcardNavigation {
+interface EditInteraction {
+	readonly id: number;
+	readonly controller: AbortController;
+}
+
+const INITIAL_TRANSITION: PageTransition = Object.freeze({
+	key: "",
+	depth: 0,
+	direction: "replace",
+});
+
+/**
+ * View-local shell coordinator owning routes, deck-removal closure, confirmations,
+ * card-editing interaction, and page transition direction. Durable session and deck
+ * state stay in SessionLifecycle, DeckHome, and CardIdentityContinuity.
+ */
+export class FlashcardShell {
+	private language: Language;
 	private t: ReturnType<typeof createTranslator>;
 	private lease: object | null = null;
-	private unsubscribe: (() => void) | null = null;
+	private unsubscribeLifecycle: (() => void) | null = null;
+	private unsubscribeHome: (() => void) | null = null;
 	private readonly listeners = new Set<() => void>();
+
 	private navigationVersion = 0;
 	private lifecycleOperation: object | null = null;
 	private confirmationVersion = 0;
 	private pending: PendingConfirmation | null = null;
 	private lastEndNotice: string | null = null;
-	private snapshot: FlashcardNavigationSnapshot = Object.freeze({
+
+	private currentEdit: EditInteraction | null = null;
+	private nextEditId = 0;
+	private transition: PageTransition = INITIAL_TRANSITION;
+
+	private snapshot: FlashcardShellSnapshot = Object.freeze({
 		view: Object.freeze({ type: "home" as const }),
-		confirmation: null,
+		routeDeck: null,
 		busy: false,
+		confirmation: null,
+		editor: null,
+		preparing: false,
 	});
 
-	constructor(private readonly options: FlashcardNavigationOptions) {
-		this.t = createTranslator(options.language ?? "zh");
+	constructor(private readonly options: FlashcardShellOptions) {
+		this.language = options.language ?? "zh";
+		this.t = createTranslator(this.language);
 	}
 
-	getSnapshot = (): FlashcardNavigationSnapshot => this.snapshot;
+	getSnapshot = (): FlashcardShellSnapshot => this.snapshot;
+
 	subscribe = (listener: () => void): (() => void) => {
 		this.listeners.add(listener);
 		return () => this.listeners.delete(listener);
 	};
 
 	setLanguage(language: Language): void {
+		this.language = language;
 		this.t = createTranslator(language);
 	}
 
-	/** A reversible view lease supports effect cleanup/setup without ending a session. */
+	/** A reversible view lease supports effect cleanup/setup without ending a shared session. */
 	mount(): () => void {
 		this.release();
 		const lease = {};
 		this.lease = lease;
-		this.unsubscribe = this.options.lifecycle.subscribe(this.lifecycleChanged);
+		this.unsubscribeLifecycle = this.options.lifecycle.subscribe(this.lifecycleChanged);
+		this.unsubscribeHome = this.options.home.subscribe(this.homeChanged);
 		this.lifecycleChanged();
+		this.homeChanged();
 		return () => {
 			if (this.lease === lease) this.release();
 		};
 	}
 
-	home = (): void => this.show(routes.home());
-	stats = (): void => this.show(routes.stats());
-	challenge = (): void => this.show(routes.challengeSetup());
+	/**
+	 * Idempotent for repeated renders of the same page so StrictMode or interrupted
+	 * renders do not advance the remembered page transition.
+	 */
+	resolveTransition(page: PageIdentity): PageTransition {
+		if (page.key === this.transition.key) return this.transition;
+		const direction: PageTransitionDirection =
+			page.depth === this.transition.depth
+				? "replace"
+				: page.depth > this.transition.depth
+					? "forward"
+					: "backward";
+		this.transition = Object.freeze({ key: page.key, depth: page.depth, direction });
+		return this.transition;
+	}
 
-	async navigate(destination: DeckHomeDestination, deckId: string): Promise<void> {
+	show = (view: routes.ViewState): void => {
+		if (!this.lease) return;
+		this.navigationVersion++;
+		this.confirmationVersion++;
+		this.finishConfirmation(false);
+		this.publishView(view);
+	};
+
+	goHome = (): void => this.show(routes.home());
+
+	navigate = async (destination: DeckHomeDestination, deckId: string): Promise<void> => {
 		const lease = this.lease;
 		if (!lease) return;
 		const version = ++this.navigationVersion;
@@ -104,7 +200,7 @@ export class FlashcardNavigation {
 			return;
 		}
 		this.publishView(routeForDestination(outcome.destination, outcome.deckId));
-	}
+	};
 
 	start = async (request: SessionStartRequest): Promise<void> => {
 		const lease = this.lease;
@@ -125,10 +221,10 @@ export class FlashcardNavigation {
 			this.publishView(routes.home());
 	};
 
-	async startChallenge(
+	startChallenge = async (
 		request: Extract<SessionStartRequest, { mode: "challenge" }>,
 		replaceExisting: boolean,
-	): Promise<void> {
+	): Promise<void> => {
 		const reference = this.options.lifecycle.getSnapshot().reference;
 		const execute = async () => {
 			if (!this.matches(reference)) return;
@@ -145,9 +241,9 @@ export class FlashcardNavigation {
 				execute,
 			);
 		} else await execute();
-	}
+	};
 
-	async exit(reference: ActiveReference): Promise<void> {
+	exit = async (reference: ActiveReference): Promise<void> => {
 		if (this.lifecycleOperation || !this.matches(reference)) return;
 		const request = this.beginConfirmation();
 		if (!request) return;
@@ -177,13 +273,13 @@ export class FlashcardNavigation {
 			!this.matches(outcome.snapshot.reference)
 		)
 			return;
-		if (this.reportLifecycleOutcome(outcome)) this.publishView({ type: "home" });
-	}
+		if (this.reportLifecycleOutcome(outcome)) this.publishView(routes.home());
+	};
 
-	async result(
+	result = async (
 		reference: ResultReference,
 		action: "home" | "restart" | "retry-incorrect" | "practice-lapses" | "next-level",
-	): Promise<void> {
+	): Promise<void> => {
 		const lease = this.lease;
 		const result = this.options.lifecycle.getSnapshot();
 		if (
@@ -229,35 +325,162 @@ export class FlashcardNavigation {
 				? (routes.fromRestartOrigin(result.restartOrigin) ?? routes.home())
 				: routes.home(),
 		);
-	}
+	};
 
-	/** The caller owns the interaction; navigation owns its cancellable confirmation lease. */
-	async confirm(
-		content: FlashcardConfirmation,
-		execute: () => Promise<void>,
-		signal?: AbortSignal,
-	): Promise<void> {
-		if (signal?.aborted) return;
-		const request = this.beginConfirmation();
-		if (!request) return;
-		const removeAbortListener = this.watchAbort(request, signal);
-		try {
-			if ((await this.ask(request, content)) && this.isConfirmationCurrent(request))
-				await execute();
-		} finally {
-			removeAbortListener();
-		}
-	}
-
-	respond(id: number, confirmed: boolean): void {
+	respond = (id: number, confirmed: boolean): void => {
 		if (this.pending?.request.id !== id) return;
 		const pending = this.pending;
 		this.finishConfirmation(
 			confirmed && (!pending.reference || this.matches(pending.reference)),
 		);
-	}
+	};
 
-	requestMigration = async (deckId?: string, signal?: AbortSignal): Promise<boolean> => {
+	requestMigration = (deckId?: string): Promise<boolean> => this.runMigration(deckId);
+
+	openCreateCard = (deckId?: string | null): void => {
+		const interaction = this.beginEditing();
+		if (!interaction) return;
+		const resolvedDeckId =
+			deckId === undefined ? (this.options.home.getSnapshot().decks[0]?.id ?? null) : deckId;
+		if (!resolvedDeckId) {
+			this.options.notify(this.t("notice.noDecks"));
+			return;
+		}
+		this.publishEditor({
+			preparing: false,
+			editor: {
+				id: interaction.id,
+				mode: "create",
+				deckId: resolvedDeckId,
+				front: "",
+				back: "",
+				explanation: "",
+				saving: false,
+				error: null,
+			},
+		});
+	};
+
+	openEditCard = async (deckId: string, cardId: string): Promise<void> => {
+		const interaction = this.beginEditing();
+		if (!interaction) return;
+		this.publishEditor({ editor: null, preparing: true });
+		try {
+			const prepared = await this.options.continuity.prepareEdit(deckId, cardId);
+			if (!this.isCurrentEdit(interaction)) return;
+			if (prepared.kind === "not-found") {
+				this.options.notify(this.t("notice.cardMissing"));
+			} else if (prepared.kind === "blocked") {
+				if (prepared.reason === "migration-required") {
+					await this.runMigration(deckId, interaction.controller.signal);
+				} else this.options.notify(this.t("identity.editNeedsRepair"));
+			} else {
+				this.publishEditor({
+					preparing: false,
+					editor: {
+						id: interaction.id,
+						mode: "edit",
+						deckId,
+						cardId: prepared.card.id,
+						front: prepared.card.front,
+						back: prepared.card.back,
+						explanation: prepared.card.explanation ?? "",
+						saving: false,
+						error: null,
+					},
+				});
+			}
+		} catch (error) {
+			if (this.isCurrentEdit(interaction)) {
+				this.options.notify(
+					this.t("cardEditor.prepareFailed", { message: errorMessage(error) }),
+				);
+			}
+		} finally {
+			if (this.isCurrentEdit(interaction)) {
+				this.publishEditor({ editor: this.snapshot.editor, preparing: false });
+			}
+		}
+	};
+
+	closeCardEditor = (editorId: number): void => {
+		if (this.snapshot.editor?.id !== editorId || this.snapshot.editor.saving) return;
+		this.invalidateEditing();
+	};
+
+	saveCard = async (editorId: number, draft: CardEditorDraft): Promise<void> => {
+		const interaction = this.currentEdit;
+		const editor = this.snapshot.editor;
+		if (
+			!interaction ||
+			!this.isCurrentEdit(interaction) ||
+			!editor ||
+			editor.id !== editorId ||
+			editor.saving
+		)
+			return;
+		const deckId = editor.mode === "edit" ? editor.deckId : draft.deckId.trim();
+		if (!deckId) {
+			this.publishEditor({
+				editor: { ...editor, error: this.t("cardEditor.deckRequired") },
+				preparing: this.snapshot.preparing,
+			});
+			return;
+		}
+		const content = {
+			front: draft.front.trim(),
+			back: draft.back.trim(),
+			explanation: draft.explanation?.trim() || undefined,
+		};
+		const change: PluginCardChange =
+			editor.mode === "edit"
+				? { kind: "edit", deckId, cardIdentity: editor.cardId, content }
+				: { kind: "add", deckId, content };
+		this.publishEditor({
+			editor: { ...editor, saving: true, error: null },
+			preparing: this.snapshot.preparing,
+		});
+		try {
+			const applied = await this.applyCardChange(interaction, change);
+			if (applied && this.isCurrentEdit(interaction)) this.invalidateEditing();
+		} finally {
+			if (this.isCurrentEdit(interaction) && this.snapshot.editor) {
+				this.publishEditor({
+					editor: { ...this.snapshot.editor, saving: false },
+					preparing: this.snapshot.preparing,
+				});
+			}
+		}
+	};
+
+	deleteCard = async (deckId: string, cardId: string): Promise<void> => {
+		const interaction = this.beginEditing();
+		if (!interaction) return;
+		try {
+			await this.confirm(
+				{
+					title: this.t("cardEditor.deleteCurrentTitle"),
+					message: this.t("cardEditor.deleteConfirm"),
+					confirmText: this.t("settings.delete"),
+					tone: "danger",
+				},
+				async () => {
+					if (this.isCurrentEdit(interaction)) {
+						await this.applyCardChange(interaction, {
+							kind: "delete",
+							deckId,
+							cardIdentity: cardId,
+						});
+					}
+				},
+				interaction.controller.signal,
+			);
+		} catch (error) {
+			this.failEditing(interaction, "delete", errorMessage(error));
+		}
+	};
+
+	private async runMigration(deckId?: string, signal?: AbortSignal): Promise<boolean> {
 		if (signal?.aborted) return false;
 		const request = this.beginConfirmation();
 		if (!request) return false;
@@ -311,7 +534,24 @@ export class FlashcardNavigation {
 		} finally {
 			removeAbortListener();
 		}
-	};
+	}
+
+	private async confirm(
+		content: FlashcardConfirmation,
+		execute: () => Promise<void>,
+		signal?: AbortSignal,
+	): Promise<void> {
+		if (signal?.aborted) return;
+		const request = this.beginConfirmation();
+		if (!request) return;
+		const removeAbortListener = this.watchAbort(request, signal);
+		try {
+			if ((await this.ask(request, content)) && this.isConfirmationCurrent(request))
+				await execute();
+		} finally {
+			removeAbortListener();
+		}
+	}
 
 	private beginConfirmation(): ConfirmationRequest | null {
 		if (!this.lease) return null;
@@ -352,6 +592,90 @@ export class FlashcardNavigation {
 		pending.resolve(confirmed);
 	}
 
+	private async applyCardChange(
+		interaction: EditInteraction,
+		change: PluginCardChange,
+	): Promise<boolean> {
+		try {
+			// Invalidation suppresses presentation only; an accepted write must finish in continuity.
+			const outcome = await this.options.continuity.change(change);
+			if (!this.isCurrentEdit(interaction)) return false;
+			if (outcome.kind === "blocked" && outcome.reason === "migration-required") {
+				await this.runMigration(change.deckId, interaction.controller.signal);
+				return false;
+			}
+			if (outcome.kind !== "applied") {
+				this.failEditing(
+					interaction,
+					change.kind,
+					describeCardChangeOutcome(outcome, this.language),
+				);
+				return false;
+			}
+			this.options.notify(
+				this.t(
+					change.kind === "add"
+						? "notice.cardAdded"
+						: change.kind === "edit"
+							? "notice.cardSaved"
+							: "notice.cardDeleted",
+				),
+			);
+			return true;
+		} catch (error) {
+			this.failEditing(interaction, change.kind, errorMessage(error));
+			return false;
+		}
+	}
+
+	private failEditing(
+		interaction: EditInteraction,
+		kind: PluginCardChange["kind"],
+		message: string,
+	): void {
+		if (!this.isCurrentEdit(interaction)) return;
+		if (this.snapshot.editor) {
+			this.publishEditor({
+				editor: { ...this.snapshot.editor, error: message },
+				preparing: this.snapshot.preparing,
+			});
+		}
+		this.options.notify(
+			this.t(kind === "delete" ? "notice.cardDeleteFailed" : "notice.cardSaveFailed", {
+				message,
+			}),
+		);
+	}
+
+	private beginEditing(): EditInteraction | null {
+		if (!this.lease) return null;
+		this.invalidateEditing();
+		const interaction = { id: ++this.nextEditId, controller: new AbortController() };
+		this.currentEdit = interaction;
+		return interaction;
+	}
+
+	private isCurrentEdit(interaction: EditInteraction): boolean {
+		return (
+			this.lease !== null &&
+			this.currentEdit === interaction &&
+			!interaction.controller.signal.aborted
+		);
+	}
+
+	private abortEditing(): void {
+		const previous = this.currentEdit;
+		this.currentEdit = null;
+		previous?.controller.abort();
+	}
+
+	private invalidateEditing(): void {
+		this.abortEditing();
+		if (this.snapshot.editor !== null || this.snapshot.preparing) {
+			this.publishEditor({ editor: null, preparing: false });
+		}
+	}
+
 	private lifecycleChanged = (): void => {
 		if (!this.lease) return;
 		const snapshot = this.options.lifecycle.getSnapshot();
@@ -382,15 +706,36 @@ export class FlashcardNavigation {
 		});
 	};
 
+	private homeChanged = (): void => {
+		if (!this.lease) return;
+		const view = this.snapshot.view;
+		if (this.options.lifecycle.getSnapshot().kind !== "idle" || !("deckId" in view)) return;
+		const nextDeck = this.options.home.getDeck(view.deckId) ?? null;
+		if (!nextDeck) {
+			this.show(routes.home());
+			return;
+		}
+		if (nextDeck !== this.snapshot.routeDeck) {
+			this.snapshot = Object.freeze({ ...this.snapshot, routeDeck: nextDeck });
+			this.publish();
+		}
+	};
+
 	private release(): void {
 		if (!this.lease) return;
 		this.lease = null;
 		this.lifecycleOperation = null;
 		this.navigationVersion++;
 		this.confirmationVersion++;
-		this.unsubscribe?.();
-		this.unsubscribe = null;
+		this.unsubscribeLifecycle?.();
+		this.unsubscribeLifecycle = null;
+		this.unsubscribeHome?.();
+		this.unsubscribeHome = null;
+		if (this.snapshot.busy) {
+			this.snapshot = Object.freeze({ ...this.snapshot, busy: false });
+		}
 		this.finishConfirmation(false);
+		this.invalidateEditing();
 		void this.options.home.act({ kind: "release-owner", ownerId: this.options.ownerId });
 	}
 
@@ -435,21 +780,36 @@ export class FlashcardNavigation {
 		);
 	}
 
-	private show(view: routes.ViewState): void {
-		if (!this.lease) return;
-		this.navigationVersion++;
-		this.confirmationVersion++;
-		this.finishConfirmation(false);
-		this.publishView(view);
-	}
-
 	private publishView(view: routes.ViewState): void {
-		this.snapshot = Object.freeze({ ...this.snapshot, view });
+		if (view !== this.snapshot.view) {
+			this.abortEditing();
+		}
+		const routeDeck =
+			"deckId" in view ? (this.options.home.getDeck(view.deckId) ?? null) : null;
+		this.snapshot = Object.freeze({
+			...this.snapshot,
+			view,
+			routeDeck,
+			editor: view === this.snapshot.view ? this.snapshot.editor : null,
+			preparing: view === this.snapshot.view ? this.snapshot.preparing : false,
+		});
 		this.publish();
 	}
 
-	private publishConfirmation(confirmation: FlashcardNavigationSnapshot["confirmation"]): void {
+	private publishConfirmation(confirmation: FlashcardShellSnapshot["confirmation"]): void {
 		this.snapshot = Object.freeze({ ...this.snapshot, confirmation });
+		this.publish();
+	}
+
+	private publishEditor(next: {
+		readonly editor: CardEditorSnapshot | null;
+		readonly preparing: boolean;
+	}): void {
+		this.snapshot = Object.freeze({
+			...this.snapshot,
+			editor: next.editor ? Object.freeze(next.editor) : null,
+			preparing: next.preparing,
+		});
 		this.publish();
 	}
 

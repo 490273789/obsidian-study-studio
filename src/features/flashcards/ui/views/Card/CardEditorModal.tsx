@@ -7,7 +7,7 @@ import { FlashcardSelect } from "../../../../../core/ui/primitives/Select";
 import { useFlashcardI18n } from "../../../strings/context";
 import { ModalSurface } from "../../../../../core/ui/primitives/Modal";
 import styles from "./CardEditorModal.module.scss";
-import type { CardEditorDraft } from "../../cardEditingInteraction";
+import type { CardEditorDraft } from "../../flashcardShell";
 
 type CardEditorMode = "create" | "edit";
 
