@@ -1,8 +1,7 @@
 import { isRecord } from "../../shared/isRecord";
 import type { OutboundPort } from "../../net/types";
 import { buildMultipartBody, createMultipartBoundary } from "./multipart";
-import { mediaFailure } from "../failures";
-import { toProviderFailure } from "./serviceErrors";
+import { mediaFailure, toProviderFailure } from "../failures";
 import { openAiCompatibleAudioUrl, validateTranscriptionConfig } from "./transcriptionConfig";
 import type {
 	AudioChunk,

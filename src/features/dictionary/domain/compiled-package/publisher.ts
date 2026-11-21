@@ -17,6 +17,8 @@ import {
 import {
 	compiledPackageMaximumBytes,
 	describeCompiledPackage,
+	MAX_COMPILED_SCRIPT_BYTES,
+	MAX_COMPILED_STYLESHEET_BYTES,
 	parseCompiledPackageManifest,
 	SAFE_COMPILED_OUTPUT_FILE,
 	validateCompiledPackageFile,
@@ -28,9 +30,6 @@ import type {
 	CompiledPackageProgressListener,
 } from "./types";
 import { CompiledPackageError } from "./types";
-
-const MAX_DICTIONARY_CSS_BYTES = 8 * 1_048_576;
-const MAX_DICTIONARY_JAVASCRIPT_BYTES = 8 * 1_048_576;
 
 type InternalCompiledPackageCompiler = Pick<DictionaryCompiler, "close" | "compile">;
 
@@ -158,12 +157,12 @@ function validatePublishRequest(request: CompiledPackagePublishRequest): void {
 		) ||
 		request.files.some(
 			(file) =>
-				file.name.toLowerCase().endsWith(".css") && file.size > MAX_DICTIONARY_CSS_BYTES,
+				file.name.toLowerCase().endsWith(".css") &&
+				file.size > MAX_COMPILED_STYLESHEET_BYTES,
 		) ||
 		request.files.some(
 			(file) =>
-				file.name.toLowerCase().endsWith(".js") &&
-				file.size > MAX_DICTIONARY_JAVASCRIPT_BYTES,
+				file.name.toLowerCase().endsWith(".js") && file.size > MAX_COMPILED_SCRIPT_BYTES,
 		) ||
 		(request.format === "eudic" &&
 			request.files.some((file) => file.size <= 0 || file.size > MAX_EUDIC_DICTIONARY_BYTES))

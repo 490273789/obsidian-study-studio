@@ -9,6 +9,8 @@ import {
 	CompiledPackageError,
 	inspectCompiledPackage,
 	isCompiledPackageCompatible,
+	MAX_COMPILED_SCRIPT_BYTES,
+	MAX_COMPILED_STYLESHEET_BYTES,
 	type CompiledPackageProgressPhase,
 	type CompiledPackageSourceFormat,
 	type CompiledPackageStatus,
@@ -152,8 +154,6 @@ interface LocalDictionaryDirectoryIndex {
 	readonly stylesheetsByBase: Map<string, LocalDictionarySourceFile[]>;
 }
 
-const MAX_DICTIONARY_CSS_BYTES = 8 * 1_048_576;
-const MAX_DICTIONARY_JAVASCRIPT_BYTES = 8 * 1_048_576;
 const MAX_ID_ATTEMPTS = 8;
 
 function safeFileName(value: string): boolean {
@@ -342,14 +342,14 @@ function validCandidates(candidates: readonly LocalDictionaryCandidate[]): boole
 			candidate.files.some(
 				(file) =>
 					file.name.toLowerCase().endsWith(".css") &&
-					file.size > MAX_DICTIONARY_CSS_BYTES,
+					file.size > MAX_COMPILED_STYLESHEET_BYTES,
 			),
 		) &&
 		!candidates.some((candidate) =>
 			candidate.files.some(
 				(file) =>
 					file.name.toLowerCase().endsWith(".js") &&
-					file.size > MAX_DICTIONARY_JAVASCRIPT_BYTES,
+					file.size > MAX_COMPILED_SCRIPT_BYTES,
 			),
 		) &&
 		!candidates.some(

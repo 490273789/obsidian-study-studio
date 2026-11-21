@@ -1,10 +1,11 @@
 import type { OutboundPort } from "../../net/types";
 import { TransportError } from "../../net/types";
-import { mediaFailure, MediaFailureError } from "../failures";
+import { mediaFailure, MediaFailureError, toProviderFailure } from "../failures";
 import { selectedEngine } from "../../ai/configuration";
 import type { AiSettings, AsrEngineConfig } from "../../ai/types";
+import { createBailianProvider } from "./bailianProvider";
+import { createOpenAiCompatibleProvider } from "./openAiCompatibleProvider";
 import { transcriptionConfigFingerprint, validateTranscriptionConfig } from "./transcriptionConfig";
-import { createTranscriptionProvider } from "./providers";
 import type {
 	AudioChunk,
 	DraftCue,
@@ -81,7 +82,12 @@ export class MediaTranscriptionEngine {
 	private readonly transcribeProvider: TranscribeAudio;
 
 	constructor(private readonly deps: MediaTranscriptionEngineDeps) {
-		this.transcribeProvider = createTranscriptionProvider(deps.outbound);
+		const bailian = createBailianProvider(deps.outbound);
+		const openAiCompatible = createOpenAiCompatibleProvider(deps.outbound);
+		this.transcribeProvider = (chunk, config, signal) =>
+			config.provider === "bailian"
+				? bailian(chunk, config, signal)
+				: openAiCompatible(chunk, config, signal);
 	}
 
 	private async resolveConfig(engineIdOverride?: string): Promise<TranscriptionConfig> {
@@ -159,34 +165,25 @@ export class MediaTranscriptionEngine {
 		});
 
 		try {
-			if (isAudioChunk(input.audio)) {
-				const transcript = await this.transcribeProvider(
-					input.audio,
-					config,
-					input.signal ?? new AbortController().signal,
-				);
-				const cues = sanitizeTranscriptCues(transcript.cues, input.audio.index);
-				const words = [...transcript.words].sort((a, b) => a.start - b.start);
-				const duration =
-					input.audio.end > input.audio.start ? input.audio.end - input.audio.start : 0;
-				return { cues, words, duration, signature };
-			}
-
+			const chunkInput = isAudioChunk(input.audio);
 			// A raw buffer already contains one segment prepared by the caller.
-			const singleChunk: AudioChunk = {
-				index: 0,
-				start: 0,
-				end: 0,
-				wav: input.audio,
-			};
+			const chunk: AudioChunk = chunkInput
+				? input.audio
+				: { index: 0, start: 0, end: 0, wav: input.audio };
 			const transcript = await this.transcribeProvider(
-				singleChunk,
+				chunk,
 				config,
 				input.signal ?? new AbortController().signal,
 			);
-			const cues = sanitizeTranscriptCues(transcript.cues, 0);
+			const cues = sanitizeTranscriptCues(transcript.cues, chunk.index);
 			const words = [...transcript.words].sort((a, b) => a.start - b.start);
-			const duration = words.length > 0 ? words[words.length - 1]!.end : 0;
+			const duration = chunkInput
+				? chunk.end > chunk.start
+					? chunk.end - chunk.start
+					: 0
+				: words.length > 0
+					? words[words.length - 1]!.end
+					: 0;
 			return { cues, words, duration, signature };
 		} catch (error) {
 			if (error instanceof MediaFailureError) throw error;
@@ -197,7 +194,7 @@ export class MediaTranscriptionEngine {
 				throw mediaFailure({ kind: "cancelled" });
 			}
 			if (error instanceof TransportError) {
-				throw mediaFailure({ kind: "provider-failure", code: error.code });
+				throw mediaFailure(toProviderFailure(error));
 			}
 			throw error;
 		}

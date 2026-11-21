@@ -1,6 +1,10 @@
 export { createCompiledPackagePublisher } from "./publisher";
 export { inspectCompiledPackage, openCompiledPackage } from "./reader";
-export { isCompiledPackageCompatible } from "./manifest";
+export {
+	isCompiledPackageCompatible,
+	MAX_COMPILED_SCRIPT_BYTES,
+	MAX_COMPILED_STYLESHEET_BYTES,
+} from "./manifest";
 export type {
 	CompiledPackageErrorCode,
 	CompiledPackageProgress,

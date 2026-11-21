@@ -1,4 +1,4 @@
-import type { TransportErrorCode } from "../net/types";
+import { TransportError, type TransportErrorCode } from "../net/types";
 
 /** One structural problem in a subtitle draft; copy formats it with a 1-based cue index. */
 export type SubtitleProblem =
@@ -45,4 +45,15 @@ export function mediaFailure(failure: MediaFailure): MediaFailureError {
 }
 export function toMediaFailure(error: unknown): MediaFailure {
 	return error instanceof MediaFailureError ? error.failure : { kind: "unknown" };
+}
+
+/**
+ * Maps a transport failure into the shared media failure vocabulary.
+ *
+ * Raw provider payloads are never echoed: they may embed credentials or
+ * unvalidated fragments.
+ */
+export function toProviderFailure(error: unknown): MediaFailure {
+	if (error instanceof TransportError) return { kind: "provider-failure", code: error.code };
+	return { kind: "unknown" };
 }

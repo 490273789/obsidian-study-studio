@@ -1,6 +1,5 @@
 import type { OutboundPort } from "../../net/types";
-import { mediaFailure, MediaFailureError } from "../failures";
-import { toProviderFailure } from "./serviceErrors";
+import { mediaFailure, MediaFailureError, toProviderFailure } from "../failures";
 import type {
 	AudioChunk,
 	BailianTranscriptionConfig,

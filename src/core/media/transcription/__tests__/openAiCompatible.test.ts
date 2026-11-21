@@ -7,7 +7,6 @@ import {
 	createOpenAiCompatibleProvider,
 	parseOpenAiCompatibleResponse,
 } from "../openAiCompatibleProvider";
-import { createTranscriptionProvider } from "../providers";
 import {
 	openAiCompatibleAudioUrl,
 	transcriptionConfigFingerprint,
@@ -127,7 +126,7 @@ describe("OpenAI-compatible transcription", () => {
 			}),
 		});
 		const port = { request, readSecret: () => "private-key" } as unknown as OutboundPort;
-		await createTranscriptionProvider(port)(chunk, config, new AbortController().signal);
+		await createOpenAiCompatibleProvider(port)(chunk, config, new AbortController().signal);
 		const spec = request.mock.calls[0]?.[0];
 		expect(spec.url).toBe("https://api.example.test/v1/audio/transcriptions");
 		expect(spec.headers.Authorization).toBe("Bearer private-key");
@@ -164,7 +163,7 @@ describe("OpenAI-compatible transcription", () => {
 		const request = vi.fn();
 		const port = { request, readSecret: () => null } as unknown as OutboundPort;
 		await expect(
-			createTranscriptionProvider(port)(chunk, config, new AbortController().signal),
+			createOpenAiCompatibleProvider(port)(chunk, config, new AbortController().signal),
 		).rejects.toMatchObject({
 			failure: { kind: "config-invalid", field: "secret" },
 		});
