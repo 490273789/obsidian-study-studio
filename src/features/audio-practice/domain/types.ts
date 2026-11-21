@@ -82,28 +82,11 @@ export interface AudioMediaPort {
 	addEventListener(event: string, listener: () => void): void;
 	removeEventListener(event: string, listener: () => void): void;
 }
-import type { GenerationNotice } from "./transcriptionTypes";
-import type { SubtitleDraftCue } from "./subtitleDraftEngine";
-
-export type AudioPracticeDraftStatus =
-	| "idle"
-	| "preparing"
-	| "transcribing"
-	| "aligning"
-	| "review"
-	| "saving"
-	| "error"
-	| "cancelled";
-
-export interface AudioPracticeDraftSnapshot {
-	readonly status: AudioPracticeDraftStatus;
-	readonly cues: readonly SubtitleDraftCue[];
-	readonly completedChunks: number;
-	readonly totalChunks: number;
-	readonly failure: AudioFailure | null;
-	readonly error: AudioFailure | null;
-	readonly notice: GenerationNotice | null;
-	readonly hasReviewWordTimings: boolean;
+export interface AudioPracticeMaterialObserver {
+	onMaterialSelected?(material: AudioMaterial | null): void;
+	onMaterialDiscarded?(id: string): Promise<void> | void;
+	onMaterialAudioChanged?(id: string): void;
+	isGenerating?(materialId: string): boolean;
 }
 
 export interface AudioPracticeSnapshot extends AudioPracticeData {

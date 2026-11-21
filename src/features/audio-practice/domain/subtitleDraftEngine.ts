@@ -1,5 +1,5 @@
 import { audioFailure, toAudioFailure, type AudioFailure, type SubtitleProblem } from "./failures";
-import type { AudioMaterial, SubtitleCue } from "./types";
+import type { AudioMaterial, AudioPracticeMaterialObserver, SubtitleCue } from "./types";
 import type { MediaTranscriptionEngine } from "../../../core/media/transcription/mediaTranscriptionEngine";
 import {
 	MAX_AUDIO_BYTES,
@@ -127,16 +127,26 @@ export interface SubtitleDraftCue extends DraftCue {
 	readonly highlightable: boolean;
 }
 
+export type SubtitleDraftStatus =
+	| "idle"
+	| "preparing"
+	| "transcribing"
+	| "aligning"
+	| "review"
+	| "saving"
+	| "cancelled"
+	| "error";
+
+export function isDraftGeneratingStatus(status: SubtitleDraftStatus): boolean {
+	return status === "preparing" || status === "transcribing" || status === "aligning";
+}
+
+export function isDraftBusyStatus(status: SubtitleDraftStatus): boolean {
+	return isDraftGeneratingStatus(status) || status === "saving";
+}
+
 export interface SubtitleDraftSnapshot {
-	readonly status:
-		| "idle"
-		| "preparing"
-		| "transcribing"
-		| "aligning"
-		| "review"
-		| "saving"
-		| "cancelled"
-		| "error";
+	readonly status: SubtitleDraftStatus;
 	readonly cues: readonly SubtitleDraftCue[];
 	readonly completedChunks: number;
 	readonly totalChunks: number;
@@ -219,6 +229,22 @@ export class SubtitleDraftEngine {
 		return this.sourceValidated;
 	}
 
+	isGenerating(materialId?: string): boolean {
+		return (
+			isDraftGeneratingStatus(this.snapshot.status) &&
+			(materialId === undefined || this.snapshot.taskKey === materialId)
+		);
+	}
+
+	asMaterialObserver(): AudioPracticeMaterialObserver {
+		return {
+			onMaterialSelected: (material) => this.syncWithMaterial(material),
+			onMaterialDiscarded: async (id) => this.discard(id),
+			onMaterialAudioChanged: () => this.invalidateValidation(),
+			isGenerating: (id) => this.isGenerating(id),
+		};
+	}
+
 	invalidateValidation(): void {
 		this.validationToken++;
 		this.sourceValidated = false;
@@ -256,7 +282,7 @@ export class SubtitleDraftEngine {
 
 	syncWithMaterial(material: AudioMaterial | null): void {
 		if (this.disposed || this.saving) return;
-		if (["preparing", "transcribing", "aligning"].includes(this.snapshot.status)) return;
+		if (isDraftGeneratingStatus(this.snapshot.status)) return;
 		if (!material) {
 			this.validationToken++;
 			this.sourceValidated = true;
@@ -310,7 +336,7 @@ export class SubtitleDraftEngine {
 		options: { force?: boolean } = {},
 	): Promise<boolean> {
 		if (this.disposed || this.saving) return false;
-		if (["preparing", "transcribing", "aligning"].includes(this.snapshot.status)) return false;
+		if (isDraftGeneratingStatus(this.snapshot.status)) return false;
 		const source = this.source;
 		const transcription = this.transcription;
 		if (!material) {
@@ -367,7 +393,7 @@ export class SubtitleDraftEngine {
 
 	async commitForMaterial(material: AudioMaterial | null): Promise<boolean> {
 		if (this.disposed || this.saving) return false;
-		if (["preparing", "transcribing", "aligning"].includes(this.snapshot.status)) return false;
+		if (isDraftGeneratingStatus(this.snapshot.status)) return false;
 		if (!material) return false;
 		if (this.snapshot.taskKey !== material.id) {
 			this.draftError = { kind: "stale-material" };

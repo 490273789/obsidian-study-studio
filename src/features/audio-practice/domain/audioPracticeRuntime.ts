@@ -9,6 +9,7 @@ import {
 	type AudioMediaPort,
 	type AudioPracticeData,
 	type AudioPracticeFiles,
+	type AudioPracticeMaterialObserver,
 	type AudioPracticeMode,
 	type AudioPracticeProgress,
 	type AudioPracticeRepository,
@@ -20,12 +21,7 @@ import {
 	type SubtitleCue,
 } from "./types";
 
-export interface AudioPracticeMaterialObserver {
-	onMaterialSelected?(material: AudioMaterial | null): void;
-	onMaterialDiscarded?(id: string): Promise<void> | void;
-	onMaterialAudioChanged?(id: string): void;
-	isGenerating?(materialId: string): boolean;
-}
+export type { AudioPracticeMaterialObserver };
 
 export interface AudioPracticeRuntimeOptions {
 	readonly repository: AudioPracticeRepository;
@@ -45,7 +41,7 @@ interface MaterialEdit {
 export class AudioPracticeRuntime {
 	private readonly repository: AudioPracticeRepository;
 	private readonly files: AudioPracticeFiles;
-	private readonly observer?: AudioPracticeMaterialObserver;
+	private observer?: AudioPracticeMaterialObserver;
 
 	private data: AudioPracticeData;
 	private cues: readonly SubtitleCue[] = [];
@@ -812,11 +808,20 @@ export class AudioPracticeRuntime {
 		void this.persist();
 		this.publish();
 	}
+	attachObserver(observer: AudioPracticeMaterialObserver): () => void {
+		if (this.disposed) return () => {};
+		this.observer = observer;
+		observer.onMaterialSelected?.(this.currentMaterial());
+		return () => {
+			if (this.observer === observer) this.observer = undefined;
+		};
+	}
 	dispose(): void {
 		if (this.disposed) return;
 		this.pause();
 		this.disposed = true;
 		this.generation++;
+		this.observer = undefined;
 		this.unbindMedia();
 		this.releases.forEach((release) => release());
 		this.listeners.clear();

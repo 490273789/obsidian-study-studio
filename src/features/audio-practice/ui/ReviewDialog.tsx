@@ -5,8 +5,12 @@ import { FlashcardButton as Button } from "../../../core/ui/primitives/Button";
 import { FlashcardCheckbox } from "../../../core/ui/primitives/Checkbox";
 import { FlashcardInput, FlashcardTextarea } from "../../../core/ui/primitives/Input";
 import { ModalSurface } from "../../../core/ui/primitives/Modal";
-import type { AudioMaterial, AudioPracticeDraftSnapshot } from "../domain/types";
-import type { SubtitleDraftAction, SubtitleDraftEngine } from "../domain/subtitleDraftEngine";
+import type { AudioMaterial } from "../domain/types";
+import type {
+	SubtitleDraftAction,
+	SubtitleDraftEngine,
+	SubtitleDraftSnapshot,
+} from "../domain/subtitleDraftEngine";
 import type { AudioPracticeStrings } from "../strings/audioPractice";
 import styles from "./AudioPractice.module.scss";
 
@@ -16,13 +20,9 @@ export function timeLabel(seconds: number): string {
 }
 
 export interface DraftReviewBodyProps {
-	readonly draft: AudioPracticeDraftSnapshot;
+	readonly draft: SubtitleDraftSnapshot;
 	readonly material: AudioMaterial;
-	readonly engine?: Pick<SubtitleDraftEngine, "act" | "commitForMaterial">;
-	readonly runtime?: {
-		readonly preview?: (start: number, end: number) => void;
-		readonly actOnSubtitleDraft?: (action: SubtitleDraftAction) => void;
-	};
+	readonly engine: Pick<SubtitleDraftEngine, "act">;
 	readonly onPreview?: (start: number, end: number) => void;
 	readonly t: AudioPracticeStrings;
 	readonly busy: boolean;
@@ -39,7 +39,6 @@ export function DraftReviewBody(props: DraftReviewBodyProps): React.ReactNode {
 		draft,
 		material,
 		engine,
-		runtime,
 		onPreview,
 		t,
 		busy,
@@ -50,14 +49,8 @@ export function DraftReviewBody(props: DraftReviewBodyProps): React.ReactNode {
 		onSave,
 	} = props;
 	const pending = draft.cues.filter((cue) => cue.needsReview).length;
-	const act = (action: SubtitleDraftAction) => {
-		if (engine) engine.act(action);
-		else if (runtime?.actOnSubtitleDraft) runtime.actOnSubtitleDraft(action);
-	};
-	const preview = (start: number, end: number) => {
-		if (onPreview) onPreview(start, end);
-		else if (runtime?.preview) runtime.preview(start, end);
-	};
+	const act = (action: SubtitleDraftAction) => engine.act(action);
+	const preview = (start: number, end: number) => onPreview?.(start, end);
 
 	return (
 		<>
@@ -262,7 +255,7 @@ export function DraftReviewBody(props: DraftReviewBodyProps): React.ReactNode {
 }
 
 export interface ReviewDialogProps {
-	readonly draft: AudioPracticeDraftSnapshot;
+	readonly draft: SubtitleDraftSnapshot;
 	readonly material: AudioMaterial;
 	readonly engine: Pick<SubtitleDraftEngine, "act" | "commitForMaterial">;
 	readonly onPreview?: (start: number, end: number) => void;

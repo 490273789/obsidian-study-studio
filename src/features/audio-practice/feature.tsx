@@ -59,7 +59,12 @@ export function createAudioPracticeFeature(deps: {
 				outbound: deps.net,
 			});
 
-			let runtime!: AudioPracticeRuntime;
+			const runtime = lifetime.own(
+				new AudioPracticeRuntime({
+					repository: createAudioPracticeRepository(deps.store),
+					files,
+				}),
+			);
 			const generation = lifetime.own(
 				new SubtitleDraftEngine({
 					prepare: createBrowserAudioPreparation(() => mediaWindow),
@@ -79,24 +84,7 @@ export function createAudioPracticeFeature(deps: {
 					},
 				}),
 			);
-			runtime = lifetime.own(
-				new AudioPracticeRuntime({
-					repository: createAudioPracticeRepository(deps.store),
-					files,
-					observer: {
-						onMaterialSelected: (material) => generation.syncWithMaterial(material),
-						onMaterialDiscarded: async (id) => generation.discard(id),
-						onMaterialAudioChanged: () => generation.invalidateValidation(),
-						isGenerating: (id) => {
-							const snap = generation.getSnapshot();
-							return (
-								snap.taskKey === id &&
-								["preparing", "transcribing", "aligning"].includes(snap.status)
-							);
-						},
-					},
-				}),
-			);
+			lifetime.defer(runtime.attachObserver(generation.asMaterialObserver()));
 			host.registerView(
 				AUDIO_PRACTICE_VIEW,
 				createReactItemView({

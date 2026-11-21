@@ -2,7 +2,8 @@ import React from "react";
 import { describe, expect, it } from "vite-plus/test";
 import { AudioPracticeRuntime } from "../../domain/audioPracticeRuntime";
 import { emptyAudioPracticeData } from "../../domain/repository";
-import type { AudioMaterial, AudioPracticeDraftSnapshot } from "../../domain/types";
+import type { SubtitleDraftSnapshot } from "../../domain/subtitleDraftEngine";
+import type { AudioMaterial } from "../../domain/types";
 import { audioPracticeStrings } from "../../strings/audioPractice";
 import { PracticeSurface } from "../AudioPracticeView";
 import { DraftReviewBody } from "../ReviewDialog";
@@ -292,7 +293,7 @@ describe("subtitle draft review", () => {
 			subtitlePath: null,
 			originalText: "",
 		};
-		const draft: AudioPracticeDraftSnapshot = {
+		const draft: SubtitleDraftSnapshot = {
 			status: "review",
 			cues: [
 				{
@@ -314,9 +315,11 @@ describe("subtitle draft review", () => {
 			],
 			completedChunks: 1,
 			totalChunks: 1,
+			duration: 4,
 			failure: null,
 			error: null,
 			notice: null,
+			taskKey: material.id,
 			hasReviewWordTimings: true,
 		};
 		const edits: { id: string; patch: Record<string, unknown> }[] = [];
@@ -327,11 +330,8 @@ describe("subtitle draft review", () => {
 		const body = DraftReviewBody({
 			draft,
 			material,
-			runtime: {
-				preview: (start: number, end: number) => {
-					previews.push([start, end]);
-				},
-				actOnSubtitleDraft: (action) => {
+			engine: {
+				act: (action) => {
 					if (action.type === "edit-cue")
 						edits.push({
 							id: action.id,
@@ -339,6 +339,9 @@ describe("subtitle draft review", () => {
 						});
 					if (action.type === "confirm-all-cues") confirms++;
 				},
+			},
+			onPreview: (start: number, end: number) => {
+				previews.push([start, end]);
 			},
 			t,
 			busy: false,

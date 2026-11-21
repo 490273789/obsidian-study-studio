@@ -41,14 +41,17 @@ import { FlashcardSlider } from "../../../core/ui/primitives/Slider";
 import type {
 	AudioMaterial,
 	AudioPracticeCatalog,
-	AudioPracticeDraftSnapshot,
 	AudioPracticeFiles,
 	AudioPracticeSnapshot,
 	TimedTextWord,
 } from "../domain/types";
 import { AUDIO_PLAYBACK_RATES } from "../domain/types";
 import type { AudioPracticeRuntime } from "../domain/audioPracticeRuntime";
-import type { SubtitleDraftEngine, SubtitleDraftSnapshot } from "../domain/subtitleDraftEngine";
+import {
+	isDraftBusyStatus,
+	isDraftGeneratingStatus,
+	type SubtitleDraftEngine,
+} from "../domain/subtitleDraftEngine";
 import { audioFailureCopy } from "../strings/failures";
 import { audioPracticeStrings } from "../strings/audioPractice";
 import type { AudioPracticeStrings } from "../strings/audioPractice";
@@ -67,41 +70,9 @@ const CUE_ROW_PROPS = {
 	[CUE_ROW_ATTRIBUTE]: "true",
 } as React.ButtonHTMLAttributes<HTMLButtonElement>;
 
-const EMPTY_DRAFT: SubtitleDraftSnapshot = {
-	status: "idle",
-	cues: [],
-	completedChunks: 0,
-	totalChunks: 0,
-	duration: 0,
-	failure: null,
-	error: null,
-	notice: null,
-	taskKey: null,
-	hasReviewWordTimings: false,
-};
-
-const DEFAULT_DRAFT_ENGINE: Pick<
-	SubtitleDraftEngine,
-	| "subscribe"
-	| "getSnapshot"
-	| "generateForMaterial"
-	| "commitForMaterial"
-	| "cancel"
-	| "dismissFailure"
-	| "act"
-> = {
-	subscribe: () => () => {},
-	getSnapshot: () => EMPTY_DRAFT,
-	generateForMaterial: async () => false,
-	commitForMaterial: async () => false,
-	cancel: () => {},
-	dismissFailure: () => {},
-	act: () => {},
-};
-
 interface AudioPracticeViewProps {
 	runtime: AudioPracticeRuntime;
-	draftEngine?: SubtitleDraftEngine;
+	draftEngine: SubtitleDraftEngine;
 	files: AudioPracticeFiles;
 	catalog: AudioPracticeCatalog;
 	language: Language;
@@ -114,14 +85,11 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 		(listener) => runtime.subscribe(listener),
 		() => runtime.getSnapshot(),
 	);
-	const activeDraftEngine =
-		draftEngine ?? (DEFAULT_DRAFT_ENGINE as unknown as SubtitleDraftEngine);
-	const readDraft = () =>
-		draftEngine
-			? activeDraftEngine.getSnapshot()
-			: ((snapshot as unknown as { draft?: AudioPracticeDraftSnapshot }).draft ??
-				activeDraftEngine.getSnapshot());
-	const draft = useSyncExternalStore(activeDraftEngine.subscribe, readDraft, readDraft);
+	const draft = useSyncExternalStore(
+		draftEngine.subscribe,
+		draftEngine.getSnapshot,
+		draftEngine.getSnapshot,
+	);
 	const media = useRef<HTMLAudioElement>(null);
 	const practiceRef = useRef<HTMLElement>(null);
 	const interaction = useMemo(
@@ -152,8 +120,7 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 	const playerOptionsId = useId();
 	const operation = snapshot.materialOperation;
 	const materialBusy = operation.status === "pending" || snapshot.loading;
-	const busy =
-		materialBusy || ["preparing", "transcribing", "aligning", "saving"].includes(draft.status);
+	const busy = materialBusy || isDraftBusyStatus(draft.status);
 	const operationError = operation.failure
 		? audioFailureCopy(language, operation.failure).message
 		: null;
@@ -180,7 +147,7 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 	);
 	const firstVisibleCue = visibleCues[0];
 	const firstMarkedCue = snapshot.cues.find((cue) => marks.includes(cue.id));
-	const generating = ["preparing", "transcribing", "aligning"].includes(draft.status);
+	const generating = isDraftGeneratingStatus(draft.status);
 	const reviewReady = draft.status === "review";
 	const pendingCues = reviewReady ? draft.cues.filter((cue) => cue.needsReview).length : 0;
 	const openMaterialDialog = (mode: "add" | "edit") => {
@@ -356,12 +323,9 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 											if (snapshot.cues.length > 0) {
 												setRegenerateConfirmOpen(true);
 											} else {
-												void activeDraftEngine.generateForMaterial(
-													material,
-													{
-														force: true,
-													},
-												);
+												void draftEngine.generateForMaterial(material, {
+													force: true,
+												});
 											}
 										}}
 									>
@@ -400,10 +364,7 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 												: t.cancelled}
 									</span>
 									{generating && (
-										<Button
-											size="sm"
-											onClick={() => activeDraftEngine.cancel()}
-										>
+										<Button size="sm" onClick={() => draftEngine.cancel()}>
 											{t.cancel}
 										</Button>
 									)}
@@ -416,7 +377,7 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 												disabled={busy}
 												onClick={() => {
 													if (material)
-														void activeDraftEngine.generateForMaterial(
+														void draftEngine.generateForMaterial(
 															material,
 														);
 												}}
@@ -447,12 +408,9 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 								onGenerateSubtitles={
 									snapshot.cues.length === 0 && material
 										? () => {
-												void activeDraftEngine.generateForMaterial(
-													material,
-													{
-														force: true,
-													},
-												);
+												void draftEngine.generateForMaterial(material, {
+													force: true,
+												});
 											}
 										: undefined
 								}
@@ -633,7 +591,7 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 				<ReviewDialog
 					draft={draft}
 					material={material}
-					engine={activeDraftEngine}
+					engine={draftEngine}
 					onPreview={(start, end) => runtime.preview(start, end)}
 					t={t}
 					busy={busy}
@@ -654,7 +612,7 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 					onCancel={() => setRegenerateConfirmOpen(false)}
 					onConfirm={() => {
 						setRegenerateConfirmOpen(false);
-						void activeDraftEngine.generateForMaterial(material, { force: true });
+						void draftEngine.generateForMaterial(material, { force: true });
 					}}
 				/>
 			)}

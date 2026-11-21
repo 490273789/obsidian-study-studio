@@ -27,7 +27,7 @@
 - `AudioPracticeRuntime` 与 `SubtitleDraftEngine` 已解耦浅层传递接缝：
     - `SubtitleDraftEngine` 是独立深模块，由 `feature.tsx` 的 feature lifetime 直接拥有，并通过回调接缝 `commitSubtitles: (id, cues, timings) => runtime.saveSubtitles(id, cues, timings)` 写回。
     - `AudioPracticeRuntime` 不再代理草稿方法（不再暴露 `generateSubtitles` / `cancelSubtitleGeneration` / `saveSubtitleDraft` / `actOnSubtitleDraft` 等），其快照也不再混入 `draft`。
-    - 两者通过 `AudioPracticeMaterialObserver`（`onMaterialSelected` / `onMaterialDiscarded` / `onMaterialAudioChanged` / `isGenerating`）协同生命周期。
+    - 先构造 `runtime` 再构造 `generation`，通过 `runtime.attachObserver(generation.asMaterialObserver())` 完成单向挂载并由 feature lifetime 统一释放，消除环形延迟装配；生成/忙碌态判断收敛至 `SubtitleDraftEngine` 导出的 `isDraftGeneratingStatus` / `isDraftBusyStatus` / `isGenerating`。
 - 视图交互与审核：
     - `ReviewDialog`（`ui/ReviewDialog.tsx`）：独立审查对话框模块，直接与 `SubtitleDraftEngine` 交互。
     - `PracticeViewInteraction`（`ui/practiceViewInteraction.ts`）：纯适配器类，收敛播放视图的快捷键（空格、左右箭头）、文档可见性隐藏暂停与字幕平滑居中滚动。

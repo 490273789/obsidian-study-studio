@@ -1158,3 +1158,71 @@ describe("audio practice runtime subtitle save adoption", () => {
 		h.runtime.dispose();
 	});
 });
+
+describe("audio practice runtime attachObserver", () => {
+	it("notifies the current material immediately, forwards events, and detaches cleanly", async () => {
+		const initial: AudioPracticeData = {
+			...emptyAudioPracticeData(),
+			materials: [
+				{ id: "a", title: "A", audioPath: "a.wav", subtitlePath: null, originalText: "a" },
+				{ id: "b", title: "B", audioPath: "b.wav", subtitlePath: null, originalText: "b" },
+			],
+			currentMaterialId: "a",
+			progress: {},
+		};
+		const files: AudioPracticeFiles = {
+			exists: () => true,
+			stat: () => ({ size: 100, mtime: 1 }),
+			mediaUrl: (path) => path,
+			readText: async () => "",
+			writeSubtitle: async () => "sub.srt",
+		};
+		const runtime = new AudioPracticeRuntime({
+			repository: {
+				load: () => initial,
+				save: async () => {},
+				subscribeExternal: () => () => {},
+			},
+			files,
+		});
+		let generating = false;
+		const observer = {
+			onMaterialSelected: vi.fn(),
+			onMaterialDiscarded: vi.fn(),
+			onMaterialAudioChanged: vi.fn(),
+			isGenerating: vi.fn(() => generating),
+		};
+
+		const detach = runtime.attachObserver(observer);
+		expect(observer.onMaterialSelected).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "a" }),
+		);
+
+		generating = true;
+		await expect(
+			runtime.editMaterial("b", {
+				title: "B2",
+				audioPath: "b.wav",
+				subtitlePath: null,
+				originalText: "b",
+			}),
+		).rejects.toMatchObject({ failure: { kind: "busy" } });
+
+		generating = false;
+		await runtime.selectMaterial("b");
+		expect(observer.onMaterialSelected).toHaveBeenCalledWith(
+			expect.objectContaining({ id: "b" }),
+		);
+
+		detach();
+		observer.onMaterialSelected.mockClear();
+		observer.onMaterialDiscarded.mockClear();
+		generating = true;
+
+		await runtime.selectMaterial("a");
+		await runtime.removeMaterial("b");
+		expect(observer.onMaterialSelected).not.toHaveBeenCalled();
+		expect(observer.onMaterialDiscarded).not.toHaveBeenCalled();
+		runtime.dispose();
+	});
+});

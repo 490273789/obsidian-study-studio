@@ -609,4 +609,33 @@ describe("SubtitleDraftEngine - Material Lifecycle Integration", () => {
 		await vi.waitFor(() => expect(engine.getSnapshot().status).toBe("review"));
 		expect(engine.isSourceValidated()).toBe(true);
 	});
+
+	it("exposes status predicates, isGenerating(id), and an observer adapter", async () => {
+		let finishPrepare!: (value: ArrayBuffer) => void;
+		const { engine, sampleMaterial } = setupLifecycleEngine();
+		(engine["options"] as { prepare: unknown }).prepare = () =>
+			new Promise<ArrayBuffer>((resolve) => {
+				finishPrepare = resolve;
+			});
+
+		const observer = engine.asMaterialObserver();
+		expect(observer.isGenerating?.(sampleMaterial.id)).toBe(false);
+
+		const pending = engine.generateForMaterial(sampleMaterial);
+		await vi.waitFor(() => expect(engine.isGenerating()).toBe(true));
+		expect(engine.isGenerating(sampleMaterial.id)).toBe(true);
+		expect(engine.isGenerating("other")).toBe(false);
+		expect(observer.isGenerating?.(sampleMaterial.id)).toBe(true);
+
+		observer.onMaterialAudioChanged?.(sampleMaterial.id);
+		expect(engine.isSourceValidated()).toBe(false);
+
+		engine.cancel();
+		finishPrepare(new ArrayBuffer(0));
+		await pending;
+		expect(engine.isGenerating()).toBe(false);
+
+		await observer.onMaterialDiscarded?.(sampleMaterial.id);
+		expect(engine.getSnapshot().taskKey).toBeNull();
+	});
 });
