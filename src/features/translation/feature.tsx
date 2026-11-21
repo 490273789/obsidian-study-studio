@@ -19,7 +19,7 @@ import type {
 } from "../../core/host/workbench";
 import { defineFeatureLifetime } from "../../core/host/featureLifetime";
 import { selectionHelperStrings } from "../../core/selectionHelper/strings/selectionPopup";
-import type { SelectionAction } from "../../core/selectionHelper/domain/types";
+import type { SelectionCommandAction } from "../../core/selectionHelper/domain/types";
 
 /** Settings section id this feature contributes. */
 const TRANSLATION_SECTION_ID = "translation";
@@ -36,7 +36,7 @@ interface TranslationFeatureDeps {
 }
 
 export interface TranslationFeature extends WorkbenchModule<"translation"> {
-	readonly selectionAction: SelectionAction;
+	readonly selectionAction: SelectionCommandAction;
 }
 
 type TranslationWorkbenchHost = WorkbenchHost<"translation">;
@@ -64,7 +64,7 @@ export function createTranslationFeature(deps: TranslationFeatureDeps): Translat
 		}
 	};
 
-	const selectionAction: SelectionAction = {
+	const selectionAction: SelectionCommandAction = {
 		id: "translate",
 		label: (language) => selectionHelperStrings(language).translate,
 		icon: <Languages aria-hidden="true" />,

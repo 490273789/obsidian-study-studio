@@ -61,7 +61,6 @@ function setup() {
 				label: () => "Lookup",
 				slotId: "dictionary",
 				isEligible: (ctx) => ctx.text.length > 0,
-				execute: () => {},
 			},
 			{
 				id: "translate",
@@ -83,9 +82,9 @@ function setup() {
 	const adapter = new WebviewSelectionAdapter({
 		document: document as unknown as Document,
 		openSource,
-		openDictionary: (source, candidate) => helper.openSlot("dictionary", source, candidate),
+		openSlot: (source, candidate) => helper.openSlot("dictionary", source, candidate),
 		interrupt: () => helper.interrupt(),
-		isDictionaryPopup: () => {
+		isSlotPopup: () => {
 			const snapshot = helper.getSnapshot();
 			return (
 				snapshot.visible &&
@@ -147,7 +146,7 @@ describe("WebviewSelectionAdapter", () => {
 		env.isEnabled.mockReturnValue(false);
 		env.adapter.start();
 		env.executeJavaScript.mockResolvedValue({ text: "hello", x: 5, y: 6 });
-		expect(env.adapter.openDictionary()).toBe(true);
+		expect(env.adapter.openSlot()).toBe(true);
 		await flush();
 		expect(env.helper.getSnapshot()).toMatchObject({
 			visible: true,
@@ -172,7 +171,7 @@ describe("WebviewSelectionAdapter", () => {
 			}),
 		});
 		env.executeJavaScript.mockImplementation(async (code) => runInNewContext(code, guest));
-		expect(env.adapter.openDictionary()).toBe(true);
+		expect(env.adapter.openSlot()).toBe(true);
 		await flush();
 		expect(env.helper.getSnapshot().visible).toBe(true);
 		origin.isConnected = false;
@@ -192,7 +191,7 @@ describe("WebviewSelectionAdapter", () => {
 				finish = resolve;
 			}),
 		);
-		env.adapter.openDictionary();
+		env.adapter.openSlot();
 		env.helper.dismiss();
 		finish({ text: "late", x: 5, y: 6 });
 		await flush();

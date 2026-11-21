@@ -254,7 +254,7 @@ describe("dictionary feature", () => {
 
 		favoriteModalSpies.instances[0]!.close();
 		expect(runtime.favorites.resetSession).toHaveBeenCalledOnce();
-		const slot = feature.renderLookupSlot({
+		const slot = feature.lookupSlot.render({
 			word: "again",
 			onClose: () => {},
 			selectedDictionaries: [],
@@ -325,7 +325,9 @@ describe("dictionary feature", () => {
 		});
 
 		expect(feature.sources()).toEqual([]);
-		expect(typeof feature.renderLookupSlot).toBe("function");
+		expect(typeof feature.lookupSlot.render).toBe("function");
+		expect(feature.lookupSlot.acceptsText?.("hello")).toBe(true);
+		expect(feature.lookupSlot.acceptsText?.("不是英文句子。")).toBe(false);
 		expect(feature.selectionAction.isEligible({ text: "hello", x: 0, y: 0 })).toBe(false);
 
 		const fake = createFakeWorkbenchHost("dictionary", enabledSettings);

@@ -51,7 +51,6 @@ export interface SelectionTarget {
 	source: SelectionSource;
 	trigger?: "mouse" | "touch" | "webview" | "manual";
 	text: string;
-	isEnglishWord?: boolean;
 	x: number;
 	y: number;
 }
@@ -64,7 +63,7 @@ export interface SelectionActionContext {
 	readonly selectedDictionaries?: readonly string[];
 }
 
-export interface SelectionAction {
+export interface SelectionActionBase {
 	readonly id: string;
 	readonly label: (language: Language) => string;
 	readonly icon?: React.ReactNode;
@@ -72,9 +71,19 @@ export interface SelectionAction {
 	readonly keyEquivalents?: readonly string[];
 	readonly isPrimary?: boolean;
 	isEligible(context: SelectionActionContext): boolean;
-	execute(context: SelectionActionContext): Promise<void> | void;
-	readonly slotId?: string;
 }
+
+export interface SelectionSlotAction extends SelectionActionBase {
+	readonly slotId: string;
+	readonly execute?: never;
+}
+
+export interface SelectionCommandAction extends SelectionActionBase {
+	readonly slotId?: never;
+	execute(context: SelectionActionContext): Promise<void> | void;
+}
+
+export type SelectionAction = SelectionSlotAction | SelectionCommandAction;
 
 export interface SelectionDictionarySource {
 	id: string;
@@ -93,6 +102,11 @@ export interface SelectionSlotProps {
 }
 
 export type SelectionSlotRenderer = (props: SelectionSlotProps) => React.ReactNode;
+
+export interface SelectionSlotDefinition {
+	readonly acceptsText?: (text: string) => boolean;
+	readonly render: SelectionSlotRenderer;
+}
 
 export type SelectionHelperMode = "actions" | "slot";
 

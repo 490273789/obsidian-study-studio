@@ -1,0 +1,206 @@
+import { describe, expect, it, vi } from "vite-plus/test";
+import {
+	isEnglishWordOrPhrase,
+	LookupAssistantSession,
+	resolveSelectionSourceIds,
+} from "../lookupAssistantSession";
+import type { DictionaryQuerySession } from "../querySession";
+import type { DictionaryViewState } from "../types";
+
+function fakeQuerySession(initialQuery: string, sourceIds: readonly string[]) {
+	let snapshot: DictionaryViewState = {
+		query: initialQuery,
+		input: initialQuery,
+		activeSourceId: sourceIds[0] ?? null,
+		aiEngineName: "GPT-4",
+		aiReady: true,
+		history: [],
+		status: "idle",
+		sources: sourceIds.map((id) => ({
+			id,
+			label: id.toUpperCase(),
+			kind: id === "ai" ? "ai" : "youdao",
+			status: id === "ai" ? "idle" : "success",
+			error: "",
+			activeSectionIndex: null,
+			result: null,
+		})),
+	};
+	const listeners = new Set<() => void>();
+	const emit = () => {
+		for (const listener of listeners) listener();
+	};
+	const send = vi.fn(async (intent: Parameters<DictionaryQuerySession["send"]>[0]) => {
+		if (intent.type === "lookup") {
+			snapshot = { ...snapshot, query: intent.query ?? "", input: intent.query ?? "" };
+		} else if (intent.type === "select-source") {
+			snapshot = { ...snapshot, activeSourceId: intent.sourceId };
+		} else if (intent.type === "select-section") {
+			snapshot = {
+				...snapshot,
+				sources: snapshot.sources.map((source) =>
+					source.id === intent.sourceId
+						? { ...source, activeSectionIndex: intent.sectionIndex }
+						: source,
+				),
+			};
+		}
+		emit();
+	});
+	const dispose = vi.fn(() => {
+		listeners.clear();
+	});
+	const session: DictionaryQuerySession = {
+		getSnapshot: () => snapshot,
+		subscribe: (listener) => {
+			listeners.add(listener);
+			return () => listeners.delete(listener);
+		},
+		send,
+		dispose,
+	};
+	return { session, send, dispose, emit };
+}
+
+describe("isEnglishWordOrPhrase", () => {
+	it("accepts English words, apostrophes, hyphens, and short phrases up to three words", () => {
+		expect(isEnglishWordOrPhrase("hello")).toBe(true);
+		expect(isEnglishWordOrPhrase("  well-known don't  ")).toBe(true);
+		expect(isEnglishWordOrPhrase("take care of")).toBe(true);
+	});
+
+	it("rejects empty text, >3 words, punctuation, overlong text, and non-Latin text", () => {
+		expect(isEnglishWordOrPhrase("   ")).toBe(false);
+		expect(isEnglishWordOrPhrase("one two three four")).toBe(false);
+		expect(isEnglishWordOrPhrase("hello!")).toBe(false);
+		expect(isEnglishWordOrPhrase("hello\nworld")).toBe(false);
+		expect(isEnglishWordOrPhrase("a".repeat(81))).toBe(false);
+		expect(isEnglishWordOrPhrase("不是英文")).toBe(false);
+	});
+});
+
+describe("resolveSelectionSourceIds", () => {
+	const available = [{ id: "youdao" }, { id: "cambridge" }, { id: "ai" }];
+
+	it("keeps all sources in default order when selectedDictionaries is empty", () => {
+		expect(resolveSelectionSourceIds(available, [], [])).toEqual(["youdao", "cambridge", "ai"]);
+	});
+
+	it("filters by selectedDictionaries and orders by dictionaryOrder", () => {
+		expect(
+			resolveSelectionSourceIds(available, ["ai", "youdao"], ["missing", "ai", "cambridge"]),
+		).toEqual(["ai", "youdao"]);
+	});
+});
+
+describe("LookupAssistantSession", () => {
+	it("starts a query immediately for a non-empty normalized word and exposes activeSource", () => {
+		let created: ReturnType<typeof fakeQuerySession> | null = null;
+		const createQuerySession = vi.fn((query: string, sourceIds: readonly string[]) => {
+			created = fakeQuerySession(query, sourceIds);
+			return created.session;
+		});
+
+		const session = new LookupAssistantSession({
+			initialWord: "  take   care  ",
+			availableSources: [{ id: "youdao" }, { id: "ai" }],
+			dictionaryOrder: ["ai"],
+			createQuerySession,
+		});
+
+		expect(createQuerySession).toHaveBeenCalledWith("take care", ["ai", "youdao"]);
+		expect(session.getSnapshot()).toMatchObject({
+			displayedWord: "take care",
+			activeSourceIds: ["ai", "youdao"],
+			hasSources: true,
+			activeSource: { id: "ai", kind: "ai" },
+		});
+
+		session.selectSource("youdao");
+		expect(created!.send).toHaveBeenCalledWith({ type: "select-source", sourceId: "youdao" });
+		expect(session.getSnapshot().activeSource?.id).toBe("youdao");
+
+		session.selectSection("youdao", 1);
+		expect(created!.send).toHaveBeenCalledWith({
+			type: "select-section",
+			sourceId: "youdao",
+			sectionIndex: 1,
+		});
+
+		session.retryActiveSource();
+		expect(created!.send).toHaveBeenCalledWith({
+			type: "retry-source",
+			sourceId: "youdao",
+		});
+
+		session.selectSource("ai");
+		session.retryActiveSource();
+		session.generateAi();
+		expect(created!.send).toHaveBeenCalledWith({ type: "generate-ai" });
+		expect(created!.send).toHaveBeenCalledTimes(6);
+
+		session.dispose();
+		expect(created!.dispose).toHaveBeenCalledOnce();
+		expect(session.lookup("later")).toBeNull();
+	});
+
+	it("opens blank without querying, then lazily creates and reuses one query session", () => {
+		const handles: ReturnType<typeof fakeQuerySession>[] = [];
+		const createQuerySession = vi.fn((query: string, sourceIds: readonly string[]) => {
+			const handle = fakeQuerySession(query, sourceIds);
+			handles.push(handle);
+			return handle.session;
+		});
+
+		const session = new LookupAssistantSession({
+			initialWord: "",
+			availableSources: [{ id: "youdao" }],
+			createQuerySession,
+		});
+
+		expect(createQuerySession).not.toHaveBeenCalled();
+		expect(session.getSnapshot()).toMatchObject({
+			displayedWord: "",
+			hasSources: true,
+			query: null,
+			activeSource: null,
+		});
+		expect(session.lookup("   ")).toBeNull();
+
+		const listener = vi.fn();
+		session.subscribe(listener);
+
+		expect(session.lookup("  apple   pie ")).toBe("apple pie");
+		expect(createQuerySession).toHaveBeenCalledTimes(1);
+		expect(createQuerySession).toHaveBeenCalledWith("apple pie", ["youdao"]);
+		expect(session.getSnapshot().displayedWord).toBe("apple pie");
+		expect(listener).toHaveBeenCalled();
+
+		expect(session.lookup("banana")).toBe("banana");
+		expect(createQuerySession).toHaveBeenCalledTimes(1);
+		expect(handles[0]!.send).toHaveBeenCalledWith({ type: "lookup", query: "banana" });
+
+		session.dispose();
+	});
+
+	it("reports hasSources false and skips query creation when no sources remain", () => {
+		const createQuerySession = vi.fn();
+		const session = new LookupAssistantSession({
+			initialWord: "hello",
+			availableSources: [{ id: "youdao" }],
+			selectedDictionaries: ["missing"],
+			createQuerySession,
+		});
+
+		expect(session.getSnapshot()).toMatchObject({
+			displayedWord: "hello",
+			activeSourceIds: [],
+			hasSources: false,
+			query: null,
+			activeSource: null,
+		});
+		expect(session.lookup("world")).toBe("world");
+		expect(createQuerySession).not.toHaveBeenCalled();
+		session.dispose();
+	});
+});

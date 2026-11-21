@@ -1,13 +1,13 @@
 import { Notice, Platform } from "obsidian";
 import { defineFeatureLifetime } from "../host/featureLifetime";
 import type { WorkbenchHost, WorkbenchModule, WorkbenchSettingsSection } from "../host/workbench";
-import { isEnglishWordOrPhrase, SelectionHelper } from "./domain/selectionHelper";
+import { SelectionHelper } from "./domain/selectionHelper";
 import { orderSelectionDictionaries } from "./domain/dictionaryOrder";
 import type {
 	SelectionAction,
 	SelectionDictionarySource,
 	SelectionHelperSettings,
-	SelectionSlotRenderer,
+	SelectionSlotDefinition,
 } from "./domain/types";
 import { SelectionListener } from "./obsidian/selectionListener";
 import { WebviewSelectionAdapter, type WebviewSelectionStatus } from "./obsidian/webviewSelection";
@@ -19,7 +19,8 @@ const SELECTION_HELPER_SECTION_ID = "selectionPopup";
 
 interface SelectionHelperModuleDeps {
 	actions?: readonly SelectionAction[];
-	slots?: Record<string, SelectionSlotRenderer>;
+	slots?: Record<string, SelectionSlotDefinition>;
+	defaultSlotId?: string;
 	dictionarySources?: () => readonly SelectionDictionarySource[];
 }
 
@@ -28,8 +29,7 @@ type SelectionHelperWorkbenchHost = WorkbenchHost<"selectionHelper">;
 /** The 工作台-owned 选区助手 module and its settings section. */
 export function createSelectionHelperModule(
 	deps: SelectionHelperModuleDeps,
-): WorkbenchModule<"selectionHelper"> & { openDictionary(document?: Document): void } {
-	let openDictionary: (document?: Document) => void = () => {};
+): WorkbenchModule<"selectionHelper"> {
 	let saving = false;
 	const save = async (
 		host: SelectionHelperWorkbenchHost,
@@ -118,6 +118,13 @@ export function createSelectionHelperModule(
 		},
 	});
 
+	const slotAcceptors = Object.fromEntries(
+		Object.entries(deps.slots ?? {}).flatMap(([id, slot]) =>
+			slot.acceptsText ? [[id, slot.acceptsText] as const] : [],
+		),
+	);
+	const defaultSlotId = deps.defaultSlotId ?? Object.keys(deps.slots ?? {})[0];
+
 	const module = defineFeatureLifetime({
 		id: "selectionHelper",
 		start: (host, lifetime) => {
@@ -125,6 +132,7 @@ export function createSelectionHelperModule(
 				new SelectionHelper({
 					settings: () => host.settings.read().selectionPopup,
 					actions: deps.actions,
+					slotAcceptors,
 				}),
 			);
 			const windows = new Map<
@@ -149,19 +157,26 @@ export function createSelectionHelperModule(
 							isEnabled: () => host.settings.read().selectionPopup.enabled,
 							getOpenShortcut: () => host.configuredOpenShortcut(),
 							openSource: () => helper.openSource(owner),
-							openDictionary: (source, candidate) => {
-								if (candidate && isEnglishWordOrPhrase(candidate.text))
-									helper.openSlot("dictionary", source, candidate);
-								else listener.openBlankDictionary();
+							acceptsText: (text) =>
+								defaultSlotId ? helper.acceptsSlotText(defaultSlotId, text) : false,
+							openSlot: (source, candidate) => {
+								if (!defaultSlotId) return;
+								if (
+									candidate &&
+									helper.acceptsSlotText(defaultSlotId, candidate.text)
+								)
+									helper.openSlot(defaultSlotId, source, candidate);
+								else listener.openBlankSlot(defaultSlotId);
 							},
 							interrupt: () => helper.interrupt(),
-							isDictionaryPopup: () => {
+							isSlotPopup: () => {
 								const snapshot = helper.getSnapshot();
-								return (
+								return Boolean(
+									defaultSlotId &&
 									snapshot.visible &&
 									helper.ownsSource(owner, snapshot.target?.source) &&
 									snapshot.mode === "slot" &&
-									snapshot.activeSlotId === "dictionary"
+									snapshot.activeSlotId === defaultSlotId,
 								);
 							},
 							onStatus: (status) => {
@@ -183,7 +198,8 @@ export function createSelectionHelperModule(
 				windows.delete(doc);
 				webStatuses.delete(doc);
 			};
-			openDictionary = (doc) => {
+			const openDefaultSlot = (doc?: Document) => {
+				if (!defaultSlotId) return;
 				const active =
 					doc ??
 					[...windows.keys()].find((candidate) => candidate.hasFocus?.()) ??
@@ -191,10 +207,9 @@ export function createSelectionHelperModule(
 				if (!active) return;
 				const entry = windows.get(active);
 				helper.interrupt();
-				if (!entry?.web?.openDictionary()) entry?.listener.openDictionary();
+				if (!entry?.web?.openSlot()) entry?.listener.openSlot(defaultSlotId);
 			};
 			lifetime.defer(() => {
-				openDictionary = () => {};
 				for (const doc of windows.keys()) detach(doc);
 			});
 			if (typeof document !== "undefined") {
@@ -225,7 +240,7 @@ export function createSelectionHelperModule(
 						id: "open-selection-dictionary-assistant",
 						name: selectionHelperStrings(host.settings.read().language).openAssistant,
 						shortcutKey: "selectionHelper",
-						run: () => openDictionary(),
+						run: () => openDefaultSlot(),
 					}),
 				);
 				helper.refresh();
@@ -236,7 +251,7 @@ export function createSelectionHelperModule(
 			};
 		},
 	});
-	return Object.assign(module, { openDictionary: (doc?: Document) => openDictionary(doc) });
+	return module;
 }
 
 async function commitSelectionSettings(

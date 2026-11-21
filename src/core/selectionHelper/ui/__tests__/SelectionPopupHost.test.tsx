@@ -81,7 +81,7 @@ function fixture() {
 		mode: "slot",
 		activeSlotId: "dictionary",
 		eligibleActionIds: ["lookup", "translate"],
-		target: { source: { id: "source" }, text: "word", isEnglishWord: true, x: 100, y: 100 },
+		target: { source: { id: "source" }, text: "word", x: 100, y: 100 },
 	};
 	hooks.snapshot = state;
 	let lastSlotProps: SelectionSlotProps | null = null;
@@ -103,7 +103,7 @@ function fixture() {
 		strings: selectionHelperStrings("zh"),
 		language: "zh",
 		theme: "light",
-		slots: { dictionary: renderLookupSlot },
+		slots: { dictionary: { render: renderLookupSlot } },
 	};
 	let cleanup: void | (() => void);
 	let pointerDown: React.PointerEventHandler<HTMLElement> | undefined;

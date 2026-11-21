@@ -1,4 +1,3 @@
-import { isEnglishWordOrPhrase } from "../domain/selectionHelper";
 import type { SelectionSource, SelectionSourceLease } from "../domain/types";
 import { normalizeFeatureOpenShortcut } from "../../settings/featureOpenShortcuts";
 import { hasMatchingElement } from "./selectionCapture";
@@ -51,14 +50,12 @@ interface WebviewSelectionOptions {
 	document: Document;
 	openSource(): SelectionSourceLease;
 	interrupt(): void;
-	isDictionaryPopup(): boolean;
+	isSlotPopup(): boolean;
 	onStatus(status: WebviewSelectionStatus): void;
 	isEnabled(): boolean;
 	getOpenShortcut(): string;
-	openDictionary?(
-		source: SelectionSource,
-		candidate?: { text: string; x: number; y: number },
-	): void;
+	acceptsText?(text: string): boolean;
+	openSlot?(source: SelectionSource, candidate?: { text: string; x: number; y: number }): void;
 }
 
 let nextPage = 0;
@@ -317,13 +314,13 @@ export class WebviewSelectionAdapter {
 	}
 
 	/** Read the focused guest on explicit demand, even when automatic capture is off. */
-	openDictionary(): boolean {
-		if (!this.running || !this.options.openDictionary) return false;
+	openSlot(): boolean {
+		if (!this.running || !this.options.openSlot) return false;
 		this.discover();
 		const source = this.sources.get(this.options.document.activeElement as Element);
 		if (!source || typeof source.element.executeJavaScript !== "function") return false;
 		const page = source.page;
-		if (!this.options.isDictionaryPopup()) page.manualOrigin = false;
+		if (!this.options.isSlotPopup()) page.manualOrigin = false;
 		const read = page.lease.capture();
 		const manualRead = {};
 		page.manualRead = manualRead;
@@ -338,10 +335,8 @@ export class WebviewSelectionAdapter {
 					const input = active?.matches('input,textarea') ? active : null;
 					const selection = window.getSelection();
 					const text = (input ? input.value.slice(input.selectionStart, input.selectionEnd) : selection?.toString() ?? '').trim();
-					if (text && text.length <= 80 && !/[.!?;:\\n]/u.test(text) && text.split(/\\s+/u).length <= 3 && text.split(/\\s+/u).every(word => /^[A-Za-z][A-Za-z'-]*$/u.test(word))) {
-						window.${collectorKey}_manualOrigin = input ?? selection?.anchorNode;
-					}
 					if (!text || text.length > 80) return null;
+					window.${collectorKey}_manualOrigin = input ?? selection?.anchorNode;
 					const bounds = input ? input.getBoundingClientRect() : selection?.rangeCount ? selection.getRangeAt(0).getBoundingClientRect() : null;
 					return { text, x: bounds?.left ?? 0, y: bounds?.bottom ?? 0 };
 				})()`,
@@ -372,8 +367,13 @@ export class WebviewSelectionAdapter {
 			}
 			if (page.manualRead === manualRead) page.manualRead = null;
 			if (this.registered(source) && source.page === page && read.isCurrent()) {
-				if (candidate && isEnglishWordOrPhrase(candidate.text)) page.manualOrigin = true;
-				this.options.openDictionary?.(page.lease.reference, candidate);
+				const accepted = candidate
+					? this.options.acceptsText
+						? this.options.acceptsText(candidate.text)
+						: Boolean(candidate.text.trim())
+					: false;
+				if (accepted) page.manualOrigin = true;
+				this.options.openSlot?.(page.lease.reference, candidate);
 			}
 		})();
 		return true;
@@ -558,7 +558,7 @@ export class WebviewSelectionAdapter {
 					this.options.document.visibilityState !== "hidden" &&
 					this.options.document.activeElement === source.element
 				)
-					this.openDictionary();
+					this.openSlot();
 				return true;
 			}
 			const rect = this.visibleRect(source);
@@ -569,13 +569,13 @@ export class WebviewSelectionAdapter {
 			)
 				return true;
 			if (!event.text.trim()) {
-				if (event.shouldDismiss || !this.options.isDictionaryPopup()) read.dismiss();
+				if (event.shouldDismiss || !this.options.isSlotPopup()) read.dismiss();
 				return true;
 			}
 			// A scroll can follow a new capture before this poll consumes either event.
 			const freshCapture = event.captureSequence > page.captureSequence;
 			page.captureSequence = Math.max(page.captureSequence, event.captureSequence);
-			if (event.reposition && !freshCapture && this.options.isDictionaryPopup()) return true;
+			if (event.reposition && !freshCapture && this.options.isSlotPopup()) return true;
 			read.submit({
 				text: event.text,
 				x: rect.left + (event.x * rect.width) / event.width,

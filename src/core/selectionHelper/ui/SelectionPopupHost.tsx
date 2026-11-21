@@ -12,14 +12,14 @@ import { SelectionBubble, type SelectionBubbleActionItem } from "./SelectionBubb
 import styles from "./SelectionPopup.module.scss";
 import { PopupPlacementController, type PopupPositionSnapshot } from "./popupPlacementController";
 import type { Language } from "../../shared/types";
-import type { SelectionSlotRenderer } from "../domain/types";
+import type { SelectionSlotDefinition } from "../domain/types";
 
 export interface SelectionPopupHostProps {
 	helper: SelectionHelper;
 	strings: SelectionHelperStrings;
 	language: Language;
 	theme: "dark" | "light";
-	slots?: Record<string, SelectionSlotRenderer>;
+	slots?: Record<string, SelectionSlotDefinition>;
 }
 
 export const SelectionPopupHost: React.FC<SelectionPopupHostProps> = ({
@@ -95,7 +95,7 @@ export const SelectionPopupHost: React.FC<SelectionPopupHostProps> = ({
 
 	if (!target) return null;
 
-	const slotRenderer = state.activeSlotId ? slots?.[state.activeSlotId] : undefined;
+	const slot = state.activeSlotId ? slots?.[state.activeSlotId] : undefined;
 
 	return (
 		<div
@@ -119,7 +119,7 @@ export const SelectionPopupHost: React.FC<SelectionPopupHostProps> = ({
 				/>
 			) : (
 				/* oxlint-disable-next-line react/refs -- Slot renderer receives pointerdown forwarder for dragging */
-				slotRenderer?.({
+				slot?.render({
 					word: target.text,
 					text: target.text,
 					onClose: () => helper.dismiss(),

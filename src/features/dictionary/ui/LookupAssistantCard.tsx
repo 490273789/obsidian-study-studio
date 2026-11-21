@@ -1,12 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { Bookmark, RotateCcw, Sparkles } from "lucide-react";
 import { cls } from "../../../core/shared/classNames";
 import type { Language } from "../../../core/shared/types";
 import type { SelectionSlotProps } from "../../../core/selectionHelper/domain/types";
 import { matchesOpenMainShortcut } from "../../../core/selectionHelper/settings/openMainShortcut";
-import { orderSelectionDictionaries } from "../../../core/selectionHelper/domain/dictionaryOrder";
-import type { DictionaryRuntime } from "../domain/dictionaryRuntime";
-import type { DictionaryQuerySession } from "../domain/querySession";
+import type { LookupAssistantSession } from "../domain/lookupAssistantSession";
 import { dictionaryStrings } from "../strings/dictionary";
 import { selectionHelperStrings } from "../../../core/selectionHelper/strings/selectionPopup";
 import {
@@ -17,8 +15,14 @@ import {
 import styles from "./LookupAssistantCard.module.scss";
 import resultContentStyles from "./SelectionDictionaryResultContent.module.scss";
 
+export interface LookupAssistantCardConfig {
+	readonly word: string;
+	readonly selectedDictionaries?: readonly string[];
+	readonly dictionaryOrder?: readonly string[];
+}
+
 export interface LookupAssistantCardProps extends SelectionSlotProps {
-	runtime?: DictionaryRuntime | null;
+	createSession: (config: LookupAssistantCardConfig) => LookupAssistantSession;
 	openFavorite?: (word: string) => Promise<void>;
 	openInMainTab?: (word: string) => Promise<void>;
 	getLanguage?: () => Language;
@@ -56,15 +60,16 @@ export function allowsMainTabShortcut(
 
 export function LookupAssistantCardView(props: LookupAssistantCardProps) {
 	const {
-		runtime,
+		createSession,
 		word,
+		selectedDictionaries,
+		dictionaryOrder,
 		onClose,
 		onHeaderPointerDown,
 		openMainShortcut = "",
 		openInMainTab,
 		openFavorite,
 	} = props;
-	const [activeWord, setActiveWord] = useState(word);
 	const cardRef = useRef<HTMLDialogElement | null>(null);
 	const inputRef = useRef<HTMLInputElement | null>(null);
 
@@ -73,44 +78,30 @@ export function LookupAssistantCardView(props: LookupAssistantCardProps) {
 	const dictStrings = dictionaryStrings(language);
 	const strings = selectionHelperStrings(language);
 
-	// Compute filtered and ordered source IDs
-	const dictSettings = runtime?.settings?.getDictionarySettings();
-	const availableSources = dictSettings?.sources.filter((s) => s.enabled) ?? [];
-	const orderedSources = orderSelectionDictionaries(
-		availableSources,
-		props.dictionaryOrder ?? [],
+	const selectedKey = (selectedDictionaries ?? []).join("\0");
+	const orderKey = (dictionaryOrder ?? []).join("\0");
+	const session = useMemo(
+		() =>
+			createSession({
+				word,
+				selectedDictionaries: selectedKey ? selectedKey.split("\0") : [],
+				dictionaryOrder: orderKey ? orderKey.split("\0") : [],
+			}),
+		[createSession, word, selectedKey, orderKey],
 	);
-	const selected = props.selectedDictionaries ?? [];
-	const activeSourceIds = (
-		selected.length === 0
-			? orderedSources
-			: orderedSources.filter((s) => selected.includes(s.id))
-	).map((s) => s.id);
-
-	// Dedicated query session for this card instance
-	const [session, setSession] = useState<DictionaryQuerySession | null>(() => {
-		if (!runtime || activeSourceIds.length === 0) return null;
-		return runtime.createSelectionLookupSession(activeWord, activeSourceIds);
-	});
 
 	useEffect(() => {
 		return () => {
-			session?.dispose();
+			session.dispose();
 		};
 	}, [session]);
 
 	const snapshot = useSyncExternalStore(
-		useCallback(
-			(listener: () => void) => session?.subscribe(listener) ?? (() => undefined),
-			[session],
-		),
-		useCallback(() => session?.getSnapshot() ?? null, [session]),
+		useCallback((listener: () => void) => session.subscribe(listener), [session]),
+		useCallback(() => session.getSnapshot(), [session]),
 	);
 
-	const displayedWord = snapshot?.query || activeWord;
-	const activeSource =
-		snapshot?.sources.find((source) => source.id === snapshot.activeSourceId) ??
-		snapshot?.sources[0];
+	const { displayedWord, hasSources, query, activeSource } = snapshot;
 
 	useEffect(() => {
 		inputRef.current?.focus();
@@ -142,16 +133,8 @@ export function LookupAssistantCardView(props: LookupAssistantCardProps) {
 		return () => ownerWindow.removeEventListener("keydown", handleKeyDown, true);
 	}, [displayedWord, onClose, openInMainTab, openMainShortcut]);
 
-	const executeLookup = (query: string) => {
-		const normalized = query.trim().replace(/\s+/g, " ");
-		if (!normalized) return;
-		setActiveWord(normalized);
-		if (session) {
-			void session.send({ type: "lookup", query: normalized });
-		} else if (runtime && activeSourceIds.length > 0) {
-			const newSession = runtime.createSelectionLookupSession(normalized, activeSourceIds);
-			setSession(newSession);
-		}
+	const executeLookup = (rawQuery: string) => {
+		session.lookup(rawQuery);
 	};
 
 	const submitDraft: React.KeyboardEventHandler<HTMLInputElement> = (event) => {
@@ -166,19 +149,12 @@ export function LookupAssistantCardView(props: LookupAssistantCardProps) {
 			return;
 		event.preventDefault();
 		event.stopPropagation();
-		const normalized = event.currentTarget.value.trim().replace(/\s+/g, " ");
-		if (!normalized) return;
-		event.currentTarget.value = normalized;
-		executeLookup(normalized);
+		const normalized = session.lookup(event.currentTarget.value);
+		if (normalized) event.currentTarget.value = normalized;
 	};
 
 	const retry = () => {
-		if (!activeSource || !session) return;
-		void session.send(
-			activeSource.kind === "ai"
-				? { type: "generate-ai" }
-				: { type: "retry-source", sourceId: activeSource.id },
-		);
+		session.retryActiveSource();
 	};
 
 	const failure = (
@@ -262,9 +238,9 @@ export function LookupAssistantCardView(props: LookupAssistantCardProps) {
 						</div>
 					)}
 				</div>
-				{snapshot && snapshot.sources.length > 1 && (
+				{query && query.sources.length > 1 && (
 					<div className={styles.tabs} role="tablist" aria-label={strings.lookup}>
-						{snapshot.sources.map((source) => (
+						{query.sources.map((source) => (
 							<button
 								key={source.id}
 								type="button"
@@ -274,12 +250,7 @@ export function LookupAssistantCardView(props: LookupAssistantCardProps) {
 									styles.tab,
 									source.id === activeSource?.id && styles.tabActive,
 								)}
-								onClick={() =>
-									void session?.send({
-										type: "select-source",
-										sourceId: source.id,
-									})
-								}
+								onClick={() => session.selectSource(source.id)}
 							>
 								{source.label}
 							</button>
@@ -291,24 +262,24 @@ export function LookupAssistantCardView(props: LookupAssistantCardProps) {
 				key={`${displayedWord}-${activeSource?.id}`}
 				className={cls(styles.body, activeSource?.result && styles.resultBody)}
 			>
-				{!snapshot || snapshot.sources.length === 0 ? (
+				{!hasSources || !query || query.sources.length === 0 ? (
 					<output className={styles.status}>{strings.noDictionariesAvailable}</output>
 				) : activeSource?.kind === "ai" && activeSource.status === "idle" ? (
 					<div className={styles.aiAction}>
 						<button
 							type="button"
 							className={styles.aiGenerateBtn}
-							onClick={() => void session?.send({ type: "generate-ai" })}
+							onClick={() => session.generateAi()}
 						>
 							<Sparkles size={14} aria-hidden="true" />
 							<span>{strings.aiGenerate}</span>
 						</button>
-						{snapshot.aiEngineName && (
-							<span className={styles.aiEngineHint}>{snapshot.aiEngineName}</span>
+						{query.aiEngineName && (
+							<span className={styles.aiEngineHint}>{query.aiEngineName}</span>
 						)}
 					</div>
 				) : activeSource?.status === "loading" ||
-				  (activeSource?.status === "idle" && snapshot.status === "loading") ? (
+				  (activeSource?.status === "idle" && query.status === "loading") ? (
 					<output className={styles.status}>
 						{activeSource?.kind === "ai" ? strings.aiGenerating : strings.loading}
 					</output>
@@ -350,11 +321,7 @@ export function LookupAssistantCardView(props: LookupAssistantCardProps) {
 													active && resultContentStyles.tabActive,
 												)}
 												onClick={() =>
-													void session?.send({
-														type: "select-section",
-														sourceId: activeSource.id,
-														sectionIndex: index,
-													})
+													session.selectSection(activeSource.id, index)
 												}
 											>
 												{section.title}
@@ -395,7 +362,7 @@ export function LookupAssistantCardView(props: LookupAssistantCardProps) {
 					</SelectionContentBoundary>
 				) : (
 					<output className={styles.status}>
-						{snapshot.status === "loading" ? strings.loading : strings.emptyDefinition}
+						{query.status === "loading" ? strings.loading : strings.emptyDefinition}
 					</output>
 				)}
 			</main>

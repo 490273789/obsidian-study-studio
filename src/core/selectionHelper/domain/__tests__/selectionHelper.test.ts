@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { isEnglishWordOrPhrase, SelectionHelper } from "../selectionHelper";
+import { SelectionHelper } from "../selectionHelper";
 import type {
 	SelectionAction,
 	SelectionCandidate,
@@ -360,7 +360,6 @@ describe("SelectionHelper", () => {
 			label: () => "AI Card",
 			slotId: "ai-slot",
 			isEligible: () => true,
-			execute: vi.fn(),
 		};
 		const helper = new SelectionHelper({
 			settings: () => ({ enabled: true, modifier: "none", openMainShortcut: "Ctrl+Enter" }),
@@ -409,6 +408,7 @@ function setup(
 		{ id: "a", label: "A", kind: "dictionary" },
 		{ id: "b", label: "B", kind: "ai" },
 	];
+	const acceptsSlotText = (text: string) => /^[A-Za-z]+$/.test(text);
 	const openPrefilled = overrides.openPrefilled ?? vi.fn().mockResolvedValue(undefined);
 	const lookupAction: SelectionAction = {
 		id: "lookup",
@@ -417,13 +417,12 @@ function setup(
 		isPrimary: true,
 		keyEquivalents: ["1"],
 		isEligible: (ctx) => {
-			if (!isEnglishWordOrPhrase(ctx.text)) return false;
+			if (!acceptsSlotText(ctx.text)) return false;
 			const selected = ctx.selectedDictionaries;
 			if (!selected || selected.length === 0) return sources.length > 0;
 			const allowed = new Set(selected);
 			return sources.some((source) => allowed.has(source.id));
 		},
-		execute: () => {},
 	};
 	const translateAction: SelectionAction = {
 		id: "translate",
@@ -438,6 +437,7 @@ function setup(
 		helper: new SelectionHelper({
 			settings: () => settings,
 			actions: [lookupAction, translateAction],
+			slotAcceptors: { dictionary: acceptsSlotText },
 		}),
 		setSources: (next: SelectionDictionarySource[]) => {
 			sources = next;

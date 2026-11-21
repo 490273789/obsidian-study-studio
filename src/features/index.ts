@@ -122,8 +122,9 @@ export function createWorkbenchModules(deps: WorkbenchModuleDeps): AnyWorkbenchM
 	const selectionHelper = createSelectionHelperModule({
 		actions: [dictionary.selectionAction, translation.selectionAction],
 		slots: {
-			dictionary: dictionary.renderLookupSlot,
+			dictionary: dictionary.lookupSlot,
 		},
+		defaultSlotId: "dictionary",
 		dictionarySources: dictionary.sources,
 	});
 

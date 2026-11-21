@@ -10,7 +10,7 @@ vi.mock("../obsidian/selectionListener", () => ({
 		start = vi.fn();
 		stop = vi.fn();
 		refresh = vi.fn();
-		openDictionary = vi.fn();
+		openSlot = vi.fn();
 		constructor(public deps: any) {
 			instances.listeners.push(this);
 		}
@@ -20,7 +20,7 @@ vi.mock("../obsidian/webviewSelection", () => ({
 	WebviewSelectionAdapter: class {
 		start = vi.fn();
 		stop = vi.fn();
-		openDictionary = vi.fn(() => false);
+		openSlot = vi.fn(() => false);
 		refreshShortcut = vi.fn();
 		constructor(public deps: any) {
 			instances.webs.push(this);
@@ -36,8 +36,10 @@ afterEach(() => {
 
 describe("selection windows", () => {
 	it("attaches each existing document once, follows new windows, and releases all resources", () => {
-		const main = { hasFocus: () => false },
-			popout = { hasFocus: () => true },
+		let mainFocused = false;
+		let popoutFocused = true;
+		const main = { hasFocus: () => mainFocused },
+			popout = { hasFocus: () => popoutFocused },
 			later = {};
 		vi.stubGlobal("document", main);
 		const events = new Map<string, (...args: any[]) => void>();
@@ -65,7 +67,7 @@ describe("selection windows", () => {
 					execute: vi.fn(),
 				},
 			],
-			slots: { dictionary: () => null },
+			slots: { dictionary: { render: () => null } },
 			dictionarySources: () => [],
 		});
 		module.render(fake.host);
@@ -75,10 +77,12 @@ describe("selection windows", () => {
 			shortcutKey: "selectionHelper",
 		});
 		fake.commands[0]!.run!();
-		expect(instances.listeners[1].openDictionary).toHaveBeenCalledOnce();
-		expect(instances.listeners[0].openDictionary).not.toHaveBeenCalled();
-		module.openDictionary(main as unknown as Document);
-		expect(instances.listeners[0].openDictionary).toHaveBeenCalledOnce();
+		expect(instances.listeners[1].openSlot).toHaveBeenCalledWith("dictionary");
+		expect(instances.listeners[0].openSlot).not.toHaveBeenCalled();
+		mainFocused = true;
+		popoutFocused = false;
+		fake.commands[0]!.run!();
+		expect(instances.listeners[0].openSlot).toHaveBeenCalledWith("dictionary");
 		events.get("window-open")?.({}, { document: later });
 		events.get("window-open")?.({}, { document: later });
 		expect(instances.listeners).toHaveLength(3);

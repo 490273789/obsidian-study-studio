@@ -17,7 +17,7 @@ describe("selection helper workbench module", () => {
 			}));
 			const module = createSelectionHelperModule({
 				dictionarySources: () => sources,
-				slots: { dictionary: () => null },
+				slots: { dictionary: { render: () => null } },
 			});
 			const fake = createFakeWorkbenchHost("selectionHelper");
 			const update = fake.updateSettings.getMockImplementation()! as (
@@ -65,7 +65,7 @@ describe("selection helper workbench module", () => {
 		}));
 		const module = createSelectionHelperModule({
 			dictionarySources: () => sources,
-			slots: { dictionary: () => null },
+			slots: { dictionary: { render: () => null } },
 		});
 		const fake = createFakeWorkbenchHost("selectionHelper");
 		module.render(fake.host);
@@ -95,7 +95,7 @@ describe("selection helper workbench module", () => {
 	it("registers settings without contributing a feature catalog entry", () => {
 		const module = createSelectionHelperModule({
 			dictionarySources: () => [],
-			slots: { dictionary: () => null },
+			slots: { dictionary: { render: () => null } },
 		});
 		const fakeHost = createFakeWorkbenchHost("selectionHelper", DEFAULT_SETTINGS);
 
@@ -111,7 +111,7 @@ describe("selection helper workbench module", () => {
 	it("saves and resets the main-tab shortcut from the selection helper settings", async () => {
 		const module = createSelectionHelperModule({
 			dictionarySources: () => [],
-			slots: { dictionary: () => null },
+			slots: { dictionary: { render: () => null } },
 		});
 		const fake = createFakeWorkbenchHost("selectionHelper");
 		module.render(fake.host);

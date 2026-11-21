@@ -40,7 +40,7 @@ WorkbenchStore's generic document mechanics. `AI 翻译`
 and `词典` own their runtimes the same way. Shared services reach a feature through its factory in
 `features/index.ts`, never through the host.
 
-`src/core/selectionHelper/` is the 工作台-owned 选区助手 interaction module, not a 工作台功能. It runs through the same `WorkbenchModule` lifecycle without contributing a catalog entry. 词典 and AI 翻译 each provide a narrow adapter, and 词典 also injects its result-body renderer through the composition module; the composition module connects them without reading either feature's runtime.
+`src/core/selectionHelper/` is the 工作台-owned 选区助手 interaction module, not a 工作台功能. It runs through the same `WorkbenchModule` lifecycle without contributing a catalog entry. Features contribute generic `SelectionAction` commands/slot openers and `SelectionSlotDefinition` (`acceptsText` + `render`) descriptors through `src/features/index.ts`, without embedding feature-specific lookup rules in core or reading feature runtimes from core.
 
 `src/core/ai/` is the single AI engine registry (ADR-0016): engines are typed by capability
 (`llm`, `asr`, `translation`), the workbench host renders one settings section for all of

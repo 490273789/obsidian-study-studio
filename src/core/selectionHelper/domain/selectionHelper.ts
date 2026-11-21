@@ -12,6 +12,7 @@ import type {
 export interface SelectionHelperOptions {
 	settings(): SelectionHelperSettings;
 	actions?: readonly SelectionAction[];
+	slotAcceptors?: Readonly<Record<string, (text: string) => boolean>>;
 }
 
 interface SourceState {
@@ -183,7 +184,6 @@ export class SelectionHelper {
 		this.explicitlyOpened = false;
 		const target: SelectionTarget = {
 			text,
-			isEnglishWord: isEnglishWordOrPhrase(text),
 			x: candidate.x,
 			y: candidate.y,
 			source,
@@ -209,7 +209,7 @@ export class SelectionHelper {
 		const context = this.buildActionContext(target);
 		if (!action.isEligible(context)) return;
 
-		if (action.slotId) {
+		if (action.slotId !== undefined) {
 			this.publish({
 				...this.snapshot,
 				mode: "slot",
@@ -219,6 +219,14 @@ export class SelectionHelper {
 			this.dismiss();
 			await action.execute(context);
 		}
+	}
+
+	/** Reports whether `text` matches a slot's registered acceptance predicate. */
+	acceptsSlotText(slotId: string, text: string): boolean {
+		const normalized = text.trim();
+		if (!normalized) return false;
+		const acceptor = this.options.slotAcceptors?.[slotId];
+		return acceptor ? acceptor(normalized) : true;
 	}
 
 	/** Explicit user action; opens a specific slot independently of automatic selection preferences. */
@@ -231,7 +239,7 @@ export class SelectionHelper {
 		if (this.disposed || !owner) return;
 		this.interrupt();
 		const text = candidate?.text.trim() ?? "";
-		const valid = slotId === "dictionary" ? isEnglishWordOrPhrase(text) : Boolean(text);
+		const valid = this.acceptsSlotText(slotId, text);
 		const current = this.snapshot;
 		if (
 			current.visible &&
@@ -248,7 +256,6 @@ export class SelectionHelper {
 		const target: SelectionTarget = {
 			source,
 			text: valid ? text : "",
-			isEnglishWord: isEnglishWordOrPhrase(text),
 			x: valid && candidate ? candidate.x : 0,
 			y: valid && candidate ? candidate.y : 0,
 			trigger: valid && candidate ? undefined : "manual",
@@ -326,11 +333,4 @@ function modifierMatches(
 		default:
 			return true;
 	}
-}
-
-export function isEnglishWordOrPhrase(text: string): boolean {
-	const normalized = text.trim();
-	if (!normalized || normalized.length > 80 || /[.!?;:\n]/u.test(normalized)) return false;
-	const words = normalized.split(/\s+/u);
-	return words.length <= 3 && words.every((word) => /^[A-Za-z][A-Za-z'-]*$/u.test(word));
 }

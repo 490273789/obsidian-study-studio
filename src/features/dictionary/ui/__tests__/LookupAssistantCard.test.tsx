@@ -5,18 +5,32 @@ import {
 	LookupAssistantCardView,
 	type LookupAssistantCardProps,
 } from "../LookupAssistantCard";
-import type { DictionaryRuntime } from "../../domain/dictionaryRuntime";
-import type { DictionaryQuerySession } from "../../domain/querySession";
-import type { DictionaryViewState } from "../../domain/types";
+import type {
+	LookupAssistantSession,
+	LookupAssistantSnapshot,
+} from "../../domain/lookupAssistantSession";
 
 const hooks = vi.hoisted(() => ({
 	cursor: 0,
+	memos: [] as Array<{ dependencies: readonly unknown[]; value: unknown }>,
 	callbacks: [] as Array<{ dependencies: readonly unknown[]; callback: unknown }>,
-	sessionSnapshot: null as DictionaryViewState | null,
+	effects: [] as Array<{ dependencies?: readonly unknown[]; cleanup?: () => void }>,
+	sessionSnapshot: null as LookupAssistantSnapshot | null,
 }));
 
 vi.mock("react", async (original) => ({
 	...(await original<typeof import("react")>()),
+	useMemo: (factory: () => unknown, dependencies: readonly unknown[]) => {
+		const index = hooks.cursor++;
+		const previous = hooks.memos[index];
+		if (
+			!previous ||
+			dependencies.some((value, i) => !Object.is(value, previous.dependencies[i]))
+		) {
+			hooks.memos[index] = { value: factory(), dependencies };
+		}
+		return hooks.memos[index]!.value;
+	},
 	useCallback: (callback: unknown, dependencies: readonly unknown[]) => {
 		const index = hooks.cursor++;
 		const previous = hooks.callbacks[index];
@@ -29,8 +43,23 @@ vi.mock("react", async (original) => ({
 		return hooks.callbacks[index]!.callback;
 	},
 	useRef: (initial: unknown) => ({ current: initial }),
-	useState: (initial: unknown) => [typeof initial === "function" ? initial() : initial, () => {}],
-	useEffect: () => {},
+	useEffect: (effect: () => void | (() => void), dependencies?: readonly unknown[]) => {
+		const index = hooks.cursor++;
+		const previous = hooks.effects[index];
+		const changed =
+			!previous ||
+			!dependencies ||
+			!previous.dependencies ||
+			dependencies.some((value, i) => !Object.is(value, previous.dependencies?.[i]));
+		if (changed) {
+			previous?.cleanup?.();
+			const cleanup = effect();
+			hooks.effects[index] = {
+				dependencies,
+				cleanup: typeof cleanup === "function" ? cleanup : undefined,
+			};
+		}
+	},
 	useSyncExternalStore: (_subscribe: unknown, getSnapshot: () => unknown) =>
 		hooks.sessionSnapshot ?? getSnapshot(),
 }));
@@ -39,9 +68,93 @@ vi.mock("../SandboxDocumentFrame", () => ({ SandboxDocumentFrame: () => null }))
 
 beforeEach(() => {
 	hooks.cursor = 0;
+	hooks.memos = [];
 	hooks.callbacks = [];
+	hooks.effects = [];
 	hooks.sessionSnapshot = null;
 });
+
+function fakeAssistantSession(
+	overrides: Partial<LookupAssistantSnapshot> = {},
+): LookupAssistantSession & {
+	lookup: ReturnType<typeof vi.fn>;
+	selectSource: ReturnType<typeof vi.fn>;
+	selectSection: ReturnType<typeof vi.fn>;
+	generateAi: ReturnType<typeof vi.fn>;
+	retryActiveSource: ReturnType<typeof vi.fn>;
+	dispose: ReturnType<typeof vi.fn>;
+} {
+	const sources = overrides.query?.sources ?? [
+		{
+			id: "dict-a",
+			label: "Dict A",
+			kind: "youdao" as const,
+			status: "success" as const,
+			error: "",
+			activeSectionIndex: null,
+			result: {
+				sourceId: "dict-a",
+				sourceLabel: "Dict A",
+				word: overrides.displayedWord ?? "test",
+				attribution: "",
+				pronunciations: [],
+				suggestions: [],
+				sections: [
+					{
+						title: "释义",
+						presentation: "stack" as const,
+						content: { kind: "list" as const, items: ["definition text"] },
+					},
+				],
+			},
+		},
+		{
+			id: "dict-b",
+			label: "Dict B",
+			kind: "ai" as const,
+			status: "idle" as const,
+			error: "",
+			activeSectionIndex: null,
+			result: null,
+		},
+	];
+	const query =
+		overrides.query === undefined
+			? {
+					query: overrides.displayedWord ?? "test",
+					input: overrides.displayedWord ?? "test",
+					activeSourceId: sources[0]?.id ?? null,
+					aiEngineName: "GPT-4",
+					aiReady: true,
+					history: [],
+					status: "ready" as const,
+					sources,
+				}
+			: overrides.query;
+	const snapshot: LookupAssistantSnapshot = {
+		displayedWord: overrides.displayedWord ?? "test",
+		activeSourceIds: overrides.activeSourceIds ?? sources.map((s) => s.id),
+		hasSources: overrides.hasSources ?? true,
+		query,
+		activeSource:
+			overrides.activeSource ??
+			(query
+				? (query.sources.find((s) => s.id === query.activeSourceId) ??
+					query.sources[0] ??
+					null)
+				: null),
+	};
+	return {
+		getSnapshot: () => snapshot,
+		subscribe: () => () => {},
+		lookup: vi.fn((raw: string) => raw.trim()),
+		selectSource: vi.fn(),
+		selectSection: vi.fn(),
+		generateAi: vi.fn(),
+		retryActiveSource: vi.fn(),
+		dispose: vi.fn(),
+	} as unknown as ReturnType<typeof fakeAssistantSession>;
+}
 
 describe("LookupAssistantCard", () => {
 	it("identifies matching main tab shortcuts when target is inside the card", () => {
@@ -71,35 +184,26 @@ describe("LookupAssistantCard", () => {
 		expect(allowsMainTabShortcut(makeEvent({ key: "a" }), card, "Ctrl+Enter")).toBe(false);
 	});
 
-	it("renders query input, source tabs, and handles lookup submission on Enter", () => {
-		const { session, sendSpy } = fakeSession();
-		hooks.sessionSnapshot = session.getSnapshot();
-		const runtime = fakeRuntime(session);
-
-		const onOpenInMainTab = vi.fn().mockResolvedValue(undefined);
-		const onOpenFavorite = vi.fn().mockResolvedValue(undefined);
-		const onClose = vi.fn();
-		const onHeaderPointerDown = vi.fn();
+	it("submits lookup on Enter, reuses the session across popup drags, and disposes on unmount", () => {
+		const session = fakeAssistantSession({ displayedWord: "test" });
+		const createSession = vi.fn(() => session);
 
 		const props: LookupAssistantCardProps = {
 			word: "test",
-			runtime,
-			openInMainTab: onOpenInMainTab,
-			openFavorite: onOpenFavorite,
-			onClose,
-			onHeaderPointerDown,
+			createSession,
+			openInMainTab: vi.fn().mockResolvedValue(undefined),
+			openFavorite: vi.fn().mockResolvedValue(undefined),
+			onClose: vi.fn(),
+			onHeaderPointerDown: vi.fn(),
 			selectedDictionaries: ["dict-a", "dict-b"],
 			dictionaryOrder: ["dict-a", "dict-b"],
 			openMainShortcut: "Ctrl+Enter",
 		};
 
 		const tree = LookupAssistantCardView(props) as React.ReactElement<Record<string, unknown>>;
-		expect(tree).toBeDefined();
-
 		const input = findElement(tree, (el) => el.type === "input");
 		expect(input).toBeDefined();
 
-		// Trigger Enter key submission
 		const preventDefault = vi.fn();
 		(input?.props as { onKeyDown: (event: unknown) => void })?.onKeyDown({
 			key: "Enter",
@@ -113,130 +217,100 @@ describe("LookupAssistantCard", () => {
 		});
 
 		expect(preventDefault).toHaveBeenCalled();
-		expect(sendSpy).toHaveBeenCalledWith({ type: "lookup", query: "new query" });
+		expect(session.lookup).toHaveBeenCalledWith("  new query  ");
+
+		// Simulate a popup drag re-render with fresh array identities for identical values.
+		hooks.cursor = 0;
+		LookupAssistantCardView({
+			...props,
+			selectedDictionaries: ["dict-a", "dict-b"],
+			dictionaryOrder: ["dict-a", "dict-b"],
+		});
+		expect(createSession).toHaveBeenCalledTimes(1);
+
+		for (const effect of hooks.effects) effect?.cleanup?.();
+		expect(session.dispose).toHaveBeenCalledOnce();
 	});
 
-	it("triggers favorite and main-tab actions on button clicks", async () => {
-		const { session } = fakeSession("hello");
-		hooks.sessionSnapshot = session.getSnapshot();
-		const runtime = fakeRuntime(session);
-
+	it("triggers favorite and main-tab actions on button clicks", () => {
+		const session = fakeAssistantSession({ displayedWord: "hello" });
 		const onOpenInMainTab = vi.fn().mockResolvedValue(undefined);
 		const onOpenFavorite = vi.fn().mockResolvedValue(undefined);
 		const onClose = vi.fn();
 
-		const props: LookupAssistantCardProps = {
+		const tree = LookupAssistantCardView({
 			word: "hello",
-			runtime,
+			createSession: () => session,
 			openInMainTab: onOpenInMainTab,
 			openFavorite: onOpenFavorite,
 			onClose,
-			selectedDictionaries: [],
-			dictionaryOrder: [],
 			openMainShortcut: "Ctrl+Enter",
-		};
-
-		const tree = LookupAssistantCardView(props) as React.ReactElement<Record<string, unknown>>;
+		}) as React.ReactElement<Record<string, unknown>>;
 
 		const favoriteBtn = findElement(
 			tree,
-			(el) =>
-				(el.props as { "aria-label"?: string })["aria-label"] === "收藏" ||
-				(el.props as { title?: string }).title === "收藏",
+			(el) => (el.props as { "aria-label"?: string })["aria-label"] === "收藏",
 		);
 		expect(favoriteBtn).toBeDefined();
-		(favoriteBtn?.props as { onClick?: (e: unknown) => void })?.onClick?.({
-			stopPropagation: vi.fn(),
-		});
+		(favoriteBtn?.props as { onClick?: () => void })?.onClick?.();
 		expect(onOpenFavorite).toHaveBeenCalledWith("hello");
 
-		const mainTabBtn = findElement(
-			tree,
-			(el) =>
-				(el.props as { "aria-label"?: string })["aria-label"] === "在主标签页打开" ||
-				Boolean((el.props as { title?: string }).title?.includes("主标签页")),
+		const mainTabBtn = findElement(tree, (el) =>
+			Boolean((el.props as { title?: string }).title?.includes("主标签页")),
 		);
 		expect(mainTabBtn).toBeDefined();
-		(mainTabBtn?.props as { onClick?: (e: unknown) => void })?.onClick?.({
-			stopPropagation: vi.fn(),
-		});
+		(mainTabBtn?.props as { onClick?: () => void })?.onClick?.();
 		expect(onOpenInMainTab).toHaveBeenCalledWith("hello");
+		expect(onClose).toHaveBeenCalledOnce();
 	});
 
-	it("renders source tablist and selects source on tab click", () => {
-		const { session, sendSpy } = fakeSession();
-		hooks.sessionSnapshot = session.getSnapshot();
-		const runtime = fakeRuntime(session);
-
-		const props: LookupAssistantCardProps = {
-			word: "hello",
-			runtime,
-			onClose: vi.fn(),
-			selectedDictionaries: [],
-			dictionaryOrder: [],
-			openMainShortcut: "Ctrl+Enter",
-		};
-
-		const tree = LookupAssistantCardView(props) as React.ReactElement<Record<string, unknown>>;
-
-		const tabs = findElements(tree, (el) => (el.props as { role?: string }).role === "tab");
-		expect(tabs.length).toBeGreaterThanOrEqual(2);
-
-		(tabs[1]?.props as { onClick?: () => void })?.onClick?.();
-		expect(sendSpy).toHaveBeenCalledWith({
-			type: "select-source",
-			sourceId: "dict-b",
+	it("selects source, triggers AI generation, and retries errored sources", () => {
+		const aiActiveSession = fakeAssistantSession({
+			displayedWord: "hello",
+			query: {
+				query: "hello",
+				input: "hello",
+				activeSourceId: "dict-b",
+				aiEngineName: "GPT-4",
+				aiReady: true,
+				history: [],
+				status: "idle",
+				sources: [
+					{
+						id: "dict-a",
+						label: "Dict A",
+						kind: "youdao",
+						status: "error",
+						error: "Failed to load",
+						activeSectionIndex: null,
+						result: null,
+					},
+					{
+						id: "dict-b",
+						label: "Dict B",
+						kind: "ai",
+						status: "idle",
+						error: "",
+						activeSectionIndex: null,
+						result: null,
+					},
+				],
+			},
 		});
-	});
 
-	it("handles retry and AI generation intents", () => {
-		const { session, sendSpy } = fakeSession();
-		const aiSnapshot: DictionaryViewState = {
-			query: "hello",
-			input: "hello",
-			activeSourceId: "dict-b",
-			aiEngineName: "GPT-4",
-			aiReady: true,
-			history: [],
-			status: "idle",
-			sources: [
-				{
-					id: "dict-a",
-					label: "Dict A",
-					kind: "youdao",
-					status: "error",
-					error: "Failed to load",
-					activeSectionIndex: null,
-					result: null,
-				},
-				{
-					id: "dict-b",
-					label: "Dict B",
-					kind: "ai",
-					status: "idle",
-					error: "",
-					activeSectionIndex: null,
-					result: null,
-				},
-			],
-		};
-		hooks.sessionSnapshot = aiSnapshot;
-
-		const runtime = fakeRuntime(session);
-
-		const props: LookupAssistantCardProps = {
+		const aiTree = LookupAssistantCardView({
 			word: "hello",
-			runtime,
+			createSession: () => aiActiveSession,
 			onClose: vi.fn(),
-			selectedDictionaries: [],
-			dictionaryOrder: [],
 			openMainShortcut: "Ctrl+Enter",
-		};
+		}) as React.ReactElement<Record<string, unknown>>;
 
-		const tree = LookupAssistantCardView(props) as React.ReactElement<Record<string, unknown>>;
+		const tabs = findElements(aiTree, (el) => (el.props as { role?: string }).role === "tab");
+		expect(tabs.length).toBeGreaterThanOrEqual(2);
+		(tabs[0]?.props as { onClick?: () => void })?.onClick?.();
+		expect(aiActiveSession.selectSource).toHaveBeenCalledWith("dict-a");
 
-		// The AI action button
-		const aiBtn = findElement(tree, (el) => {
+		const aiBtn = findElement(aiTree, (el) => {
 			const p = el.props as { type?: string; onClick?: unknown; className?: string };
 			return (
 				p.type === "button" &&
@@ -244,100 +318,40 @@ describe("LookupAssistantCard", () => {
 				Boolean(p.className?.includes("aiGenerateBtn"))
 			);
 		});
-		expect(aiBtn).toBeDefined();
 		(aiBtn?.props as { onClick?: () => void })?.onClick?.();
-		expect(sendSpy).toHaveBeenCalledWith({
-			type: "generate-ai",
-		});
-	});
-});
+		expect(aiActiveSession.generateAi).toHaveBeenCalledOnce();
 
-interface FakeSessionHandle {
-	session: DictionaryQuerySession;
-	sendSpy: ReturnType<typeof vi.fn>;
-}
-
-function fakeSession(initialQuery = "test"): FakeSessionHandle {
-	let snapshot: DictionaryViewState = {
-		query: initialQuery,
-		input: initialQuery,
-		activeSourceId: "dict-a",
-		aiEngineName: "",
-		aiReady: true,
-		history: [],
-		status: "idle",
-		sources: [
-			{
+		hooks.cursor = 0;
+		const errorActiveSession = fakeAssistantSession({
+			displayedWord: "hello",
+			activeSource: {
 				id: "dict-a",
 				label: "Dict A",
 				kind: "youdao",
-				status: "success",
-				error: "",
-				activeSectionIndex: null,
-				result: {
-					sourceId: "dict-a",
-					sourceLabel: "Dict A",
-					word: initialQuery,
-					attribution: "",
-					pronunciations: [],
-					suggestions: [],
-					sections: [
-						{
-							title: "释义",
-							presentation: "stack",
-							content: { kind: "list", items: ["definition text"] },
-						},
-					],
-				},
-			},
-			{
-				id: "dict-b",
-				label: "Dict B",
-				kind: "ai",
-				status: "idle",
-				error: "",
+				status: "error",
+				error: "Failed to load",
 				activeSectionIndex: null,
 				result: null,
 			},
-		],
-	};
-
-	const listeners = new Set<() => void>();
-	const sendSpy = vi.fn(async (intent: any) => {
-		if (intent.type === "select-source") {
-			snapshot = { ...snapshot, activeSourceId: intent.sourceId };
-		}
-		for (const listener of listeners) listener();
+		});
+		const errorTree = LookupAssistantCardView({
+			word: "hello",
+			createSession: () => errorActiveSession,
+			onClose: vi.fn(),
+			openMainShortcut: "Ctrl+Enter",
+		}) as React.ReactElement<Record<string, unknown>>;
+		const retryBtn = findElement(errorTree, (el) => {
+			const p = el.props as { type?: string; onClick?: unknown; className?: string };
+			return (
+				p.type === "button" &&
+				Boolean(p.onClick) &&
+				Boolean(p.className?.includes("aiGenerateBtn"))
+			);
+		});
+		(retryBtn?.props as { onClick?: () => void })?.onClick?.();
+		expect(errorActiveSession.retryActiveSource).toHaveBeenCalledOnce();
 	});
-
-	return {
-		sendSpy,
-		session: {
-			getSnapshot: () => snapshot,
-			subscribe: (listener: () => void) => {
-				listeners.add(listener);
-				return () => listeners.delete(listener);
-			},
-			send: sendSpy,
-			dispose: vi.fn(),
-		} as unknown as DictionaryQuerySession,
-	};
-}
-
-function fakeRuntime(session: DictionaryQuerySession): DictionaryRuntime {
-	return {
-		query: session,
-		createSelectionLookupSession: vi.fn(() => session),
-		settings: {
-			getDictionarySettings: () => ({
-				sources: [
-					{ id: "dict-a", label: "Dict A", kind: "dictionary", enabled: true },
-					{ id: "dict-b", label: "Dict B", kind: "ai", enabled: true },
-				],
-			}),
-		},
-	} as unknown as DictionaryRuntime;
-}
+});
 
 function findElement(
 	root: React.ReactElement<Record<string, unknown>> | null | undefined,

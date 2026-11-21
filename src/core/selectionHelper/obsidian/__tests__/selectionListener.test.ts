@@ -95,7 +95,6 @@ function dictionaryHelper() {
 				label: () => "Lookup",
 				slotId: "dictionary",
 				isEligible: (ctx) => ctx.text.length > 0,
-				execute: () => {},
 			},
 			{
 				id: "translate",
@@ -136,7 +135,7 @@ describe("SelectionListener", () => {
 		const env = environment();
 		const shared = helper("alt");
 		const listener = listen(env, shared);
-		listener.openDictionary();
+		listener.openSlot("dictionary");
 		expect(shared.getSnapshot()).toMatchObject({
 			visible: true,
 			mode: "slot",
@@ -144,10 +143,10 @@ describe("SelectionListener", () => {
 		});
 		env.setText("");
 		const existing = shared.getSnapshot();
-		listener.openDictionary();
+		listener.openSlot("dictionary");
 		expect(shared.getSnapshot()).toBe(existing);
 		shared.dismiss();
-		listener.openDictionary();
+		listener.openSlot("dictionary");
 		expect(shared.getSnapshot()).toMatchObject({
 			mode: "slot",
 			target: { text: "", trigger: "manual" },

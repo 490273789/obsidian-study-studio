@@ -18,12 +18,12 @@ import { ObsidianDictionaryFavoriteStore } from "./obsidian/favoriteStore";
 import { DictionarySettingsEditor } from "./obsidian/settingsEditor";
 import { createDictionarySettingsStore } from "./obsidian/settingsStore";
 import { LookupAssistantCard } from "./ui/LookupAssistantCard";
-import { isEnglishWordOrPhrase } from "../../core/selectionHelper/domain/selectionHelper";
+import { isEnglishWordOrPhrase, LookupAssistantSession } from "./domain/lookupAssistantSession";
 import { selectionHelperStrings } from "../../core/selectionHelper/strings/selectionPopup";
 import type {
-	SelectionAction,
 	SelectionDictionarySource,
-	SelectionSlotRenderer,
+	SelectionSlotAction,
+	SelectionSlotDefinition,
 } from "../../core/selectionHelper/domain/types";
 import { createReactItemView } from "../../core/host/reactItemView";
 import { defineFeatureLifetime } from "../../core/host/featureLifetime";
@@ -54,8 +54,8 @@ interface DictionaryFeatureDeps {
 
 export interface DictionaryFeature extends WorkbenchModule<"dictionary"> {
 	readonly sources: () => readonly SelectionDictionarySource[];
-	readonly renderLookupSlot: SelectionSlotRenderer;
-	readonly selectionAction: SelectionAction;
+	readonly lookupSlot: SelectionSlotDefinition;
+	readonly selectionAction: SelectionSlotAction;
 }
 
 type DictionaryWorkbenchHost = WorkbenchHost<"dictionary">;
@@ -137,25 +137,44 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 			}));
 	};
 
-	const renderLookupSlot: SelectionSlotRenderer = (props) => {
-		return (
-			<LookupAssistantCard
-				{...props}
-				runtime={active?.runtime ?? null}
-				openFavorite={async (word) => {
-					if (!active) return;
-					await active.favorites.open(word);
-				}}
-				openInMainTab={async (query) => {
-					if (!active) return;
-					await openQuery(active.host, active.runtime, query, true);
-				}}
-				getLanguage={() => active?.host.settings.read().language ?? "zh"}
-				getTheme={() => (document.body.classList.contains("theme-dark") ? "dark" : "light")}
-			/>
-		);
+	const createLookupAssistantSession = (config: {
+		readonly word: string;
+		readonly selectedDictionaries?: readonly string[];
+		readonly dictionaryOrder?: readonly string[];
+	}) =>
+		new LookupAssistantSession({
+			initialWord: config.word,
+			availableSources: sources(),
+			selectedDictionaries: config.selectedDictionaries,
+			dictionaryOrder: config.dictionaryOrder,
+			createQuerySession: (query, sourceIds) =>
+				active?.runtime.createSelectionLookupSession(query, sourceIds) ?? null,
+		});
+
+	const lookupSlot: SelectionSlotDefinition = {
+		acceptsText: isEnglishWordOrPhrase,
+		render: (props) => {
+			return (
+				<LookupAssistantCard
+					{...props}
+					createSession={createLookupAssistantSession}
+					openFavorite={async (word) => {
+						if (!active) return;
+						await active.favorites.open(word);
+					}}
+					openInMainTab={async (query) => {
+						if (!active) return;
+						await openQuery(active.host, active.runtime, query, true);
+					}}
+					getLanguage={() => active?.host.settings.read().language ?? "zh"}
+					getTheme={() =>
+						document.body.classList.contains("theme-dark") ? "dark" : "light"
+					}
+				/>
+			);
+		},
 	};
-	const selectionAction: SelectionAction = {
+	const selectionAction: SelectionSlotAction = {
 		id: "lookup",
 		label: (language) => selectionHelperStrings(language).lookup,
 		icon: <BookOpen aria-hidden="true" />,
@@ -170,7 +189,6 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 			const allowed = new Set(selected);
 			return enabled.some((source) => allowed.has(source.id));
 		},
-		execute: () => {},
 	};
 
 	/**
@@ -400,5 +418,5 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 		},
 	});
 
-	return { ...module, sources, renderLookupSlot, selectionAction };
+	return { ...module, sources, lookupSlot, selectionAction };
 }

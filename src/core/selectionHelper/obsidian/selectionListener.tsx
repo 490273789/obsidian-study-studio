@@ -1,9 +1,9 @@
 import { createRoot, type Root } from "react-dom/client";
 import type { Language } from "../../shared/types";
-import { isEnglishWordOrPhrase, type SelectionHelper } from "../domain/selectionHelper";
+import { type SelectionHelper } from "../domain/selectionHelper";
 import type {
 	SelectionRead,
-	SelectionSlotRenderer,
+	SelectionSlotDefinition,
 	SelectionSource,
 	SelectionSourceLease,
 } from "../domain/types";
@@ -24,11 +24,11 @@ interface SelectionListenerDeps {
 	document?: Document;
 	owner?: object;
 	isEnabled?: () => boolean;
-	slots?: Record<string, SelectionSlotRenderer>;
+	slots?: Record<string, SelectionSlotDefinition>;
 }
 
 interface DocumentBinding {
-	openDictionary(): boolean;
+	openSlot(slotId: string): boolean;
 	dispose(): void;
 }
 
@@ -66,20 +66,20 @@ export class SelectionListener {
 		this.deps.helper.dismiss(this.owner);
 	}
 
-	openDictionary(): void {
+	openSlot(slotId: string): void {
 		if (!this.started || !this.manualSource) return;
 		// Prefer the focused document/frame; never reuse a stale captured Range.
 		const focused = [...this.bindings.entries()].find(
 			([doc]) => !doc.activeElement?.matches?.("iframe") && doc.hasFocus?.(),
 		);
-		if (focused?.[1].openDictionary()) return;
-		if (!focused && this.host && this.bindings.get(this.host)?.openDictionary()) return;
-		this.openBlankDictionary();
+		if (focused?.[1].openSlot(slotId)) return;
+		if (!focused && this.host && this.bindings.get(this.host)?.openSlot(slotId)) return;
+		this.openBlankSlot(slotId);
 	}
 
-	openBlankDictionary(): void {
+	openBlankSlot(slotId: string): void {
 		if (this.started && this.manualSource)
-			this.deps.helper.openSlot("dictionary", this.manualSource.reference);
+			this.deps.helper.openSlot(slotId, this.manualSource.reference);
 	}
 
 	refresh(): void {
@@ -345,11 +345,12 @@ export class SelectionListener {
 		)?.MutationObserver;
 		const observer = Observer ? new Observer((mutations) => onMutation(mutations)) : null;
 		this.bindings.set(doc, {
-			openDictionary: () => {
+			openSlot: (slotId: string) => {
 				const selection = read(doc.activeElement);
-				if (!selection?.text || !isEnglishWordOrPhrase(selection.text)) return false;
+				if (!selection?.text || !this.deps.helper.acceptsSlotText(slotId, selection.text))
+					return false;
 				selectedNode = selectionOrigin(doc, doc.activeElement);
-				this.deps.helper.openSlot("dictionary", lease.reference, selection);
+				this.deps.helper.openSlot(slotId, lease.reference, selection);
 				return true;
 			},
 			dispose: () => {
