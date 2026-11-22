@@ -332,6 +332,43 @@ describe("audio practice runtime", () => {
 		expect(media.currentTime).toBe(2);
 		runtime.dispose();
 	});
+	it("pauses before an adjacent sentence becomes audible and replays from the start", async () => {
+		vi.useFakeTimers();
+		const { runtime, media, setSubtitle } = await setup();
+		media.duration = 339.5;
+		setSubtitle("1\n00:22,400 --> 00:27,240\nOne\n\n2\n00:27,280 --> 00:29,360\nTwo");
+		await runtime.refreshSubtitles();
+		const [first, second] = runtime.getSnapshot().cues;
+		runtime.selectCue(first!.id, true);
+		expect(media.currentTime).toBe(first!.start);
+		media.currentTime = 27.17;
+		vi.advanceTimersByTime(4770);
+		expect(media.paused).toBe(true);
+		expect(media.currentTime).toBeCloseTo(27.16);
+		expect(runtime.getSnapshot().currentCueId).toBe(first!.id);
+		runtime.togglePlayback();
+		expect(media.currentTime).toBe(first!.start);
+		expect(media.paused).toBe(false);
+		runtime.next();
+		expect(media.currentTime).toBe(second!.start);
+		expect(media.paused).toBe(false);
+		runtime.dispose();
+	});
+	it("uses the next subtitle start when sentence timings overlap", async () => {
+		vi.useFakeTimers();
+		const { runtime, media, setSubtitle } = await setup();
+		setSubtitle("1\n00:01,000 --> 00:03,000\nOne\n\n2\n00:02,000 --> 00:04,000\nTwo");
+		await runtime.refreshSubtitles();
+		const [first] = runtime.getSnapshot().cues;
+		runtime.setOffset(0.5);
+		runtime.setPlaybackRate(1.5);
+		runtime.selectCue(first!.id, true);
+		media.currentTime = 2.39;
+		vi.advanceTimersByTime(590);
+		expect(media.paused).toBe(true);
+		expect(media.currentTime).toBeCloseTo(2.38);
+		runtime.dispose();
+	});
 	it("keeps playing while the subtitle offset is nudged", async () => {
 		const { runtime, media } = await setup();
 		runtime.togglePlayback();

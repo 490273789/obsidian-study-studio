@@ -36,6 +36,8 @@ interface MaterialEdit {
 	invalidated: boolean;
 }
 
+const NEXT_CUE_GUARD_SECONDS = 0.12;
+
 /** Owns playback, synchronized learning metadata, and material catalog workflows. */
 export class AudioPracticeRuntime {
 	private readonly repository: AudioPracticeRepository;
@@ -673,11 +675,7 @@ export class AudioPracticeRuntime {
 			this.patchProgress({ cueId: cue.id });
 			this.revealed = false;
 		}
-		if (
-			this.data.mode === "sentence" &&
-			cue &&
-			this.media.currentTime >= cue.end + this.progress().offset
-		)
+		if (this.data.mode === "sentence" && cue && this.media.currentTime >= this.sentenceEnd(cue))
 			this.media.currentTime = Math.max(0, cue.start + this.progress().offset);
 		void this.media.play().catch(() => this.fail({ kind: "unreadable-media" }));
 	}
@@ -845,6 +843,21 @@ export class AudioPracticeRuntime {
 	private currentCue(): SubtitleCue | undefined {
 		return this.cues.find((cue) => cue.id === this.progress().cueId);
 	}
+	private sentenceEnd(cue: SubtitleCue): number {
+		const next = this.cues.find((item) => item.start > cue.start);
+		const offset = this.progress().offset;
+		if (!next) return cue.end + offset;
+		// Subtitle starts can trail speech onset, and the media timer can fire late.
+		// Keep a gap before the next cue and limit the guard for very short passages.
+		const available = Math.min(cue.end, next.start) - cue.start;
+		const guard = Math.min(NEXT_CUE_GUARD_SECONDS, available / 4);
+		return Math.min(cue.end, next.start - guard) + offset;
+	}
+	private playbackEnd(): number | null {
+		if (this.previewEnd !== null) return this.previewEnd;
+		const cue = this.data.mode === "sentence" ? this.currentCue() : undefined;
+		return cue ? this.sentenceEnd(cue) : null;
+	}
 	private move(direction: number): void {
 		const cues = this.data.difficultOnly
 			? this.cues.filter((cue) => this.progress().difficultCueIds.includes(cue.id))
@@ -948,9 +961,7 @@ export class AudioPracticeRuntime {
 		if (this.loadingMedia || this.loading || !this.media) return;
 		const previous = this.progress();
 		const offset = previous.offset;
-		const cue = this.currentCue();
-		const end =
-			this.previewEnd ?? (this.data.mode === "sentence" && cue ? cue.end + offset : null);
+		const end = this.playbackEnd();
 		if (end !== null && this.media.currentTime >= end && !this.media.paused) {
 			this.media.pause();
 			this.media.currentTime = Math.max(0, end);
@@ -1055,10 +1066,7 @@ export class AudioPracticeRuntime {
 			this.disposed
 		)
 			return;
-		const cue = this.currentCue();
-		const end =
-			this.previewEnd ??
-			(this.data.mode === "sentence" && cue ? cue.end + this.progress().offset : null);
+		const end = this.playbackEnd();
 		if (
 			end === null ||
 			!Number.isFinite(end) ||
