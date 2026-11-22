@@ -1,4 +1,8 @@
-import { extractFirstTag, hasFlashcardSyntax } from "../cards/cardFormat";
+import {
+	extractFirstTag,
+	summarizeDiscoverySyntax,
+	type DiscoverySyntax,
+} from "../cards/cardFormat";
 import {
 	DeckSourceEditException,
 	editCards,
@@ -24,11 +28,24 @@ import { extractSpellingWord } from "../cards/spellingWord";
 import type { Deck, FlashCard } from "../../../../core/shared/types";
 
 export interface ContinuitySourceDocument {
+	readonly kind?: "document";
 	path: string;
 	basename: string;
 	content: string;
 	/** Cached content used only to discover tags; never authoritative for source changes. */
 	discoveryOnly?: boolean;
+}
+
+export interface ContinuityDiscoverySummary {
+	readonly kind: "discovery-summary";
+	readonly path: string;
+	readonly syntax: DiscoverySyntax;
+}
+
+export type ContinuitySourceEntry = ContinuitySourceDocument | ContinuityDiscoverySummary;
+
+function hasSourceText(entry: ContinuitySourceEntry): entry is ContinuitySourceDocument {
+	return entry.kind !== "discovery-summary";
 }
 
 export interface ContinuitySourceStore {
@@ -44,6 +61,12 @@ export interface ContinuitySourceStore {
 		configuredTags?: string[],
 		onReadFailure?: (path: string) => void,
 	): Promise<ContinuitySourceDocument[]>;
+	/** A normal sync can use syntax summaries in place of discovery-only text. */
+	listForSynchronization?(
+		configuredTags: string[],
+		onReadFailure: (path: string) => void,
+		summarize: (content: string) => DiscoverySyntax,
+	): Promise<ContinuitySourceEntry[]>;
 	replaceIfUnchanged(
 		path: string,
 		expectedContent: string,
@@ -359,11 +382,12 @@ class DefaultCardIdentityContinuity implements CardIdentityContinuity {
 	private async synchronizeNow(authoritativePath?: string): Promise<SynchronizeOutcome> {
 		try {
 			let currentState = await this.options.state.load();
-			let { documents, failedPaths } = await this.listSynchronizationSources(
-				currentState.configuredTags,
-				authoritativePath,
-			);
 			if (currentState.continuity.journal) {
+				const { documents } = await this.listSynchronizationSources(
+					currentState.configuredTags,
+					authoritativePath,
+					false,
+				);
 				const recovery = await this.executeJournal(documents, currentState);
 				if (recovery.kind !== "applied") {
 					return {
@@ -376,11 +400,11 @@ class DefaultCardIdentityContinuity implements CardIdentityContinuity {
 					};
 				}
 				currentState = await this.options.state.load();
-				({ documents, failedPaths } = await this.listSynchronizationSources(
-					currentState.configuredTags,
-					authoritativePath,
-				));
 			}
+			const { documents, failedPaths } = await this.listSynchronizationSources(
+				currentState.configuredTags,
+				authoritativePath,
+			);
 			const configuredTags = new Set(
 				currentState.configuredTags.map((tag) => tag.toLowerCase()),
 			);
@@ -405,12 +429,15 @@ class DefaultCardIdentityContinuity implements CardIdentityContinuity {
 			}
 
 			for (const document of documents) {
-				const { tag, hasCards } = this.inspectSource(
-					document.path,
-					document.content,
-					!document.discoveryOnly,
-				);
+				const hasText = hasSourceText(document);
+				const { tag, hasCards } = hasText
+					? this.inspectSource(document.path, document.content, !document.discoveryOnly)
+					: document.syntax;
 				if (tag && hasCards) availableTags.add(tag);
+				if (!hasText) {
+					this.sourceSyntax.delete(document.path);
+					continue;
+				}
 				if (document.discoveryOnly) {
 					document.content = "";
 					continue;
@@ -620,14 +647,31 @@ class DefaultCardIdentityContinuity implements CardIdentityContinuity {
 		}
 	}
 
+	private listSynchronizationSources(
+		configuredTags: string[],
+		authoritativePath: string | undefined,
+		summarizeDiscovery: false,
+	): Promise<{ documents: ContinuitySourceDocument[]; failedPaths: Set<string> }>;
+	private listSynchronizationSources(
+		configuredTags: string[],
+		authoritativePath?: string,
+	): Promise<{ documents: ContinuitySourceEntry[]; failedPaths: Set<string> }>;
 	private async listSynchronizationSources(
 		configuredTags: string[],
 		authoritativePath?: string,
-	): Promise<{ documents: ContinuitySourceDocument[]; failedPaths: Set<string> }> {
+		summarizeDiscovery = true,
+	): Promise<{ documents: ContinuitySourceEntry[]; failedPaths: Set<string> }> {
 		const failedPaths = new Set<string>();
-		const documents = await this.options.sources.list(configuredTags, (path) =>
-			failedPaths.add(path),
-		);
+		const noteFailure = (path: string) => void failedPaths.add(path);
+		const sources = this.options.sources;
+		const documents =
+			summarizeDiscovery && sources.listForSynchronization
+				? await sources.listForSynchronization(
+						configuredTags,
+						noteFailure,
+						summarizeDiscoverySyntax,
+					)
+				: await sources.list(configuredTags, noteFailure);
 		if (!authoritativePath) return { documents, failedPaths };
 
 		// An edited target must still be read successfully for the edit transaction to succeed.
@@ -655,8 +699,7 @@ class DefaultCardIdentityContinuity implements CardIdentityContinuity {
 		}
 		const next: CachedSourceSyntax = {
 			content,
-			tag: extractFirstTag(content),
-			hasCards: hasFlashcardSyntax(content),
+			...summarizeDiscoverySyntax(content),
 			bytes: 2 * (path.length + content.length),
 		};
 		if (cacheable) {
@@ -1401,7 +1444,7 @@ function buildMigratedCardMap(
 }
 
 function buildMigrationPreview(
-	documents: ContinuitySourceDocument[],
+	documents: ContinuitySourceEntry[],
 	decks: ReadonlyMap<string, Deck>,
 	sources: Record<string, ContinuitySourceCondition>,
 ): MigrationPreview | undefined {
@@ -1410,7 +1453,7 @@ function buildMigrationPreview(
 		.map(([path]) => {
 			const deck = decks.get(path);
 			const document = documents.find((candidate) => candidate.path === path);
-			return deck && document
+			return deck && document && hasSourceText(document)
 				? {
 						deckId: path,
 						deckName: deck.name,

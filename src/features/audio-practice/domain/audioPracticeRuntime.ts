@@ -874,28 +874,35 @@ export class AudioPracticeRuntime {
 				? parseSubtitles(await this.files.readText(material.subtitlePath))
 				: [];
 			if (token !== this.generation || this.disposed) return;
-			if (reconcile) this.reconcileCues(cues);
-			else {
-				this.cues = cues;
-				const retained = this.progress().difficultCueIds.filter((id) =>
+			const previous = this.progress();
+			let progress = previous;
+			if (reconcile) {
+				const remapped = remapCueProgress(this.cues, cues, previous);
+				progress = remapped.progress;
+				this.invalidatedMarks = remapped.invalidatedMarks;
+			} else {
+				const retained = previous.difficultCueIds.filter((id) =>
 					cues.some((cue) => cue.id === id),
 				);
-				const newlyInvalidatedMarks =
-					this.progress().difficultCueIds.length - retained.length;
-				this.invalidatedMarks = alreadyInvalidatedMarks + newlyInvalidatedMarks;
-				if (newlyInvalidatedMarks) {
-					this.patchProgress({ difficultCueIds: retained });
-					void this.persist();
-				}
+				const removed = previous.difficultCueIds.length - retained.length;
+				this.invalidatedMarks = alreadyInvalidatedMarks + removed;
+				if (removed) progress = { ...previous, difficultCueIds: retained };
 			}
-			if (!this.currentCue() && cues.length)
-				this.patchProgress({
-					cueId:
-						cues.find(
-							(cue) =>
-								this.progress().time >= cue.start && this.progress().time < cue.end,
-						)?.id ?? cues[0]!.id,
-				});
+			this.cues = cues;
+			if (cues.length && !cues.some((cue) => cue.id === progress.cueId)) {
+				const atCurrentTime = cues.find(
+					(cue) => progress.time >= cue.start && progress.time < cue.end,
+				);
+				progress = { ...progress, cueId: (atCurrentTime ?? cues[0]!).id };
+			}
+			const marksChanged =
+				progress.difficultCueIds.length !== previous.difficultCueIds.length ||
+				(progress.difficultCueIds !== previous.difficultCueIds &&
+					progress.difficultCueIds.some((id, i) => id !== previous.difficultCueIds[i]));
+			if (progress.cueId !== previous.cueId || marksChanged) {
+				this.patchProgress(progress);
+				if (reconcile || marksChanged) void this.persist();
+			}
 		} catch (error) {
 			if (token === this.generation) this.error = toAudioFailure(error);
 		}
@@ -904,13 +911,6 @@ export class AudioPracticeRuntime {
 		this.loadMedia();
 		this.publish();
 		this.observer?.onMaterialSelected?.(material);
-	}
-	private reconcileCues(next: readonly SubtitleCue[]): void {
-		const remapped = remapCueProgress(this.cues, next, this.progress());
-		this.invalidatedMarks = remapped.invalidatedMarks;
-		this.patchProgress(remapped.progress);
-		this.cues = next;
-		void this.persist();
 	}
 	private loadMedia(): void {
 		this.cancelBoundary();
@@ -946,7 +946,8 @@ export class AudioPracticeRuntime {
 	}
 	private tick = (): void => {
 		if (this.loadingMedia || this.loading || !this.media) return;
-		const offset = this.progress().offset;
+		const previous = this.progress();
+		const offset = previous.offset;
 		const cue = this.currentCue();
 		const end =
 			this.previewEnd ?? (this.data.mode === "sentence" && cue ? cue.end + offset : null);
@@ -967,7 +968,14 @@ export class AudioPracticeRuntime {
 				this.revealed = false;
 			}
 		}
-		if (Date.now() - this.lastSave >= 10000) {
+		// Restoring a saved position can emit seeked/timeupdate while paused.
+		const progress = this.progress();
+		if (
+			Date.now() - this.lastSave >= 10000 &&
+			(!this.media.paused ||
+				this.media.currentTime !== progress.time ||
+				progress.cueId !== previous.cueId)
+		) {
 			this.lastSave = Date.now();
 			this.saveProgress();
 		}
@@ -1170,6 +1178,8 @@ export class AudioPracticeRuntime {
 	private handleFileChange = (change: AudioFileChange): void => {
 		const contains = (path: string | null, parent: string) =>
 			path !== null && (path === parent || path.startsWith(`${parent}/`));
+		const matchesMaterialPath = (item: AudioMaterial, parent: string) =>
+			contains(item.audioPath, parent) || contains(item.subtitlePath, parent);
 		if (
 			this.materialEdit?.watchedPaths.some(
 				(path) =>
@@ -1181,12 +1191,7 @@ export class AudioPracticeRuntime {
 		if (change.kind === "change" || change.kind === "delete") {
 			let changedTimings = false;
 			const materials = this.data.materials.map((item) => {
-				if (
-					!item.wordTimings ||
-					(!contains(item.audioPath, change.path) &&
-						!contains(item.subtitlePath, change.path))
-				)
-					return item;
+				if (!item.wordTimings || !matchesMaterialPath(item, change.path)) return item;
 				changedTimings = true;
 				return { ...item, wordTimings: undefined };
 			});
@@ -1196,7 +1201,11 @@ export class AudioPracticeRuntime {
 				this.publish();
 			}
 		}
-		if (change.kind === "rename") {
+		if (
+			change.kind === "rename" &&
+			change.path !== change.nextPath &&
+			this.data.materials.some((item) => matchesMaterialPath(item, change.path))
+		) {
 			const renamed = (path: string) =>
 				contains(path, change.path)
 					? change.nextPath + path.slice(change.path.length)
@@ -1222,11 +1231,8 @@ export class AudioPracticeRuntime {
 		}
 		if (
 			material &&
-			(contains(material.audioPath, change.path) ||
-				contains(material.subtitlePath, change.path) ||
-				(change.kind === "rename" &&
-					(contains(material.audioPath, change.nextPath) ||
-						contains(material.subtitlePath, change.nextPath))))
+			(matchesMaterialPath(material, change.path) ||
+				(change.kind === "rename" && matchesMaterialPath(material, change.nextPath)))
 		)
 			void this.loadMaterial(true);
 	};
@@ -1259,13 +1265,10 @@ function remapCueProgress(
 		const candidates = byIdentity.get(identity(old));
 		return candidates?.length === 1 ? candidates[0]!.id : null;
 	};
-	const marks = progress.difficultCueIds.map(match).filter((id): id is string => id !== null);
+	const marks = [...new Set(progress.difficultCueIds.map(match).filter((id) => id !== null))];
+	const cueId = progress.cueId ? match(progress.cueId) : null;
 	return {
-		progress: {
-			...progress,
-			difficultCueIds: marks,
-			cueId: progress.cueId ? match(progress.cueId) : null,
-		},
+		progress: { ...progress, difficultCueIds: marks, cueId },
 		invalidatedMarks: progress.difficultCueIds.length - marks.length,
 	};
 }

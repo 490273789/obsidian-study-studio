@@ -42,7 +42,6 @@ import type {
 	AudioMaterial,
 	AudioPracticeCatalog,
 	AudioPracticeFiles,
-	AudioPracticeSnapshot,
 	TimedTextWord,
 } from "../domain/types";
 import { AUDIO_PLAYBACK_RATES } from "../domain/types";
@@ -63,12 +62,32 @@ import {
 } from "./practiceViewInteraction";
 import { ReviewDialog, timeLabel } from "./ReviewDialog";
 import { PracticeSummary } from "./PracticeSummary";
-import { PracticeSessionClock, practiceCompletion } from "./practiceSession";
+import { createPracticeCompletionReader, PracticeSessionClock } from "./practiceSession";
+import {
+	createPracticeViewSnapshotReader,
+	type PracticeViewSnapshot,
+} from "./practiceViewSnapshot";
 import styles from "./AudioPractice.module.scss";
 
 const CUE_ROW_PROPS = {
 	[CUE_ROW_ATTRIBUTE]: "true",
 } as React.ButtonHTMLAttributes<HTMLButtonElement>;
+
+const EMPTY_MARKS: readonly string[] = [];
+
+function useVisibleCues(snapshot: PracticeViewSnapshot) {
+	const marks =
+		snapshot.progress[snapshot.currentMaterialId ?? ""]?.difficultCueIds ?? EMPTY_MARKS;
+	const markedIds = useMemo(() => new Set(marks), [marks]);
+	const cues = useMemo(
+		() =>
+			snapshot.difficultOnly
+				? snapshot.cues.filter((cue) => markedIds.has(cue.id))
+				: snapshot.cues,
+		[snapshot.cues, snapshot.difficultOnly, markedIds],
+	);
+	return { cues, markedIds, markedCount: marks.length };
+}
 
 interface AudioPracticeViewProps {
 	runtime: AudioPracticeRuntime;
@@ -81,10 +100,11 @@ interface AudioPracticeViewProps {
 
 export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNode {
 	const { runtime, draftEngine, files, catalog, language, onOpenSettings } = props;
-	const snapshot = useSyncExternalStore(
-		(listener) => runtime.subscribe(listener),
-		() => runtime.getSnapshot(),
+	const readView = useMemo(
+		() => createPracticeViewSnapshotReader(runtime.getSnapshot),
+		[runtime],
 	);
+	const snapshot = useSyncExternalStore(runtime.subscribe, readView, readView);
 	const draft = useSyncExternalStore(
 		draftEngine.subscribe,
 		draftEngine.getSnapshot,
@@ -127,26 +147,31 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 	const material = snapshot.currentMaterial;
 	const materialId = material?.id ?? null;
 	const sessionClock = useMemo(() => new PracticeSessionClock(), []);
-	const marks = materialId ? (snapshot.progress[materialId]?.difficultCueIds ?? []) : [];
+	const { cues: visibleCues, markedIds, markedCount } = useVisibleCues(snapshot);
 	const offset = materialId ? (snapshot.progress[materialId]?.offset ?? 0) : 0;
-	const visibleCues = snapshot.difficultOnly
-		? snapshot.cues.filter((cue) => marks.includes(cue.id))
-		: snapshot.cues;
-	const completion = practiceCompletion({
-		cues: visibleCues,
-		currentCueId: snapshot.currentCueId,
-		currentTime: snapshot.currentTime,
-		duration: snapshot.duration,
-		offset,
-		marked: marks.length,
-	});
+	const { currentCueId, duration } = snapshot;
+	const readCompletion = useMemo(
+		() =>
+			createPracticeCompletionReader(() => runtime.getSnapshot().currentTime, {
+				cues: visibleCues,
+				currentCueId,
+				duration,
+				offset,
+				marked: markedCount,
+			}),
+		[runtime, visibleCues, currentCueId, duration, offset, markedCount],
+	);
+	const completion = useSyncExternalStore(runtime.subscribe, readCompletion, readCompletion);
 	const completed = completion !== null;
 	const sessionElapsedMs = useMemo(
 		() => (completed ? sessionClock.elapsedMs() : 0),
 		[completed, sessionClock],
 	);
 	const firstVisibleCue = visibleCues[0];
-	const firstMarkedCue = snapshot.cues.find((cue) => marks.includes(cue.id));
+	const firstMarkedCue = useMemo(
+		() => (markedIds.size ? snapshot.cues.find((cue) => markedIds.has(cue.id)) : undefined),
+		[snapshot.cues, markedIds],
+	);
 	const generating = isDraftGeneratingStatus(draft.status);
 	const reviewReady = draft.status === "review";
 	const pendingCues = reviewReady ? draft.cues.filter((cue) => cue.needsReview).length : 0;
@@ -880,12 +905,24 @@ function ShortcutDialog(props: ShortcutDialogProps): React.ReactNode {
 	);
 }
 
-function renderTimedCueText(
-	text: string,
-	words: readonly TimedTextWord[] | undefined,
-	audioTime: number,
-): React.ReactNode {
-	if (!words?.length) return text;
+function TimedCueText({
+	runtime,
+	offset,
+	text,
+	words,
+}: {
+	text: string;
+	words: readonly TimedTextWord[];
+	runtime: AudioPracticeRuntime;
+	offset: number;
+}): React.ReactNode {
+	const readSpokenCount = () => {
+		const time = runtime.getSnapshot().currentTime - offset;
+		// Word timings are ordered and non-overlapping.
+		const next = words.findIndex((word) => !(time >= word.start));
+		return next === -1 ? words.length : next;
+	};
+	const spokenCount = useSyncExternalStore(runtime.subscribe, readSpokenCount, readSpokenCount);
 	let cursor = 0;
 	for (const word of words) {
 		if (
@@ -901,7 +938,7 @@ function renderTimedCueText(
 	for (const [index, word] of words.entries()) {
 		if (word.startOffset > cursor) parts.push(text.slice(cursor, word.startOffset));
 		const end = words[index + 1]?.startOffset ?? text.length;
-		const spoken = audioTime >= word.start;
+		const spoken = index < spokenCount;
 		parts.push(
 			<span
 				key={index}
@@ -930,7 +967,7 @@ export function PracticeSurface({
 	children,
 }: {
 	runtime: AudioPracticeRuntime;
-	snapshot: AudioPracticeSnapshot;
+	snapshot: PracticeViewSnapshot;
 	t: AudioPracticeStrings;
 	surfaceRef?: React.Ref<HTMLElement>;
 	onKeyDown?: (event: React.KeyboardEvent<HTMLElement>) => void;
@@ -941,15 +978,113 @@ export function PracticeSurface({
 	onGenerateSubtitles?: () => void;
 	children?: React.ReactNode;
 }): React.ReactNode {
-	const marks = snapshot.currentMaterial
-		? (snapshot.progress[snapshot.currentMaterial.id]?.difficultCueIds ?? [])
-		: [];
-	const cues = snapshot.difficultOnly
-		? snapshot.cues.filter((cue) => marks.includes(cue.id))
-		: snapshot.cues;
+	const { cues, markedIds } = useVisibleCues(snapshot);
+	const { currentCueId, blind, revealed } = snapshot;
+	const wordTimings = snapshot.currentMaterial?.wordTimings;
+	const position = useMemo(
+		() => (currentCueId ? snapshot.cues.findIndex((cue) => cue.id === currentCueId) : -1),
+		[snapshot.cues, currentCueId],
+	);
 	const offset = snapshot.currentMaterial
 		? (snapshot.progress[snapshot.currentMaterial.id]?.offset ?? 0)
 		: 0;
+	const cueList = useMemo(() => {
+		const activeIndex = currentCueId ? cues.findIndex((item) => item.id === currentCueId) : -1;
+		return (
+			<ol className={styles.cueList}>
+				{cues.map((cue, index) => {
+					const active = cue.id === currentCueId;
+					const words = active ? wordTimings?.[cue.id] : undefined;
+					const passed = activeIndex > index;
+					const marked = markedIds.has(cue.id);
+					const hidden = blind && !(active && revealed);
+					const isFocusTarget = active || (!currentCueId && index === 0);
+					const maskWidthCh = Math.max(
+						10,
+						Math.min(44, Math.round(cue.text.trim().length * 0.75)),
+					);
+					return (
+						<li
+							key={cue.id}
+							data-current-cue={active ? "true" : undefined}
+							data-passed-cue={passed ? "true" : undefined}
+							className={cls(
+								styles.cue,
+								active && styles.cueActive,
+								passed && styles.cuePassed,
+								marked && styles.cueMarked,
+							)}
+						>
+							<Button
+								preset="icon"
+								variant="ghost"
+								size="sm"
+								tabIndex={isFocusTarget ? 0 : -1}
+								icon={Star}
+								iconSize={14}
+								className={cls(styles.cueStar, marked && styles.cueStarActive)}
+								active={marked}
+								aria-pressed={marked}
+								aria-label={`${t.difficult}: ${timeLabel(cue.start)}`}
+								title={`${t.difficult} (S)`}
+								onClick={() => runtime.toggleDifficult(cue.id)}
+							/>
+							<Button
+								{...CUE_ROW_PROPS}
+								variant="ghost"
+								tabIndex={isFocusTarget ? 0 : -1}
+								className={styles.cueSelect}
+								aria-current={active ? "true" : undefined}
+								onClick={() => {
+									const sel =
+										typeof window !== "undefined"
+											? window.getSelection()?.toString().trim()
+											: "";
+									if (sel) return;
+									runtime.selectCue(cue.id, true);
+								}}
+							>
+								<span className={styles.cueIndex}>
+									{String(index + 1).padStart(2, "0")}
+								</span>
+								<span className={styles.cueTime}>{timeLabel(cue.start)}</span>
+								<span className={styles.cueText}>
+									{hidden ? (
+										<span
+											className={styles.cueHidden}
+											style={
+												{
+													"--cue-mask-ch": `${maskWidthCh}ch`,
+												} as React.CSSProperties
+											}
+										>
+											<EyeOff size={13} aria-hidden="true" />
+											<span
+												className={styles.cueHiddenBar}
+												aria-hidden="true"
+											/>
+											<span className={styles.cueHiddenLabel}>
+												{t.hidden}
+											</span>
+										</span>
+									) : words?.length ? (
+										<TimedCueText
+											runtime={runtime}
+											offset={offset}
+											text={cue.text}
+											words={words}
+										/>
+									) : (
+										cue.text
+									)}
+								</span>
+							</Button>
+						</li>
+					);
+				})}
+			</ol>
+		);
+	}, [cues, markedIds, currentCueId, blind, revealed, wordTimings, runtime, offset, t]);
 	const handleKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
 		if (onKeyDown) {
 			onKeyDown(event);
@@ -977,7 +1112,9 @@ export function PracticeSurface({
 			event.preventDefault();
 			const delta = key === "ArrowLeft" || key === "j" || key === "J" ? -3 : 3;
 			const duration = snapshot.duration ?? Number.POSITIVE_INFINITY;
-			runtime.seekTo(Math.max(0, Math.min(duration, snapshot.currentTime + delta)));
+			runtime.seekTo(
+				Math.max(0, Math.min(duration, runtime.getSnapshot().currentTime + delta)),
+			);
 			return;
 		}
 		if (key === "[" || key === "]") {
@@ -1103,108 +1240,7 @@ export function PracticeSurface({
 						)}
 					</div>
 				) : (
-					<ol className={styles.cueList}>
-						{(() => {
-							const activeIndex = snapshot.currentCueId
-								? cues.findIndex((item) => item.id === snapshot.currentCueId)
-								: -1;
-							return cues.map((cue, index) => {
-								const active = cue.id === snapshot.currentCueId;
-								const passed = activeIndex > index;
-								const marked = marks.includes(cue.id);
-								const hidden = snapshot.blind && !(active && snapshot.revealed);
-								const isFocusTarget =
-									active || (!snapshot.currentCueId && index === 0);
-								const maskWidthCh = Math.max(
-									10,
-									Math.min(44, Math.round(cue.text.trim().length * 0.75)),
-								);
-								return (
-									<li
-										key={cue.id}
-										data-current-cue={active ? "true" : undefined}
-										data-passed-cue={passed ? "true" : undefined}
-										className={cls(
-											styles.cue,
-											active && styles.cueActive,
-											passed && styles.cuePassed,
-											marked && styles.cueMarked,
-										)}
-									>
-										<Button
-											preset="icon"
-											variant="ghost"
-											size="sm"
-											tabIndex={isFocusTarget ? 0 : -1}
-											icon={Star}
-											iconSize={14}
-											className={cls(
-												styles.cueStar,
-												marked && styles.cueStarActive,
-											)}
-											active={marked}
-											aria-pressed={marked}
-											aria-label={`${t.difficult}: ${timeLabel(cue.start)}`}
-											title={`${t.difficult} (S)`}
-											onClick={() => runtime.toggleDifficult(cue.id)}
-										/>
-										<Button
-											{...CUE_ROW_PROPS}
-											variant="ghost"
-											tabIndex={isFocusTarget ? 0 : -1}
-											className={styles.cueSelect}
-											aria-current={active ? "true" : undefined}
-											onClick={() => {
-												const sel =
-													typeof window !== "undefined"
-														? window.getSelection()?.toString().trim()
-														: "";
-												if (sel) return;
-												runtime.selectCue(cue.id, true);
-											}}
-										>
-											<span className={styles.cueIndex}>
-												{String(index + 1).padStart(2, "0")}
-											</span>
-											<span className={styles.cueTime}>
-												{timeLabel(cue.start)}
-											</span>
-											<span className={styles.cueText}>
-												{hidden ? (
-													<span
-														className={styles.cueHidden}
-														style={
-															{
-																"--cue-mask-ch": `${maskWidthCh}ch`,
-															} as React.CSSProperties
-														}
-													>
-														<EyeOff size={13} aria-hidden="true" />
-														<span
-															className={styles.cueHiddenBar}
-															aria-hidden="true"
-														/>
-														<span className={styles.cueHiddenLabel}>
-															{t.hidden}
-														</span>
-													</span>
-												) : (
-													renderTimedCueText(
-														cue.text,
-														active
-															? snapshot.currentMaterial
-																	?.wordTimings?.[cue.id]
-															: undefined,
-														snapshot.currentTime - offset,
-													)
-												)}
-											</span>
-										</Button>
-									</li>
-								);
-							});
-						})()}
-					</ol>
+					cueList
 				)}
 			</div>
 			{children}
@@ -1212,6 +1248,7 @@ export function PracticeSurface({
 				runtime,
 				snapshot,
 				t,
+				position,
 				playerOptionsOpen,
 				playerOptionsId,
 				onTogglePlayerOptions,
@@ -1220,18 +1257,45 @@ export function PracticeSurface({
 	);
 }
 
+function SeekControl({
+	runtime,
+	duration,
+	t,
+}: {
+	runtime: AudioPracticeRuntime;
+	duration: number;
+	t: AudioPracticeStrings;
+}): React.ReactNode {
+	const readTime = () => runtime.getSnapshot().currentTime;
+	const currentTime = useSyncExternalStore(runtime.subscribe, readTime, readTime);
+	return (
+		<div className={styles.seekRow}>
+			<span className={styles.time}>{timeLabel(currentTime)}</span>
+			<FlashcardSlider
+				wrapperClassName={styles.seek}
+				aria-label={t.progress}
+				min={0}
+				max={duration}
+				step={0.05}
+				value={Math.min(currentTime, duration)}
+				disabled={!duration}
+				onChange={(event) => runtime.seekTo(Number(event.target.value))}
+			/>
+			<span className={styles.time}>{timeLabel(duration)}</span>
+		</div>
+	);
+}
+
 function renderPlayerDock(
 	runtime: AudioPracticeRuntime,
-	snapshot: AudioPracticeSnapshot,
+	snapshot: PracticeViewSnapshot,
 	t: AudioPracticeStrings,
+	position: number,
 	optionsOpen: boolean,
 	optionsId: string,
 	onToggleOptions?: () => void,
 ): React.ReactNode {
 	const duration = snapshot.duration ?? 0;
-	const position = snapshot.currentCueId
-		? snapshot.cues.findIndex((cue) => cue.id === snapshot.currentCueId)
-		: -1;
 	const offset = snapshot.currentMaterial
 		? (snapshot.progress[snapshot.currentMaterial.id]?.offset ?? 0)
 		: 0;
@@ -1242,20 +1306,7 @@ function renderPlayerDock(
 			: 0;
 	return (
 		<footer className={styles.player} aria-label={t.playbackOptions}>
-			<div className={styles.seekRow}>
-				<span className={styles.time}>{timeLabel(snapshot.currentTime)}</span>
-				<FlashcardSlider
-					wrapperClassName={styles.seek}
-					aria-label={t.progress}
-					min={0}
-					max={duration}
-					step={0.05}
-					value={Math.min(snapshot.currentTime, duration)}
-					disabled={!duration}
-					onChange={(event) => runtime.seekTo(Number(event.target.value))}
-				/>
-				<span className={styles.time}>{timeLabel(duration)}</span>
-			</div>
+			<SeekControl runtime={runtime} duration={duration} t={t} />
 			<div className={styles.playerRow}>
 				<div className={styles.nowPlaying}>
 					<div className={cls("fc-meta", styles.nowPlayingMeta)}>

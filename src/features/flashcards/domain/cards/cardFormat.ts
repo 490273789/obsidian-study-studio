@@ -94,6 +94,15 @@ export function extractFirstTag(content: string): string | null {
 	return content.slice(cardSourceBodyStart(content)).match(TAG_CANDIDATE)?.[1] ?? null;
 }
 
+export interface DiscoverySyntax {
+	readonly tag: string | null;
+	readonly hasCards: boolean;
+}
+
+export function summarizeDiscoverySyntax(content: string): DiscoverySyntax {
+	return { tag: extractFirstTag(content), hasCards: hasFlashcardSyntax(content) };
+}
+
 /** One parsed card block: the content and identity a source scanner and a reader both need. */
 export interface ParsedCardBlock {
 	readonly front: string;

@@ -1,10 +1,9 @@
 import type { FlashCard } from "../../../../core/shared/types";
+import type { DiscoverySyntax } from "../cards/cardFormat";
 
 /** Reusable source-derived syntax; never contains FSRS learning state. */
-export interface CachedSourceSyntax {
+export interface CachedSourceSyntax extends DiscoverySyntax {
 	readonly content: string;
-	readonly tag: string | null;
-	readonly hasCards: boolean;
 	readonly cards?: readonly Omit<FlashCard, "fsrsCard">[];
 	/** Retained bytes estimated by the caller, which knows which strings are kept. */
 	readonly bytes: number;

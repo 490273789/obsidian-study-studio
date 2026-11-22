@@ -20,6 +20,17 @@ export interface PracticeCompletionInput {
 	readonly marked: number;
 }
 
+function practiceCompletionThreshold(
+	cues: readonly SubtitleCue[],
+	duration: number | null,
+	offset: number,
+): number | null {
+	const last = cues[cues.length - 1];
+	return last
+		? Math.min(last.end + offset, duration ?? Number.POSITIVE_INFINITY) - END_EPSILON_SECONDS
+		: null;
+}
+
 /**
  * A session is complete once playback reaches the end of the last visible
  * sentence (or the end of the media). Returns `null` while practice is running,
@@ -27,16 +38,27 @@ export interface PracticeCompletionInput {
  */
 export function practiceCompletion(input: PracticeCompletionInput): PracticeCompletion | null {
 	const { cues, currentCueId, currentTime, duration, offset, marked } = input;
-	if (cues.length === 0) return null;
-	const last = cues[cues.length - 1]!;
-	const reachedMediaEnd = duration !== null && currentTime >= duration - END_EPSILON_SECONDS;
-	const reachedCueEnd = currentTime >= last.end + offset - END_EPSILON_SECONDS;
-	if (!reachedMediaEnd && !reachedCueEnd) return null;
+	const threshold = practiceCompletionThreshold(cues, duration, offset);
+	if (threshold === null || !(currentTime >= threshold)) return null;
 	const index = currentCueId ? cues.findIndex((cue) => cue.id === currentCueId) : -1;
 	return {
 		reached: index >= 0 ? index + 1 : cues.length,
 		total: cues.length,
 		marked,
+	};
+}
+
+/** Read a stable completion snapshot for React as playback crosses the end boundary. */
+export function createPracticeCompletionReader(
+	readCurrentTime: () => number,
+	input: Omit<PracticeCompletionInput, "currentTime">,
+): () => PracticeCompletion | null {
+	const threshold = practiceCompletionThreshold(input.cues, input.duration, input.offset);
+	let completion: PracticeCompletion | null = null;
+	return () => {
+		const currentTime = readCurrentTime();
+		if (threshold === null || !(currentTime >= threshold)) return null;
+		return (completion ??= practiceCompletion({ ...input, currentTime }));
 	};
 }
 

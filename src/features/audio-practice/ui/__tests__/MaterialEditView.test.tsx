@@ -15,6 +15,7 @@ import { PracticeSummary } from "../PracticeSummary";
 const hooks = vi.hoisted(() => ({
 	index: 0,
 	values: [] as unknown[],
+	storeReaders: [] as (() => unknown)[],
 }));
 vi.mock("react", async (original) => ({
 	...(await original<typeof import("react")>()),
@@ -38,13 +39,26 @@ vi.mock("react", async (original) => ({
 		return hooks.values[index];
 	},
 	useEffect: () => {},
-	useMemo: (build: () => unknown) => {
+	useMemo: (build: () => unknown, deps: readonly unknown[]) => {
 		const index = hooks.index++;
-		if (!(index in hooks.values)) hooks.values[index] = build();
-		return hooks.values[index];
+		const memo = hooks.values[index] as
+			| { value: unknown; deps: readonly unknown[] }
+			| undefined;
+		if (
+			memo &&
+			deps.length === memo.deps.length &&
+			deps.every((value, i) => Object.is(value, memo.deps[i]))
+		)
+			return memo.value;
+		const value = build();
+		hooks.values[index] = { value, deps };
+		return value;
 	},
 	useId: () => "test-id",
-	useSyncExternalStore: (_subscribe: unknown, getSnapshot: () => unknown) => getSnapshot(),
+	useSyncExternalStore: (_subscribe: unknown, getSnapshot: () => unknown) => {
+		hooks.storeReaders.push(getSnapshot);
+		return getSnapshot();
+	},
 }));
 
 interface ElementProps {
@@ -207,6 +221,7 @@ function harness() {
 	const renderWith = (values: unknown[]) => {
 		hooks.index = 0;
 		hooks.values = values;
+		hooks.storeReaders = [];
 		return AudioPracticeView({
 			runtime: runtime as unknown as AudioPracticeRuntime,
 			draftEngine: draftEngine as never,
@@ -247,6 +262,21 @@ function harness() {
 }
 
 describe("listening material operations view", () => {
+	it("keeps the page snapshot stable across playback ticks and progress checkpoints", () => {
+		const h = harness();
+		const progress = { time: 1, cueId: "cue", difficultCueIds: ["cue"], offset: 0 };
+		h.update({ currentTime: 1, progress: { material: progress } });
+		void h.view();
+		const read = hooks.storeReaders[0]!;
+		const initial = read();
+
+		h.update({ currentTime: 2 });
+		expect(read()).toBe(initial);
+		h.update({ currentTime: 3, progress: { material: { ...progress, time: 3 } } });
+		expect(read()).toBe(initial);
+		h.update({ progress: { material: { ...progress, offset: 0.5 } } });
+		expect(read()).not.toBe(initial);
+	});
 	it("places the library after practice and toggles its collapsed state", () => {
 		const h = harness();
 		const workspace = () =>
@@ -400,8 +430,21 @@ describe("listening material operations view", () => {
 		h.update({ cues, currentCueId: "cue-1", currentTime: 1, duration: 4 });
 		expect(elements(h.view()).some((element) => element.type === PracticeSummary)).toBe(false);
 
-		h.update({ currentCueId: "cue-2", currentTime: 4 });
+		h.update({ currentCueId: "cue-2", currentTime: 3 });
+		expect(elements(h.view()).some((element) => element.type === PracticeSummary)).toBe(false);
+		const readCompletion = hooks.storeReaders[hooks.storeReaders.length - 1]!;
+		expect(readCompletion()).toBeNull();
+
+		h.update({ currentTime: 3.8 });
+		const completed = readCompletion();
+		expect(completed).toEqual({ reached: 2, total: 2, marked: 0 });
+		h.update({ currentTime: 4 });
+		expect(readCompletion()).toBe(completed);
 		expect(elements(h.view()).some((element) => element.type === PracticeSummary)).toBe(true);
+
+		h.update({ currentTime: 3.5 });
+		expect(readCompletion()).toBeNull();
+		expect(elements(h.view()).some((element) => element.type === PracticeSummary)).toBe(false);
 	});
 
 	it("asks before removing a material record", () => {

@@ -2,6 +2,7 @@ import { createEmptyCard, State } from "ts-fsrs";
 import { describe, expect, it, vi } from "vite-plus/test";
 import type { App } from "obsidian";
 import { TFile } from "obsidian";
+import { summarizeDiscoverySyntax } from "../../domain/cards/cardFormat";
 import { createObsidianContinuitySourceStore } from "../continuityAdapters";
 import {
 	createCardIdentityContinuity,
@@ -224,6 +225,127 @@ good morning
 		expect(read).toHaveBeenCalledWith(configuredFile);
 		expect(read).not.toHaveBeenCalledWith(discoveredFile);
 		expect(cachedRead).toHaveBeenCalledWith(discoveredFile);
+	});
+
+	it("reuses discovery summaries and refreshes them after same-stat edits", async () => {
+		const file = Object.assign(new TFile(), {
+			path: "notes/tagged.md",
+			basename: "tagged",
+			stat: { mtime: 1, size: 24 },
+		});
+		let content = "#短语\nfront\n--\nback\n;;";
+		const read = vi.fn(async () => content);
+		const cachedRead = vi.fn(async () => content);
+		const handlers = new Map<string, (file: TFile) => void>();
+		const offref = vi.fn((event: string) => handlers.delete(event));
+		const app = {
+			vault: {
+				getMarkdownFiles: () => [file],
+				cachedRead,
+				read,
+				on: (event: string, handler: (file: TFile) => void) => {
+					handlers.set(event, handler);
+					return event;
+				},
+				offref,
+			},
+			metadataCache: { getFileCache: () => ({ tags: [{ tag: "#短语" }] }) },
+		} as unknown as App;
+		const state = new MemoryStateStore({
+			configuredTags: ["#单词"],
+			availableTags: [],
+			decks: new Map(),
+			continuity: { sources: {}, issues: [], journal: null },
+		});
+		let dispose = () => {};
+		const sources = createObsidianContinuitySourceStore(app, (release: () => void) => {
+			dispose = release;
+		});
+		const continuity = createCardIdentityContinuity({
+			sources,
+			state,
+			createIdentity: () => CARD_ID,
+		});
+
+		await continuity.synchronize();
+		await continuity.synchronize();
+		expect(state.state.availableTags).toEqual([]);
+		expect(cachedRead).toHaveBeenCalledTimes(1);
+
+		content = content.replace("--", "??");
+		handlers.get("modify")!(file);
+		await continuity.synchronize();
+		expect(state.state.availableTags).toEqual(["#短语"]);
+		expect(cachedRead).toHaveBeenCalledTimes(2);
+		expect(read).not.toHaveBeenCalled();
+
+		handlers.get("modify")!(file);
+		cachedRead.mockImplementationOnce(async () => {
+			const previous = content;
+			content = content.replace("#短语", "#句子");
+			handlers.get("modify")!(file);
+			return previous;
+		});
+		await continuity.synchronize();
+		await continuity.synchronize();
+		expect(state.state.availableTags).toEqual(["#句子"]);
+		expect(cachedRead).toHaveBeenCalledTimes(4);
+
+		state.state.configuredTags = ["#句型"];
+		await continuity.synchronize();
+		expect(cachedRead).toHaveBeenCalledTimes(5);
+
+		state.state.configuredTags = ["句型", "#句型"];
+		await continuity.synchronize();
+		expect(cachedRead).toHaveBeenCalledTimes(5);
+
+		state.state.configuredTags = ["#短语"];
+		content = `#短语\n<!-- wsr-card-id: ${CARD_ID} -->\nfront\n??\nback\n;;`;
+		expect(await continuity.synchronize()).toMatchObject({ kind: "current" });
+		expect(read).toHaveBeenCalledExactlyOnceWith(file);
+		expect(state.state.decks.get(file.path)?.cards[0]?.id).toBe(CARD_ID);
+
+		dispose();
+		expect(handlers.size).toBe(0);
+	});
+
+	it("bounds discovery summary admissions and rereads files beyond the limit", async () => {
+		const files = Array.from({ length: 2049 }, (_, index) =>
+			Object.assign(new TFile(), {
+				path: `notes/${index}.md`,
+				basename: String(index),
+				stat: { mtime: 1, size: 24 },
+			}),
+		);
+		const cachedRead = vi.fn(async (_file: TFile) => "#短语\nfront\n??\nback\n;;");
+		const read = vi.fn();
+		const app = {
+			vault: {
+				getMarkdownFiles: () => files,
+				cachedRead,
+				read,
+				on: vi.fn(),
+			},
+			metadataCache: { getFileCache: () => ({ tags: [{ tag: "#短语" }] }) },
+		} as unknown as App;
+		const sources = createObsidianContinuitySourceStore(app, () => {});
+		const noteFailure = vi.fn();
+		const scan = () =>
+			sources.listForSynchronization!(["#单词"], noteFailure, summarizeDiscoverySyntax);
+		expect(await scan()).toHaveLength(2049);
+		expect(cachedRead).toHaveBeenCalledTimes(2049);
+		cachedRead.mockClear();
+
+		const entries = await scan();
+		const overflow = files[2048]!;
+		expect(cachedRead).toHaveBeenCalledExactlyOnceWith(overflow);
+		expect(entries[2048]).toEqual({
+			kind: "discovery-summary",
+			path: overflow.path,
+			syntax: { tag: "#短语", hasCards: true },
+		});
+		expect(noteFailure).not.toHaveBeenCalled();
+		expect(read).not.toHaveBeenCalled();
 	});
 
 	it("skips files that are indexed with no tags when pre-filtering", async () => {

@@ -547,7 +547,9 @@ export function createFlashcardFeature(deps: FlashcardFeatureDeps) {
 			// only owns its lifetime.
 			lifetime.defer(() => sessionLifecycleWiring.lifecycle.dispose());
 			const cardIdentityContinuity = createCardIdentityContinuity({
-				sources: createObsidianContinuitySourceStore(host.app),
+				sources: createObsidianContinuitySourceStore(host.app, (release) =>
+					lifetime.defer(release),
+				),
 				state: repo.continuity,
 				sessions: sessionLifecycleWiring.continuitySessions,
 				createIdentity: createCardIdentity,

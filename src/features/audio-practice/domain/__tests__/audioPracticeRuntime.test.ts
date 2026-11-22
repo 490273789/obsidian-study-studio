@@ -134,6 +134,65 @@ describe("audio practice runtime", () => {
 		expect(runtime.getSnapshot().currentCueId).toBeNull();
 		runtime.dispose();
 	});
+	it("skips persistence and notifications for unrelated renames", async () => {
+		const { runtime, repo, fileChange } = await setup();
+		await vi.waitFor(() => expect(runtime.getSnapshot().loading).toBe(false));
+		const save = vi.spyOn(repo, "save").mockClear();
+		const listener = vi.fn();
+		runtime.subscribe(listener);
+		for (let index = 0; index < 100; index++)
+			fileChange({
+				kind: "rename",
+				path: `notes/${index}.md`,
+				nextPath: `archive/${index}.md`,
+			});
+		await Promise.resolve();
+		expect(save).not.toHaveBeenCalled();
+		expect(listener).not.toHaveBeenCalled();
+		runtime.dispose();
+	});
+	it("reloads a restored audio path without saving unchanged progress", async () => {
+		const { runtime, files, repo, fileChange, media } = await setup();
+		await runtime.addMaterial({ title: "Restored", audioPath: "restored.mp3" });
+		runtime.seekTo(3);
+		await vi.waitFor(() =>
+			expect(repo.load().progress[runtime.getSnapshot().currentMaterialId!]!.time).toBe(3),
+		);
+		files.exists = () => false;
+		fileChange({ kind: "delete", path: "restored.mp3" });
+		expect(runtime.getSnapshot().failure).toEqual({ kind: "missing-file" });
+		files.exists = () => true;
+		const save = vi.spyOn(repo, "save").mockClear();
+		fileChange({ kind: "rename", path: "replacement.mp3", nextPath: "restored.mp3" });
+		media.emit("loadedmetadata");
+		media.emit("seeked");
+		expect(media.currentTime).toBe(3);
+		await new Promise<void>((resolve) => setTimeout(resolve, 0));
+		expect(runtime.getSnapshot().failure).toBeNull();
+		expect(media.src).toBe("restored.mp3");
+		expect(save).not.toHaveBeenCalled();
+		runtime.dispose();
+	});
+	it("persists one difficult mark when identical marked cues become one cue", async () => {
+		const { runtime, repo, fileChange, setSubtitle } = await setup();
+		const block = "00:01,000 --> 00:02,000\nOne";
+		setSubtitle(`1\n${block}\n\n2\n${block}`);
+		fileChange({ kind: "change", path: "test.srt" });
+		await vi.waitFor(() => expect(runtime.getSnapshot().loading).toBe(false));
+		const { cues, currentMaterialId } = runtime.getSnapshot();
+		for (const cue of cues) runtime.toggleDifficult(cue.id);
+		await vi.waitFor(() =>
+			expect(repo.load().progress[currentMaterialId!]!.difficultCueIds).toHaveLength(2),
+		);
+		setSubtitle(`1\n${block}`);
+		fileChange({ kind: "change", path: "test.srt" });
+		await vi.waitFor(() => expect(runtime.getSnapshot().loading).toBe(false));
+		const after = runtime.getSnapshot();
+		const expected = [after.cues[0]!.id];
+		expect(after.progress[currentMaterialId!]!.difficultCueIds).toEqual(expected);
+		expect(repo.load().progress[currentMaterialId!]!.difficultCueIds).toEqual(expected);
+		runtime.dispose();
+	});
 	it("updates descendants on folder rename and detects deleted folders without deleting materials", async () => {
 		const { runtime, files, fileChange, media } = await setup();
 		await runtime.addMaterial({

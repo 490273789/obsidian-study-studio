@@ -1,12 +1,44 @@
 import React from "react";
-import { describe, expect, it } from "vite-plus/test";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { AudioPracticeRuntime } from "../../domain/audioPracticeRuntime";
 import { emptyAudioPracticeData } from "../../domain/repository";
 import type { SubtitleDraftSnapshot } from "../../domain/subtitleDraftEngine";
 import type { AudioMaterial } from "../../domain/types";
 import { audioPracticeStrings } from "../../strings/audioPractice";
-import { PracticeSurface } from "../AudioPracticeView";
+import { PracticeSurface as Surface } from "../AudioPracticeView";
 import { DraftReviewBody } from "../ReviewDialog";
+
+// These interaction tests render PracticeSurface directly to exercise its button handlers.
+const memo = vi.hoisted(() => ({
+	index: 0,
+	slots: [] as { deps: readonly unknown[]; value: unknown }[],
+}));
+vi.mock("react", async (original) => ({
+	...(await original<typeof import("react")>()),
+	useMemo: (build: () => unknown, deps: readonly unknown[]) => {
+		const index = memo.index++;
+		const slot = memo.slots[index];
+		if (
+			slot &&
+			deps.length === slot.deps.length &&
+			deps.every((v, i) => Object.is(v, slot.deps[i]))
+		)
+			return slot.value;
+		const value = build();
+		memo.slots[index] = { deps, value };
+		return value;
+	},
+}));
+
+beforeEach(() => {
+	memo.slots.length = 0;
+});
+
+function PracticeSurface(props: React.ComponentProps<typeof Surface>) {
+	memo.index = 0;
+	return Surface(props);
+}
 
 interface ControlProps {
 	children?: React.ReactNode;
@@ -78,6 +110,20 @@ async function setup() {
 }
 
 describe("audio practice UI interaction", () => {
+	it("reuses the subtitle list when only the playback clock advances", async () => {
+		const { runtime, t } = await setup();
+		const base = runtime.getSnapshot();
+		const listAt = (time: number, currentCueId = base.currentCueId) => {
+			const snapshot = { ...base, currentTime: time, currentCueId };
+			const tree = PracticeSurface({ runtime, snapshot, t });
+			return elements(tree).find((el) => el.type === "ol");
+		};
+		const first = listAt(1);
+		expect(first).toBeDefined();
+		expect(listAt(1.2)).toBe(first);
+		expect(listAt(3, base.cues[1]!.id)).not.toBe(first);
+		runtime.dispose();
+	});
 	it("progressively colors spoken words and recalculates after seek and subtitle offset", async () => {
 		const { runtime, t } = await setup();
 		const base = runtime.getSnapshot();
@@ -102,9 +148,13 @@ describe("audio practice UI interaction", () => {
 					[material.id]: { ...base.progress[material.id]!, offset },
 				},
 			};
-			return elements(PracticeSurface({ runtime, snapshot, t }))
-				.filter((element) => element.props["data-spoken-word"] === "true")
-				.map((element) => text(element.props.children).trim());
+			vi.spyOn(runtime, "getSnapshot").mockReturnValue(snapshot);
+			const markup = renderToStaticMarkup(
+				<PracticeSurface runtime={runtime} snapshot={snapshot} t={t} />,
+			);
+			return Array.from(markup.matchAll(/data-spoken-word="true">([^<]*)</g), (match) =>
+				match[1]!.trim(),
+			);
 		};
 		expect(spoken(1.3)).toEqual(["First"]);
 		expect(spoken(1.8)).toEqual(["First", "sentence"]);
