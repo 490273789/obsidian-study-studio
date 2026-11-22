@@ -7,6 +7,7 @@ export const FEATURE_OPEN_SHORTCUT_KEYS = [
 	"translation",
 	"flashcards",
 	"audioPractice",
+	"sentencePractice",
 ] as const;
 
 export type FeatureOpenShortcutKey = (typeof FEATURE_OPEN_SHORTCUT_KEYS)[number];
@@ -18,6 +19,7 @@ export const DEFAULT_FEATURE_OPEN_SHORTCUTS: FeatureOpenShortcuts = {
 	translation: "Alt+3",
 	flashcards: "Alt+4",
 	audioPractice: "Alt+5",
+	sentencePractice: "Alt+6",
 };
 
 const MODIFIERS = ["Ctrl", "Alt", "Shift", "Meta"] as const;

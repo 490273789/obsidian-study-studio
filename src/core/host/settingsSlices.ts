@@ -11,6 +11,7 @@ import type { SettingsSlice } from "../settings/slice";
 import type { HostSettings } from "../settings/hostSlice";
 import { videoPlayerSettingsSlice } from "../../features/video-player/settings/slice";
 import { audioPracticeSettingsSlice } from "../../features/audio-practice/settings/slice";
+import { sentencePracticeSettingsSlice } from "../../features/sentence-practice/settings/slice";
 
 /**
  * Every slice of the persisted settings document, in normalization order.
@@ -35,6 +36,7 @@ const SETTINGS_SLICES_BY_OWNER = {
 	selectionHelper: [selectionPopupSettingsSlice],
 	videoPlayer: [videoPlayerSettingsSlice],
 	audioPractice: [audioPracticeSettingsSlice],
+	sentencePractice: [sentencePracticeSettingsSlice],
 } as const;
 
 export const SETTINGS_SLICES = [
@@ -46,6 +48,7 @@ export const SETTINGS_SLICES = [
 	...SETTINGS_SLICES_BY_OWNER.selectionHelper,
 	...SETTINGS_SLICES_BY_OWNER.videoPlayer,
 	...SETTINGS_SLICES_BY_OWNER.audioPractice,
+	...SETTINGS_SLICES_BY_OWNER.sentencePractice,
 ] as const;
 
 type SettingsOwner = keyof typeof SETTINGS_SLICES_BY_OWNER;
@@ -174,6 +177,7 @@ export const DEFAULT_SETTINGS: FlashcardSettings = {
 	...selectionPopupSettingsSlice.defaults(),
 	...videoPlayerSettingsSlice.defaults(),
 	...audioPracticeSettingsSlice.defaults(),
+	...sentencePracticeSettingsSlice.defaults(),
 };
 
 /**
@@ -193,6 +197,7 @@ export function normalizeSettingsDocument(raw: unknown): FlashcardSettings {
 		...selectionPopupSettingsSlice.normalize(raw),
 		...videoPlayerSettingsSlice.normalize(raw),
 		...audioPracticeSettingsSlice.normalize(raw),
+		...sentencePracticeSettingsSlice.normalize(raw),
 	};
 }
 
@@ -212,5 +217,6 @@ export function cloneSettingsDocument(settings: FlashcardSettings): FlashcardSet
 		...selectionPopupSettingsSlice.clone(settings),
 		...videoPlayerSettingsSlice.clone(settings),
 		...audioPracticeSettingsSlice.clone(settings),
+		...sentencePracticeSettingsSlice.clone(settings),
 	};
 }

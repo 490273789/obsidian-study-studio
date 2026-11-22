@@ -43,6 +43,7 @@ describe("settings slices registry", () => {
 			"practicePerfectMessages",
 			"pronunciation",
 			"selectionPopup",
+			"sentencePractice",
 			"studyOrder",
 			"translation",
 			"videoPlayer",
@@ -71,8 +72,10 @@ describe("settings slices registry", () => {
 			"selectionHelper",
 			"videoPlayer",
 			"audioPractice",
+			"sentencePractice",
 		]);
 		expect(settingsOwnerKeys("audioPractice")).toEqual(["audioPractice"]);
+		expect(settingsOwnerKeys("sentencePractice")).toEqual(["sentencePractice"]);
 		expect(settingsOwnerKeys("flashcards")).toContain("pronunciation");
 		expect(settingsOwnerKeys("translation")).toEqual(["translation"]);
 		expect(settingsOwnerKeys("videoPlayer")).toEqual(["videoPlayer"]);

@@ -236,3 +236,31 @@ The capability an engine serves, which decides its fields and the features that 
 select it. A feature can only select an engine of the kind it consumes; audio
 listening practice and video subtitles share the speech-recognition kind.
 _Avoid_: Engine provider, service type
+
+## Sentence practice
+
+**Sentence practice (造句练习)**:
+Guided Chinese-to-English sentence composition training in Study Studio,
+independent of flashcard practice sessions and daily learning activity.
+_Avoid_: Flashcard practice session, translation tab
+
+**Sentence practice set (造句题组)**:
+One AI-generated batch of one to ten Chinese sentence prompts sharing a
+difficulty level and either a free topic or target vocabulary constraints,
+answered and graded together.
+_Avoid_: Deck, quiz, prompt list
+
+**Target vocabulary (目标词汇)**:
+An English word or phrase supplied by the learner and bound one-to-one to a
+prompt in a word-guided sentence practice set.
+_Avoid_: Favorite entry, flashcard
+
+**Sentence practice record (造句记录)**:
+The durable graded outcome of one completed sentence practice set, including
+prompts, learner answers, scores, feedback, reference answers, and summary.
+_Avoid_: Daily learning activity, session history
+
+**Practice log document (造句记录文档)**:
+The single user-designated Markdown note that serves as the sole authority for
+saved sentence practice records while preserving surrounding learner notes.
+_Avoid_: Favorites document, plugin data store

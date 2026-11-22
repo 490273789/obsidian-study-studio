@@ -9,6 +9,7 @@ import { createTranslationFeature } from "./translation/feature";
 import { createSelectionHelperModule } from "../core/selectionHelper/module";
 import { createVideoPlayerFeature, type VideoShadowingServices } from "./video-player/feature";
 import { createAudioPracticeFeature } from "./audio-practice/feature";
+import { createSentencePracticeFeature } from "./sentence-practice/feature";
 import { MediaTranscriptionEngine } from "../core/media/transcription/mediaTranscriptionEngine";
 import {
 	TranslationConfigurationChangedError,
@@ -118,6 +119,9 @@ export function createWorkbenchModules(deps: WorkbenchModuleDeps): AnyWorkbenchM
 		store: deps.store,
 		net: deps.net,
 	});
+	const sentencePractice = createSentencePracticeFeature({
+		ai: deps.ai,
+	});
 
 	const selectionHelper = createSelectionHelperModule({
 		actions: [dictionary.selectionAction, translation.selectionAction],
@@ -128,5 +132,13 @@ export function createWorkbenchModules(deps: WorkbenchModuleDeps): AnyWorkbenchM
 		dictionarySources: dictionary.sources,
 	});
 
-	return [flashcards, translation, dictionary, videoPlayer, audioPractice, selectionHelper];
+	return [
+		flashcards,
+		translation,
+		dictionary,
+		videoPlayer,
+		audioPractice,
+		sentencePractice,
+		selectionHelper,
+	];
 }

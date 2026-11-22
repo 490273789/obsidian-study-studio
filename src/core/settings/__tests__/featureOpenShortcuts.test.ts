@@ -36,6 +36,7 @@ describe("feature open shortcuts", () => {
 			translation: "Ctrl+K",
 			flashcards: "",
 			audioPractice: "Alt+5",
+			sentencePractice: "Alt+6",
 		});
 	});
 });

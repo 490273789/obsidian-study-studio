@@ -26,6 +26,7 @@ const NAMES: Record<Language, Record<FeatureOpenShortcutKey, string>> = {
 		translation: "AI 翻译",
 		flashcards: "闪卡学习",
 		audioPractice: "听说练习",
+		sentencePractice: "造句练习",
 	},
 	en: {
 		selectionHelper: "Lookup assistant",
@@ -33,6 +34,7 @@ const NAMES: Record<Language, Record<FeatureOpenShortcutKey, string>> = {
 		translation: "AI translation",
 		flashcards: "Flashcards",
 		audioPractice: "Listening and speaking",
+		sentencePractice: "Sentence practice",
 	},
 };
 

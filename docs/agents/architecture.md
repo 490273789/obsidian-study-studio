@@ -99,6 +99,7 @@ src/
 |   |   |-- obsidian/        # continuity adapters and modals
 |   |   `-- ui/              # FlashcardApp, its views, and its flashcard-only primitives
 |   |-- translation/         # same layers: domain / settings / strings / obsidian / ui
+|   |-- sentence-practice/   # same layers: domain / settings / strings / obsidian / ui
 |   `-- dictionary/          # same layers, plus the compiled-engine assets under domain/engine
 `-- core/styles/index.scss   # the SCSS entry; feature styles are listed with feature paths
 ```
