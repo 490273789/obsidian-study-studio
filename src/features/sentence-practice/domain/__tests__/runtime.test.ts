@@ -116,11 +116,7 @@ describe("SentencePracticeRuntime", () => {
 
 		runtime.setAnswer("q1", "It is a nice day for a walk.");
 		expect(runtime.hasAnyAnswer()).toBe(true);
-
-		// Switching tabs preserves active draft answers.
-		runtime.setTab("history");
 		expect(runtime.getSnapshot().answers["q1"]).toBe("It is a nice day for a walk.");
-		runtime.setTab("practice");
 
 		await runtime.submitForGrading();
 		expect(runtime.getSnapshot().phase).toBe("result");
@@ -205,5 +201,51 @@ describe("SentencePracticeRuntime", () => {
 		expect(runtime.getSnapshot().history.records).toHaveLength(1);
 		await runtime.deleteHistoryRecord("rec-del");
 		expect(runtime.getSnapshot().history.records).toHaveLength(0);
+	});
+
+	it("opens and closes history detail, and clears selection on delete, missing refresh, path change, or generate", async () => {
+		const rec1 = createRecord("rec-1");
+		const rec2 = createRecord("rec-2");
+		const load = vi
+			.fn<SentencePracticeLogStore["load"]>()
+			.mockResolvedValueOnce({ exists: true, records: [rec1, rec2], malformedCount: 0 })
+			.mockResolvedValueOnce({ exists: true, records: [rec2], malformedCount: 0 })
+			.mockResolvedValueOnce({ exists: true, records: [rec2], malformedCount: 0 });
+		const { runtime } = createHarness({ logStore: { load } });
+
+		await runtime.refreshHistory();
+		runtime.openHistoryDetail("non-existent");
+		expect(runtime.getSnapshot().history.selectedRecordId).toBeNull();
+
+		runtime.openHistoryDetail("rec-1");
+		expect(runtime.getSnapshot().history.selectedRecordId).toBe("rec-1");
+
+		runtime.closeHistoryDetail();
+		expect(runtime.getSnapshot().history.selectedRecordId).toBeNull();
+
+		// Re-open rec-1, then refresh with rec-1 removed -> selection resets to null.
+		runtime.openHistoryDetail("rec-1");
+		await runtime.refreshHistory();
+		expect(runtime.getSnapshot().history.selectedRecordId).toBeNull();
+
+		// Open rec-2, then delete rec-2 -> selection resets to null.
+		runtime.openHistoryDetail("rec-2");
+		expect(runtime.getSnapshot().history.selectedRecordId).toBe("rec-2");
+		await runtime.deleteHistoryRecord("rec-2");
+		expect(runtime.getSnapshot().history.selectedRecordId).toBeNull();
+
+		// Changing logFilePath resets selectedRecordId and triggers refreshHistory.
+		runtime.syncSettings(baseSettings({ logFilePath: "Other/Log.md" }));
+		expect(runtime.getSnapshot().history.path).toBe("Other/Log.md");
+		await vi.waitFor(() => {
+			expect(load).toHaveBeenCalledTimes(3);
+			expect(load).toHaveBeenLastCalledWith("Other/Log.md");
+		});
+
+		// Opening detail and generating a new set clears selectedRecordId.
+		runtime.openHistoryDetail("rec-2");
+		expect(runtime.getSnapshot().history.selectedRecordId).toBe("rec-2");
+		await runtime.generate();
+		expect(runtime.getSnapshot().history.selectedRecordId).toBeNull();
 	});
 });

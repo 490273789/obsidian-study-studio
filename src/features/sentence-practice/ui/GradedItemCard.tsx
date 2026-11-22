@@ -53,9 +53,11 @@ export const GradedItemCard: React.FC<GradedItemCardProps> = ({ item, strings })
 
 				<div className={styles.detailRow}>
 					<span className={styles.detailLabel}>{strings.result.yourAnswer}</span>
-					<p className={item.userAnswer ? styles.detailText : styles.detailTextMuted}>
-						{item.userAnswer || strings.result.unansweredText}
-					</p>
+					<div className={styles.answerBox}>
+						<p className={item.userAnswer ? styles.detailText : styles.detailTextMuted}>
+							{item.userAnswer || strings.result.unansweredText}
+						</p>
+					</div>
 				</div>
 
 				<div className={styles.detailRow}>

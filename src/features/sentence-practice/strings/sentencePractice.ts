@@ -20,10 +20,6 @@ const zh = {
 	openSettings: "前往设置",
 	openLogFile: "打开记录文档",
 	settingsTooltip: "造句练习设置",
-	tabs: {
-		practice: "练习",
-		history: "历史记录",
-	},
 	modes: {
 		free: "自由主题",
 		words: "指定词汇",
@@ -64,7 +60,10 @@ const zh = {
 	setup: {
 		modeLabel: "出题模式",
 		difficultyLabel: "难度等级（1 级最简单 → 5 级最难）",
+		difficultyHeading: "难度等级",
+		difficultyHint: "1 最易 → 5 最难",
 		questionCountLabel: "题目数量（1–10 句）",
+		questionCountShort: "题数",
 		topicLabel: "主题或语法重点（可选）",
 		topicPlaceholder: "例如：职场会议、日常点餐、定语从句（留空则随机）",
 		wordsLabel: "目标词汇（最多 10 个，支持单词或短语）",
@@ -97,6 +96,7 @@ const zh = {
 		cancel: "取消",
 	},
 	result: {
+		pageTitle: "批改结果",
 		averageScoreLabel: "本组均分",
 		totalScore: (total: number, max: number) => `总分 ${total} / ${max}`,
 		summaryTitle: "AI 总评",
@@ -122,6 +122,13 @@ const zh = {
 		},
 	},
 	history: {
+		sectionTitle: "历史记录",
+		detailTitle: "练习详情",
+		back: "返回",
+		openDetail: "查看详情",
+		resetFilters: "重置筛选",
+		filteredCount: (shown: number, total: number) => `${shown} / ${total}`,
+		untitledFree: "自由主题练习",
 		pathLabel: "记录文档",
 		refresh: "刷新",
 		openNote: "在笔记中打开",
@@ -134,8 +141,6 @@ const zh = {
 		malformedWarning: (count: number) =>
 			`检测到 ${count} 个格式受损或未闭合的记录区块，已自动跳过并完整保留原文件内容。`,
 		questionCount: (count: number) => `${count} 句`,
-		expand: "展开详情",
-		collapse: "收起详情",
 		deleteRecord: "删除记录",
 		deleteConfirmKicker: "删除确认",
 		deleteConfirmTitle: "删除这条造句记录？",
@@ -188,10 +193,6 @@ const en: typeof zh = {
 	openSettings: "Open settings",
 	openLogFile: "Open log note",
 	settingsTooltip: "Sentence practice settings",
-	tabs: {
-		practice: "Practice",
-		history: "History",
-	},
 	modes: {
 		free: "Free topic",
 		words: "Target words",
@@ -232,7 +233,10 @@ const en: typeof zh = {
 	setup: {
 		modeLabel: "Generation mode",
 		difficultyLabel: "Difficulty level (1 = easiest → 5 = hardest)",
+		difficultyHeading: "Difficulty",
+		difficultyHint: "1 easiest → 5 hardest",
 		questionCountLabel: "Sentence count (1–10)",
+		questionCountShort: "Count",
 		topicLabel: "Topic or grammar focus (optional)",
 		topicPlaceholder:
 			"e.g., team standup, dining out, relative clauses (leave blank for random)",
@@ -268,6 +272,7 @@ const en: typeof zh = {
 		cancel: "Cancel",
 	},
 	result: {
+		pageTitle: "Grading result",
 		averageScoreLabel: "Average score",
 		totalScore: (total: number, max: number) => `Total ${total} / ${max}`,
 		summaryTitle: "Overall summary",
@@ -293,6 +298,13 @@ const en: typeof zh = {
 		},
 	},
 	history: {
+		sectionTitle: "History",
+		detailTitle: "Practice details",
+		back: "Back",
+		openDetail: "View details",
+		resetFilters: "Reset filters",
+		filteredCount: (shown: number, total: number) => `${shown} / ${total}`,
+		untitledFree: "Free topic practice",
 		pathLabel: "Log note",
 		refresh: "Refresh",
 		openNote: "Open note",
@@ -306,8 +318,6 @@ const en: typeof zh = {
 		malformedWarning: (count: number) =>
 			`Skipped ${count} malformed or unclosed record block(s) without altering the rest of your note.`,
 		questionCount: (count: number) => `${count} items`,
-		expand: "Expand details",
-		collapse: "Collapse details",
 		deleteRecord: "Delete record",
 		deleteConfirmKicker: "Confirm delete",
 		deleteConfirmTitle: "Delete this practice record?",

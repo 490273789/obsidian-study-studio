@@ -65,11 +65,41 @@ export const PracticeSetupPanel: React.FC<PracticeSetupPanelProps> = ({
 	const canGenerate =
 		!isGenerating && (config.mode === "free" || (vocab.ok && vocab.words.length > 0));
 
+	const handleTopicKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+		if (event.key === "Enter" && !event.nativeEvent.isComposing && canGenerate) {
+			event.preventDefault();
+			onGenerate();
+		}
+	};
+
+	const renderGenerateControl = () =>
+		isGenerating ? (
+			<div className={styles.busyGroup}>
+				<div className={styles.busyStatus}>
+					<LoaderCircle size={15} className={styles.spin} aria-hidden="true" />
+					<span>{strings.setup.generating}</span>
+				</div>
+				<FlashcardButton variant="secondary" size="md" icon={X} onClick={onCancel}>
+					{strings.setup.cancelGenerate}
+				</FlashcardButton>
+			</div>
+		) : (
+			<FlashcardButton
+				variant="primary"
+				size="md"
+				icon={Sparkles}
+				disabled={!canGenerate}
+				onClick={onGenerate}
+				className={styles.generateBtn}
+			>
+				{strings.setup.generate}
+			</FlashcardButton>
+		);
+
 	return (
-		<section className={styles.stack}>
+		<section className={styles.setupSection} aria-label={strings.title}>
 			<div className={cls("fc-panel", styles.setupCard)}>
-				<div className={styles.fieldGroup}>
-					<span className={styles.fieldLabel}>{strings.setup.modeLabel}</span>
+				<div className={styles.setupTopBar}>
 					<div className={styles.segmented} aria-label={strings.setup.modeLabel}>
 						<button
 							type="button"
@@ -92,10 +122,86 @@ export const PracticeSetupPanel: React.FC<PracticeSetupPanelProps> = ({
 							{strings.modes.words}
 						</button>
 					</div>
+
+					{config.mode === "free" ? (
+						<div
+							className={styles.countControl}
+							aria-label={strings.setup.questionCountLabel}
+						>
+							<span className={styles.countLabel}>
+								{strings.setup.questionCountShort}
+							</span>
+							<div className={styles.stepperRow}>
+								<FlashcardButton
+									preset="icon"
+									size="sm"
+									icon={Minus}
+									disabled={
+										isGenerating || config.questionCount <= MIN_QUESTION_COUNT
+									}
+									onClick={() =>
+										onUpdateConfig({ questionCount: config.questionCount - 1 })
+									}
+									aria-label="-"
+								/>
+								<span className={styles.stepperValue}>{config.questionCount}</span>
+								<FlashcardButton
+									preset="icon"
+									size="sm"
+									icon={Plus}
+									disabled={
+										isGenerating || config.questionCount >= MAX_QUESTION_COUNT
+									}
+									onClick={() =>
+										onUpdateConfig({ questionCount: config.questionCount + 1 })
+									}
+									aria-label="+"
+								/>
+								<div className={styles.quickCounts}>
+									{[3, 5, 8, 10].map((preset) => (
+										<button
+											key={preset}
+											type="button"
+											disabled={isGenerating}
+											className={styles.quickCountChip}
+											data-active={config.questionCount === preset}
+											onClick={() =>
+												onUpdateConfig({ questionCount: preset })
+											}
+										>
+											{preset}
+										</button>
+									))}
+								</div>
+							</div>
+						</div>
+					) : (
+						<div className={styles.fieldHeaderMeta}>
+							<span
+								className={styles.wordCounter}
+								data-invalid={isTooManyWords || isInvalidToken}
+							>
+								{strings.setup.wordCount(parsedCount, MAX_TARGET_WORDS)}
+							</span>
+							{config.wordsInput.length > 0 && (
+								<FlashcardButton
+									variant="ghost"
+									size="sm"
+									disabled={isGenerating}
+									onClick={() => onUpdateConfig({ wordsInput: "" })}
+								>
+									{strings.setup.clearWords}
+								</FlashcardButton>
+							)}
+						</div>
+					)}
 				</div>
 
 				<div className={styles.fieldGroup}>
-					<span className={styles.fieldLabel}>{strings.setup.difficultyLabel}</span>
+					<div className={styles.fieldHeaderRow}>
+						<span className={styles.fieldLabel}>{strings.setup.difficultyHeading}</span>
+						<span className={styles.fieldMetaHint}>{strings.setup.difficultyHint}</span>
+					</div>
 					<div
 						className={styles.difficultyGrid}
 						aria-label={strings.setup.difficultyLabel}
@@ -124,58 +230,11 @@ export const PracticeSetupPanel: React.FC<PracticeSetupPanelProps> = ({
 				</div>
 
 				{config.mode === "free" ? (
-					<div className={styles.twoColFields}>
-						<div className={styles.fieldGroup}>
-							<span className={styles.fieldLabel}>
-								{strings.setup.questionCountLabel}
-							</span>
-							<div className={styles.stepperRow}>
-								<FlashcardButton
-									preset="icon"
-									icon={Minus}
-									disabled={
-										isGenerating || config.questionCount <= MIN_QUESTION_COUNT
-									}
-									onClick={() =>
-										onUpdateConfig({ questionCount: config.questionCount - 1 })
-									}
-									aria-label="-"
-								/>
-								<span className={styles.stepperValue}>{config.questionCount}</span>
-								<FlashcardButton
-									preset="icon"
-									icon={Plus}
-									disabled={
-										isGenerating || config.questionCount >= MAX_QUESTION_COUNT
-									}
-									onClick={() =>
-										onUpdateConfig({ questionCount: config.questionCount + 1 })
-									}
-									aria-label="+"
-								/>
-								<div className={styles.quickCounts}>
-									{[3, 5, 8, 10].map((preset) => (
-										<button
-											key={preset}
-											type="button"
-											disabled={isGenerating}
-											className={styles.quickCountChip}
-											data-active={config.questionCount === preset}
-											onClick={() =>
-												onUpdateConfig({ questionCount: preset })
-											}
-										>
-											{preset}
-										</button>
-									))}
-								</div>
-							</div>
-						</div>
-
-						<div className={styles.fieldGroup}>
-							<label className={styles.fieldLabel} htmlFor="sp-topic-input">
-								{strings.setup.topicLabel}
-							</label>
+					<div className={styles.fieldGroup}>
+						<label className={styles.fieldLabel} htmlFor="sp-topic-input">
+							{strings.setup.topicLabel}
+						</label>
+						<div className={styles.topicActionRow}>
 							<FlashcardInput
 								id="sp-topic-input"
 								fullWidth
@@ -183,7 +242,9 @@ export const PracticeSetupPanel: React.FC<PracticeSetupPanelProps> = ({
 								value={config.topic}
 								placeholder={strings.setup.topicPlaceholder}
 								onChange={(e) => onUpdateConfig({ topic: e.target.value })}
+								onKeyDown={handleTopicKeyDown}
 							/>
+							{renderGenerateControl()}
 						</div>
 					</div>
 				) : (
@@ -192,36 +253,18 @@ export const PracticeSetupPanel: React.FC<PracticeSetupPanelProps> = ({
 							<label className={styles.fieldLabel} htmlFor="sp-words-input">
 								{strings.setup.wordsLabel}
 							</label>
-							<div className={styles.fieldHeaderMeta}>
-								<span
-									className={styles.wordCounter}
-									data-invalid={isTooManyWords || isInvalidToken}
-								>
-									{strings.setup.wordCount(parsedCount, MAX_TARGET_WORDS)}
-								</span>
-								{config.wordsInput.length > 0 && (
-									<FlashcardButton
-										variant="ghost"
-										size="sm"
-										disabled={isGenerating}
-										onClick={() => onUpdateConfig({ wordsInput: "" })}
-									>
-										{strings.setup.clearWords}
-									</FlashcardButton>
-								)}
-							</div>
+							<span className={styles.fieldMetaHint}>{strings.setup.wordsHint}</span>
 						</div>
 
 						<FlashcardTextarea
 							id="sp-words-input"
-							rows={4}
+							rows={3}
 							disabled={isGenerating}
 							invalid={Boolean(inlineVocabError)}
 							value={config.wordsInput}
 							placeholder={strings.setup.wordsPlaceholder}
 							onChange={(e) => onUpdateConfig({ wordsInput: e.target.value })}
 						/>
-						<p className={styles.fieldHint}>{strings.setup.wordsHint}</p>
 
 						{vocab.ok && vocab.words.length > 0 && (
 							<div className={styles.tokenPreview} aria-live="polite">
@@ -240,12 +283,17 @@ export const PracticeSetupPanel: React.FC<PracticeSetupPanelProps> = ({
 							</div>
 						)}
 
-						<FlashcardCheckbox
-							checked={config.hideTargetWords}
-							disabled={isGenerating}
-							label={strings.setup.hideTargetWords}
-							onChange={(e) => onUpdateConfig({ hideTargetWords: e.target.checked })}
-						/>
+						<div className={styles.wordsActionRow}>
+							<FlashcardCheckbox
+								checked={config.hideTargetWords}
+								disabled={isGenerating}
+								label={strings.setup.hideTargetWords}
+								onChange={(e) =>
+									onUpdateConfig({ hideTargetWords: e.target.checked })
+								}
+							/>
+							{renderGenerateControl()}
+						</div>
 					</div>
 				)}
 			</div>
@@ -258,30 +306,6 @@ export const PracticeSetupPanel: React.FC<PracticeSetupPanelProps> = ({
 					onOpenAiSettings={onOpenAiSettings}
 				/>
 			)}
-
-			<div className={styles.actionFooter}>
-				{isGenerating ? (
-					<>
-						<div className={styles.busyStatus}>
-							<LoaderCircle size={16} className={styles.spin} aria-hidden="true" />
-							<span>{strings.setup.generating}</span>
-						</div>
-						<FlashcardButton variant="secondary" icon={X} onClick={onCancel}>
-							{strings.setup.cancelGenerate}
-						</FlashcardButton>
-					</>
-				) : (
-					<FlashcardButton
-						variant="primary"
-						size="lg"
-						icon={Sparkles}
-						disabled={!canGenerate}
-						onClick={onGenerate}
-					>
-						{strings.setup.generate}
-					</FlashcardButton>
-				)}
-			</div>
 		</section>
 	);
 };

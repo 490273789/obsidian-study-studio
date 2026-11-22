@@ -15,7 +15,6 @@ import {
 } from "./types";
 import { parseTargetVocabulary, type TargetVocabularyResult } from "./vocabulary";
 
-export type SentencePracticeTab = "practice" | "history";
 export type SentencePracticePhase = "setup" | "generating" | "answering" | "grading" | "result";
 export type SentencePracticeSaveState = "idle" | "saving" | "saved" | "failed";
 
@@ -44,13 +43,12 @@ export interface SentencePracticeHistorySnapshot {
 	readonly malformedCount: number;
 	readonly filterMode: "all" | SentencePracticeMode;
 	readonly filterDifficulty: "all" | SentenceDifficulty;
-	readonly expandedRecordId: string | null;
+	readonly selectedRecordId: string | null;
 	readonly deletingRecordId: string | null;
 	readonly error: SentencePracticeFailure | null;
 }
 
 export interface SentencePracticeSnapshot {
-	readonly tab: SentencePracticeTab;
 	readonly phase: SentencePracticePhase;
 	readonly config: SentencePracticeDraftConfig;
 	readonly activeSet: SentencePracticeSet | null;
@@ -118,7 +116,6 @@ export class SentencePracticeRuntime {
 	constructor(private readonly deps: SentencePracticeRuntimeDeps) {
 		this.settings = { ...deps.initialSettings };
 		this.snapshot = {
-			tab: "practice",
 			phase: "setup",
 			config: {
 				mode: this.settings.defaultMode,
@@ -144,7 +141,7 @@ export class SentencePracticeRuntime {
 				malformedCount: 0,
 				filterMode: "all",
 				filterDifficulty: "all",
-				expandedRecordId: null,
+				selectedRecordId: null,
 				deletingRecordId: null,
 				error: null,
 			},
@@ -176,14 +173,6 @@ export class SentencePracticeRuntime {
 		return { ...this.snapshot.history, ...patch };
 	}
 
-	setTab(tab: SentencePracticeTab): void {
-		if (this.disposed || this.snapshot.tab === tab) return;
-		this.emit({ ...this.snapshot, tab });
-		if (tab === "history" && this.snapshot.history.status === "idle") {
-			void this.refreshHistory();
-		}
-	}
-
 	syncSettings(nextSettings: SentencePracticeSettingsSnapshot): void {
 		if (this.disposed) return;
 		const pathChanged = this.settings.logFilePath !== nextSettings.logFilePath;
@@ -208,11 +197,11 @@ export class SentencePracticeRuntime {
 			config,
 			history: this.updateHistory({
 				path: nextSettings.logFilePath,
-				...(pathChanged ? { status: "idle", expandedRecordId: null } : {}),
+				...(pathChanged ? { status: "idle", selectedRecordId: null } : {}),
 			}),
 		});
 
-		if (pathChanged && this.snapshot.tab === "history") {
+		if (pathChanged) {
 			void this.refreshHistory();
 		}
 	}
@@ -304,6 +293,9 @@ export class SentencePracticeRuntime {
 			...this.snapshot,
 			phase: "generating",
 			practiceError: null,
+			history: this.updateHistory({
+				selectedRecordId: null,
+			}),
 		});
 
 		try {
@@ -525,8 +517,8 @@ export class SentencePracticeRuntime {
 		try {
 			const loaded = await this.deps.logStore.load(path);
 			if (this.disposed || token !== this.historyToken) return;
-			const expandedStillExists = loaded.records.some(
-				(record) => record.id === this.snapshot.history.expandedRecordId,
+			const selectedStillExists = loaded.records.some(
+				(record) => record.id === this.snapshot.history.selectedRecordId,
 			);
 			this.emit({
 				...this.snapshot,
@@ -536,8 +528,8 @@ export class SentencePracticeRuntime {
 					path,
 					records: loaded.records,
 					malformedCount: loaded.malformedCount,
-					expandedRecordId: expandedStillExists
-						? this.snapshot.history.expandedRecordId
+					selectedRecordId: selectedStillExists
+						? this.snapshot.history.selectedRecordId
 						: null,
 					error: null,
 				}),
@@ -569,13 +561,24 @@ export class SentencePracticeRuntime {
 		});
 	}
 
-	toggleExpandedRecord(recordId: string): void {
+	openHistoryDetail(recordId: string): void {
 		if (this.disposed) return;
-		const current = this.snapshot.history.expandedRecordId;
+		const exists = this.snapshot.history.records.some((record) => record.id === recordId);
+		if (!exists || this.snapshot.history.selectedRecordId === recordId) return;
 		this.emit({
 			...this.snapshot,
 			history: this.updateHistory({
-				expandedRecordId: current === recordId ? null : recordId,
+				selectedRecordId: recordId,
+			}),
+		});
+	}
+
+	closeHistoryDetail(): void {
+		if (this.disposed || this.snapshot.history.selectedRecordId === null) return;
+		this.emit({
+			...this.snapshot,
+			history: this.updateHistory({
+				selectedRecordId: null,
 			}),
 		});
 	}
@@ -601,10 +604,10 @@ export class SentencePracticeRuntime {
 				history: this.updateHistory({
 					records: remaining,
 					deletingRecordId: null,
-					expandedRecordId:
-						this.snapshot.history.expandedRecordId === recordId
+					selectedRecordId:
+						this.snapshot.history.selectedRecordId === recordId
 							? null
-							: this.snapshot.history.expandedRecordId,
+							: this.snapshot.history.selectedRecordId,
 				}),
 			});
 		} catch (error) {
@@ -621,7 +624,7 @@ export class SentencePracticeRuntime {
 
 	notifyLogFileChanged(): void {
 		if (this.disposed) return;
-		if (this.snapshot.tab === "history" || this.snapshot.history.status !== "idle") {
+		if (this.snapshot.history.status !== "idle") {
 			void this.refreshHistory();
 		}
 	}

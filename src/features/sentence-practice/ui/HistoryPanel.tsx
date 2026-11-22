@@ -1,12 +1,12 @@
 import React, { useMemo } from "react";
 import {
 	AlertTriangle,
-	ChevronDown,
-	ChevronUp,
-	ExternalLink,
+	ChevronRight,
 	FileText,
+	History,
 	LoaderCircle,
 	RefreshCw,
+	RotateCcw,
 	Trash2,
 } from "lucide-react";
 import { cls } from "../../../core/shared/classNames";
@@ -22,7 +22,6 @@ import {
 	type SentencePracticeMode,
 } from "../domain/types";
 import type { SentencePracticeStrings } from "../strings/sentencePractice";
-import { GradedItemCard } from "./GradedItemCard";
 import styles from "./SentencePractice.module.scss";
 
 export interface HistoryPanelProps {
@@ -35,8 +34,14 @@ export interface HistoryPanelProps {
 		readonly mode?: "all" | SentencePracticeMode;
 		readonly difficulty?: "all" | SentenceDifficulty;
 	}) => void;
-	readonly onToggleExpand: (recordId: string) => void;
+	readonly onSelectRecord: (recordId: string) => void;
 	readonly onRequestDelete: (recordId: string) => void;
+}
+
+function scoreTone(score: number): "high" | "mid" | "low" {
+	if (score >= 8.5) return "high";
+	if (score >= 6) return "mid";
+	return "low";
 }
 
 export const HistoryPanel: React.FC<HistoryPanelProps> = ({
@@ -46,9 +51,11 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
 	onRefresh,
 	onOpenLogFile,
 	onChangeFilter,
-	onToggleExpand,
+	onSelectRecord,
 	onRequestDelete,
 }) => {
+	const hasActiveFilters = history.filterMode !== "all" || history.filterDifficulty !== "all";
+
 	const filteredRecords = useMemo(() => {
 		return history.records.filter((record) => {
 			if (history.filterMode !== "all" && record.mode !== history.filterMode) {
@@ -64,71 +71,98 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
 		});
 	}, [history.records, history.filterMode, history.filterDifficulty]);
 
+	const countText =
+		history.records.length > 0 && hasActiveFilters
+			? strings.history.filteredCount(filteredRecords.length, history.records.length)
+			: String(history.records.length);
+
 	return (
-		<section className={styles.stack}>
-			<div className={cls("fc-panel", styles.historyToolbar)}>
-				<div className={styles.historyPathInfo}>
-					<FileText size={15} aria-hidden="true" />
-					<span className={styles.historyPathLabel}>{strings.history.pathLabel}</span>
-					<code className={styles.historyPathCode}>{history.path}</code>
-				</div>
-				<div className={styles.inlineActions}>
-					<FlashcardButton
-						variant="ghost"
-						size="sm"
-						icon={ExternalLink}
+		<section className={styles.historySection} aria-label={strings.history.sectionTitle}>
+			<header className={styles.historyHeader}>
+				<div className={styles.historyHeaderLead}>
+					<History size={15} className={styles.historyHeaderIcon} aria-hidden="true" />
+					<h2 className={styles.historyHeading}>{strings.history.sectionTitle}</h2>
+					{history.status === "ready" && (
+						<span className={styles.historyCount}>{countText}</span>
+					)}
+					<button
+						type="button"
+						className={styles.historyPathBtn}
 						onClick={onOpenLogFile}
+						title={`${strings.history.openNote}: ${history.path}`}
 					>
-						{strings.history.openNote}
-					</FlashcardButton>
+						<FileText size={13} aria-hidden="true" />
+						<span className={styles.historyPathText}>{history.path}</span>
+					</button>
+				</div>
+
+				<div className={styles.historyHeaderControls}>
+					{history.records.length > 0 && (
+						<>
+							<FlashcardSelect
+								wrapperClassName={styles.filterSelect}
+								aria-label={strings.history.filterModeAll}
+								value={history.filterMode}
+								onChange={(e) =>
+									onChangeFilter({
+										mode: e.target.value as "all" | SentencePracticeMode,
+									})
+								}
+							>
+								<option value="all">{strings.history.filterModeAll}</option>
+								<option value="free">{strings.modes.free}</option>
+								<option value="words">{strings.modes.words}</option>
+							</FlashcardSelect>
+
+							<FlashcardSelect
+								wrapperClassName={styles.filterSelect}
+								aria-label={strings.history.filterDifficultyAll}
+								value={String(history.filterDifficulty)}
+								onChange={(e) => {
+									const val = e.target.value;
+									onChangeFilter({
+										difficulty:
+											val === "all"
+												? "all"
+												: (Number(val) as SentenceDifficulty),
+									});
+								}}
+							>
+								<option value="all">{strings.history.filterDifficultyAll}</option>
+								{DIFFICULTY_LEVEL_VALUES.map((level) => (
+									<option key={level} value={String(level)}>
+										{strings.difficulties[level].title}
+									</option>
+								))}
+							</FlashcardSelect>
+
+							{hasActiveFilters && (
+								<FlashcardButton
+									variant="ghost"
+									size="sm"
+									icon={RotateCcw}
+									onClick={() =>
+										onChangeFilter({ mode: "all", difficulty: "all" })
+									}
+								>
+									{strings.history.resetFilters}
+								</FlashcardButton>
+							)}
+						</>
+					)}
+
 					<FlashcardButton
-						variant="secondary"
+						preset="icon"
 						size="sm"
 						icon={RefreshCw}
+						iconClassName={history.status === "loading" ? styles.spin : undefined}
 						disabled={history.status === "loading"}
 						onClick={onRefresh}
-					>
-						{strings.history.refresh}
-					</FlashcardButton>
+						title={strings.history.refresh}
+						aria-label={strings.history.refresh}
+					/>
 				</div>
-			</div>
-
-			{history.records.length > 0 && (
-				<div className={styles.filterBar}>
-					<FlashcardSelect
-						aria-label={strings.history.filterModeAll}
-						value={history.filterMode}
-						onChange={(e) =>
-							onChangeFilter({
-								mode: e.target.value as "all" | SentencePracticeMode,
-							})
-						}
-					>
-						<option value="all">{strings.history.filterModeAll}</option>
-						<option value="free">{strings.modes.free}</option>
-						<option value="words">{strings.modes.words}</option>
-					</FlashcardSelect>
-
-					<FlashcardSelect
-						aria-label={strings.history.filterDifficultyAll}
-						value={String(history.filterDifficulty)}
-						onChange={(e) => {
-							const val = e.target.value;
-							onChangeFilter({
-								difficulty:
-									val === "all" ? "all" : (Number(val) as SentenceDifficulty),
-							});
-						}}
-					>
-						<option value="all">{strings.history.filterDifficultyAll}</option>
-						{DIFFICULTY_LEVEL_VALUES.map((level) => (
-							<option key={level} value={String(level)}>
-								{strings.difficulties[level].title}
-							</option>
-						))}
-					</FlashcardSelect>
-				</div>
-			)}
+			</header>
 
 			{history.malformedCount > 0 && (
 				<output className={styles.warningBanner}>
@@ -146,144 +180,160 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
 				</div>
 			)}
 
-			{history.status === "loading" && history.records.length === 0 && (
-				<div className={styles.emptyPanel}>
-					<LoaderCircle size={18} className={styles.spin} aria-hidden="true" />
-					<span>{strings.history.loading}</span>
-				</div>
-			)}
+			<div className={styles.historyScroll}>
+				{history.status === "loading" && history.records.length === 0 && (
+					<div className={cls("fc-panel", styles.emptyPanel)}>
+						<LoaderCircle size={18} className={styles.spin} aria-hidden="true" />
+						<span>{strings.history.loading}</span>
+					</div>
+				)}
 
-			{history.status === "ready" && history.records.length === 0 && (
-				<div className={cls("fc-panel", styles.emptyPanel)}>
-					<p>
-						{history.fileExists
-							? strings.history.emptyNoRecords
-							: strings.history.emptyNoFile}
-					</p>
-				</div>
-			)}
+				{history.status === "ready" && history.records.length === 0 && (
+					<div className={cls("fc-panel", styles.emptyPanel)}>
+						<p>
+							{history.fileExists
+								? strings.history.emptyNoRecords
+								: strings.history.emptyNoFile}
+						</p>
+					</div>
+				)}
 
-			{history.records.length > 0 && filteredRecords.length === 0 && (
-				<div className={cls("fc-panel", styles.emptyPanel)}>
-					<p>{strings.history.emptyFiltered}</p>
-				</div>
-			)}
+				{history.records.length > 0 && filteredRecords.length === 0 && (
+					<div className={cls("fc-panel", styles.emptyPanel)}>
+						<p>{strings.history.emptyFiltered}</p>
+						{hasActiveFilters && (
+							<FlashcardButton
+								variant="secondary"
+								size="sm"
+								icon={RotateCcw}
+								onClick={() => onChangeFilter({ mode: "all", difficulty: "all" })}
+							>
+								{strings.history.resetFilters}
+							</FlashcardButton>
+						)}
+					</div>
+				)}
 
-			<div className={styles.questionList}>
-				{filteredRecords.map((record) => {
-					const expanded = history.expandedRecordId === record.id;
-					const deleting = history.deletingRecordId === record.id;
-					const { totalScore, maxScore } = computeRecordScoreTotals(record);
-					const contextPreview =
-						record.mode === "words" ? record.targetWords.join(", ") : record.topic;
-					return (
-						<article key={record.id} className={cls("fc-panel", styles.historyCard)}>
-							<div className={styles.historyCardHeader}>
-								<button
-									type="button"
-									className={styles.historyToggle}
-									aria-expanded={expanded}
-									onClick={() => onToggleExpand(record.id)}
-								>
-									<div className={styles.historyMainMeta}>
-										<span className={styles.historyDate}>
-											{formatLocalDateTime(record.createdAt)}
-										</span>
-										<span className={styles.metaPill}>
-											{strings.modes[record.mode]}
-										</span>
-										<span className={styles.metaPill}>
-											{strings.difficulties[record.difficulty].badge}
-										</span>
-										<span className={styles.metaPill}>
-											{strings.history.questionCount(record.items.length)}
-										</span>
-										<span className={styles.metaPill}>
-											{strings.result.totalScore(totalScore, maxScore)}
-										</span>
-									</div>
-									{contextPreview && (
-										<span className={styles.historyContext}>
-											{contextPreview}
-										</span>
-									)}
-								</button>
+				{filteredRecords.length > 0 && (
+					<div className={cls("fc-panel", styles.historyListSurface)}>
+						<ul className={styles.historyList}>
+							{filteredRecords.map((record) => {
+								const deleting = history.deletingRecordId === record.id;
+								const { totalScore, maxScore } = computeRecordScoreTotals(record);
+								const rowTitle =
+									record.mode === "words"
+										? record.targetWords.join(", ")
+										: record.topic ||
+											record.items[0]?.promptZh ||
+											strings.history.untitledFree;
+								const tone = scoreTone(record.averageScore);
+								const ratioPercent = Math.max(
+									0,
+									Math.min(100, Math.round((record.averageScore / 10) * 100)),
+								);
 
-								<div className={styles.historyActions}>
-									<span className={styles.scoreText}>
-										{record.averageScore.toFixed(1)}/10
-									</span>
-									<FlashcardButton
-										preset="icon"
-										size="sm"
-										icon={expanded ? ChevronUp : ChevronDown}
-										onClick={() => onToggleExpand(record.id)}
-										title={
-											expanded
-												? strings.history.collapse
-												: strings.history.expand
-										}
-										aria-label={
-											expanded
-												? strings.history.collapse
-												: strings.history.expand
-										}
-									/>
-									<FlashcardButton
-										preset="icon"
-										size="sm"
-										icon={Trash2}
-										disabled={Boolean(history.deletingRecordId)}
-										onClick={() => onRequestDelete(record.id)}
-										title={strings.history.deleteRecord}
-										aria-label={strings.history.deleteRecord}
-									/>
-								</div>
-							</div>
-
-							{expanded && (
-								<div className={styles.historyCardBody}>
-									<div className={styles.detailRow}>
-										<span className={styles.detailLabel}>
-											{strings.result.summaryTitle}
-										</span>
-										<p className={styles.detailText}>{record.summary}</p>
-									</div>
-
-									{record.weakPoints.length > 0 && (
-										<div className={styles.weakPointsRow}>
-											{record.weakPoints.map((point, idx) => (
-												<span key={idx} className={styles.weakPointChip}>
-													{point}
+								return (
+									<li key={record.id} className={styles.historyRow}>
+										<button
+											type="button"
+											className={styles.historyRowMain}
+											onClick={() => onSelectRecord(record.id)}
+											aria-label={`${rowTitle} (${record.averageScore.toFixed(1)}/10)`}
+										>
+											<div className={styles.historyRowInfo}>
+												<span className={styles.historyRowTitle}>
+													{rowTitle}
 												</span>
-											))}
-										</div>
-									)}
+												<div
+													className={cls(
+														"fc-meta",
+														styles.historyRowMeta,
+													)}
+												>
+													<span className="fc-meta__text">
+														{formatLocalDateTime(record.createdAt)}
+													</span>
+													<span
+														className="fc-meta__dot"
+														aria-hidden="true"
+													/>
+													<span className="fc-meta__text">
+														{strings.modes[record.mode]}
+													</span>
+													<span
+														className="fc-meta__dot"
+														aria-hidden="true"
+													/>
+													<span className="fc-meta__text">
+														{
+															strings.difficulties[record.difficulty]
+																.badge
+														}
+													</span>
+													<span
+														className="fc-meta__dot"
+														aria-hidden="true"
+													/>
+													<span className="fc-meta__text">
+														{strings.history.questionCount(
+															record.items.length,
+														)}
+													</span>
+													<span
+														className="fc-meta__dot"
+														aria-hidden="true"
+													/>
+													<span className="fc-meta__text">
+														{strings.result.totalScore(
+															totalScore,
+															maxScore,
+														)}
+													</span>
+												</div>
+											</div>
 
-									<div className={styles.questionList}>
-										{record.items.map((item) => (
-											<GradedItemCard
-												key={item.index}
-												item={item}
-												strings={strings}
-											/>
-										))}
-									</div>
+											<div className={styles.historyRowScore}>
+												<div
+													className={styles.historyScoreValue}
+													data-tone={tone}
+												>
+													<b>{record.averageScore.toFixed(1)}</b>
+													<span>/10</span>
+												</div>
+												<span
+													className={cls("fc-meter", styles.historyMeter)}
+													data-tone={tone === "high" ? "done" : undefined}
+													aria-hidden="true"
+												>
+													<i style={{ width: `${ratioPercent}%` }} />
+												</span>
+											</div>
 
-									{deleting && (
-										<div className={styles.busyStatus}>
-											<LoaderCircle
-												size={14}
-												className={styles.spin}
+											<ChevronRight
+												size={16}
+												className={styles.historyRowChevron}
 												aria-hidden="true"
 											/>
+										</button>
+
+										<div className={styles.historyRowActions}>
+											<FlashcardButton
+												preset="icon"
+												size="sm"
+												icon={deleting ? LoaderCircle : Trash2}
+												iconClassName={deleting ? styles.spin : undefined}
+												disabled={Boolean(history.deletingRecordId)}
+												onClick={() => onRequestDelete(record.id)}
+												title={strings.history.deleteRecord}
+												aria-label={strings.history.deleteRecord}
+											/>
 										</div>
-									)}
-								</div>
-							)}
-						</article>
-					);
-				})}
+									</li>
+								);
+							})}
+						</ul>
+					</div>
+				)}
 			</div>
 		</section>
 	);
