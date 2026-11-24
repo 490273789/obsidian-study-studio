@@ -35,8 +35,9 @@ import {
 import { cls } from "../../../core/shared/classNames";
 import { clamp } from "../../../core/shared/utils";
 import type { Language } from "../../../core/shared/types";
-import type { ShadowingWorkspaceViewAction, VideoPlayerSnapshot } from "../domain/types";
+import type { VideoPlayerSnapshot } from "../domain/types";
 import { VIDEO_PLAYBACK_RATES } from "../domain/types";
+import type { ShadowingWorkspaceSession } from "../domain/shadowingWorkspaceSession";
 import type { VideoPlayerRuntime } from "../domain/videoPlayerRuntime";
 import type { VideoPlayerSettings } from "../settings/slice";
 import { videoPlayerStrings } from "../strings/videoPlayer";
@@ -46,18 +47,12 @@ import type {
 	PlayerViewPresentation,
 	PlayerViewRefs,
 } from "./playerViewInteraction";
-import {
-	ShadowingFloatingControls,
-	ShadowingWorkspace,
-	type ShadowingWorkspaceState,
-} from "./ShadowingWorkspace";
+import { ShadowingFloatingControls, ShadowingWorkspace } from "./ShadowingWorkspace";
 
-export interface ShadowingViewBridge {
-	getSnapshot(): ShadowingWorkspaceState;
-	subscribe(listener: () => void): () => void;
-	setEnabled(enabled: boolean): Promise<void>;
-	act(action: ShadowingWorkspaceViewAction): Promise<void>;
-}
+type ShadowingSessionView = Pick<
+	ShadowingWorkspaceSession,
+	"getSnapshot" | "subscribe" | "setEnabled" | "act"
+>;
 
 interface VideoPlayerViewProps {
 	runtime: VideoPlayerRuntime;
@@ -67,7 +62,7 @@ interface VideoPlayerViewProps {
 	settings: VideoPlayerSettings;
 	onFocusExisting: () => void;
 	onOpenSettings: () => void;
-	shadowing?: ShadowingViewBridge;
+	shadowing?: ShadowingSessionView;
 }
 
 export function VideoPlayerView({
@@ -551,7 +546,7 @@ function ShadowingPane({
 	currentTime,
 	duration,
 }: {
-	bridge: ShadowingViewBridge;
+	bridge: ShadowingSessionView;
 	language: Language;
 	currentTime: number;
 	duration: number | null;
@@ -576,7 +571,7 @@ function ShadowingFloatingPane({
 	language,
 	currentTime,
 }: {
-	bridge: ShadowingViewBridge;
+	bridge: ShadowingSessionView;
 	language: Language;
 	currentTime: number;
 }): React.ReactNode {

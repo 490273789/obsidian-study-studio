@@ -90,6 +90,9 @@ export function createVideoPlayerFeature(
 					runtime,
 					readSettings: () => host.settings.read().videoPlayer,
 					readShadowing: () => desktopAdapter.shadowingSession,
+					onPresenterActivated: (win) => desktopAdapter.bindPresenterWindow(win),
+					onPresenterLost: () => desktopAdapter.handlePresenterLost(),
+					onAllViewsUnmounted: () => desktopAdapter.handleAllViewsUnmounted(),
 				}),
 			);
 
@@ -114,16 +117,9 @@ export function createVideoPlayerFeature(
 					renderErrorMessage: (language) => videoPlayerStrings(language).openFailed,
 					acquire: ({ rootEl }) => {
 						const view = interaction.mount({ ownerDocument: rootEl.ownerDocument });
-						const detachShadowing = desktopAdapter.attachPlayerView(
-							view,
-							rootEl.ownerDocument,
-						);
 						return {
 							resource: { view },
-							dispose: () => {
-								detachShadowing();
-								view.dispose();
-							},
+							dispose: () => view.dispose(),
 						};
 					},
 					render: ({ language, rootEl, resource: { view } }) => {

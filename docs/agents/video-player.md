@@ -9,7 +9,7 @@
 - **DOM 行为**：通过 `PlayerViewRefs.focusSurface` 取得 focus surface 后，设置 `role="application"` 与 `tabIndex=0`，挂 `keydown` / `pointerdown`；view 只渲染结构、类名和本地化 `aria-label`。
 - **快捷键**：每次 keydown 读取注入的 `readSettings().shortcuts`（`Space` / `ArrowLeft` / `ArrowRight` 默认值），映射到 `runtime.togglePlayback()` / `runtime.seekBy(±skipInterval)`；重复键只阻止默认行为、不重复执行。
 - **交互目标**：只有一份 `isInteractiveTarget`，取并集 `button, input, select, textarea, summary, a, [contenteditable='true'], [role='button']`；它同时用于聚焦、快捷键、拖拽/双击，控件优先于 surface。
-- **其他 surface 行为**：pointer 聚焦、双击 media/floating header 最大化、`Escape` 退出浮动最大化、media 元素在 docked/floating 之间搬移、presenter/waiting 角色、拖拽与缩放都留在这里。
+- **其他 surface 行为**：pointer 聚焦、双击 media/floating header 最大化、`Escape` 退出浮动最大化、media 元素在 docked/floating 之间搬移、presenter/waiting 角色、presenter 切换与末视图卸载通知（`onPresenterActivated` / `onPresenterLost` / `onAllViewsUnmounted`）、拖拽与缩放都留在这里。
 - **命令面**：view 通过 `PlayerViewMount.act` 发送 `enter-floating / dock-and-pause / toggle-maximized / set-queue-expanded`；不要新增第二套键盘命令入口。
 
 `VideoPlayerRuntime` 明确不持有 DOM；它只负责播放、队列、持久化与跨 view 的 presenter 竞争。`VideoPlayerView` 只读取 interaction/runtime snapshot、渲染结构与控件、提供 refs。
@@ -21,9 +21,9 @@
 `src/features/video-player/obsidian/videoShadowingDesktopAdapter.ts`（`VideoShadowingDesktopAdapter`）是桌面环境的宿主适配器：
 
 - 拥有桌面状态持久化：`SHADOW_ENABLED_KEY` 启用列表与 `FFMPEG_PATH_KEY`；稳定视频源身份映射收敛在 `VideoPlayerRuntime` 与 `ObsidianVideoSourceIdentityStore`；
-- 拥有桌面环境生命周期：通过 `attachPlayerView(view, ownerDocument)` 接管活动 presenter 窗口交接、失焦停练与最后一个视图关闭时的字幕草稿清理，平滑维护 Electron `require` 探测与麦克风录音器单例；
+- 拥有桌面环境能力响应：接收来自 `PlayerViewInteraction` 的 presenter 窗口交接（`bindPresenterWindow`）、presenter 失去停练（`handlePresenterLost`）与最后一个视图卸载时的字幕草稿清理（`handleAllViewsUnmounted`），平滑维护 Electron `require` 探测与麦克风录音器单例；
 - 文件选取与稳定身份分配收敛为运行时的单一原子意图（`pickAndAddSources` / `pickAndReplaceSource`），经由平台 `VideoFilePickerPort` 完成，视图只渲染快照；
-- 装配 `ShadowingWorkspaceSession`（经 `subtitles` 注入 `sourceSignature` / `serviceSignature` 等 ports，避免宿主回绕），对外收敛为 `shadowingSession`、`attachPlayerView`、`getFfmpegPath`、`setFfmpegPath` 与 `dispose`。
+- 装配 `ShadowingWorkspaceSession`（经 `subtitles` 注入 `sourceSignature` / `serviceSignature` 等 ports，避免宿主回绕），对外收敛为 `shadowingSession`、`bindPresenterWindow`、`handlePresenterLost`、`handleAllViewsUnmounted`、`getFfmpegPath`、`setFfmpegPath` 与 `dispose`。
 
 `VideoPlayerRuntime.playRange` 只实现有界播放。`ShadowingWorkspaceSession` 发布视图所需的单一快照与 `act(action)` 意图，主视图与浮动视图共用同一实例。Presenter 交接时停止活动会话，关闭 view 不销毁插件生命周期的字幕任务。配置的跨功能借用只在 `src/features/index.ts`；`video-player` 不导入听说练习或翻译功能的内部模块。
 

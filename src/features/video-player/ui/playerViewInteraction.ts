@@ -1,18 +1,10 @@
 import { clamp } from "../../../core/shared/utils";
-import type {
-	FloatingRect,
-	ShadowingWorkspaceState,
-	ShadowingWorkspaceViewAction,
-} from "../domain/types";
+import type { ShadowingWorkspaceSession } from "../domain/shadowingWorkspaceSession";
+import type { FloatingRect } from "../domain/types";
 import type { VideoPlayerRuntime } from "../domain/videoPlayerRuntime";
 import { matchesKeyboardShortcut } from "../settings/keyboardShortcut";
 import type { VideoPlayerSettings } from "../settings/slice";
 import styles from "./VideoPlayer.module.scss";
-
-export interface ShadowingShortcutTarget {
-	getSnapshot(): ShadowingWorkspaceState;
-	act(action: ShadowingWorkspaceViewAction): Promise<void>;
-}
 
 const DEFAULT_ASPECT_RATIO = String(16 / 9);
 
@@ -72,7 +64,15 @@ interface PlayerViewInteractionOptions {
 	/** Read the current playback shortcuts on each key event; settings changes need no remount. */
 	readonly readSettings: () => VideoPlayerSettings;
 	/** Optional shadowing target so focusSurface also drives shadowing practice shortcuts. */
-	readonly readShadowing?: () => ShadowingShortcutTarget | undefined;
+	readonly readShadowing?: () =>
+		| Pick<ShadowingWorkspaceSession, "getSnapshot" | "act">
+		| undefined;
+	/** Called when a view becomes the active presenter (initially or on handoff). */
+	readonly onPresenterActivated?: (ownerWindow: Window | null) => void;
+	/** Called when an active presenter stops presenting (on close or handoff). */
+	readonly onPresenterLost?: () => void;
+	/** Called once the last mounted player view is released. */
+	readonly onAllViewsUnmounted?: () => void;
 }
 
 type PointerKind = "move" | "resize-left" | "resize-right";
@@ -292,7 +292,7 @@ export class PlayerViewInteraction {
 
 	private release(registration: Registration): void {
 		if (registration.released) return;
-		const wasPresenter = registration === this.presenter();
+		const wasPresenter = registration.active;
 		registration.released = true;
 		this.setActive(registration, false);
 		registration.mediaMetadataCleanup();
@@ -305,8 +305,12 @@ export class PlayerViewInteraction {
 		const index = this.registrations.indexOf(registration);
 		if (index >= 0) this.registrations.splice(index, 1);
 		if (wasPresenter) {
+			this.options.onPresenterLost?.();
 			const next = this.registrations[0];
-			if (next) this.activate(next);
+			if (!this.disposed && next) this.activate(next);
+		}
+		if (this.registrations.length === 0) {
+			this.options.onAllViewsUnmounted?.();
 		}
 		this.publish();
 	}
@@ -314,6 +318,7 @@ export class PlayerViewInteraction {
 	private activate(registration: Registration): void {
 		this.setActive(registration, true);
 		registration.mediaRelease = this.options.runtime.bindMedia(registration.media);
+		this.options.onPresenterActivated?.(registration.ownerDocument.defaultView);
 		this.consumePendingFocus();
 	}
 

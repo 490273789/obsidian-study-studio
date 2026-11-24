@@ -37,10 +37,33 @@ vi.mock("../shadowSubtitleAudio", async (importOriginal) => {
 import type { LocalVideoSource } from "../../domain/types";
 import { VideoPlayerRuntime, emptyState } from "../../domain/videoPlayerRuntime";
 import { normalizeVideoPlayerSettings } from "../../settings/slice";
+import { PlayerViewInteraction } from "../../ui/playerViewInteraction";
 import {
 	VideoShadowingDesktopAdapter,
 	type VideoShadowingServices,
 } from "../videoShadowingDesktopAdapter";
+
+function createFakeOwnerDocument(win: Window): Document {
+	return {
+		defaultView: win,
+		createElement: () => ({
+			className: "",
+			playsInline: false,
+			preload: "metadata",
+			tabIndex: -1,
+			paused: true,
+			src: "",
+			style: { setProperty: () => undefined, removeProperty: () => undefined },
+			setAttribute: () => undefined,
+			load: () => undefined,
+			pause: () => undefined,
+			play: async () => undefined,
+			addEventListener: () => undefined,
+			removeEventListener: () => undefined,
+			remove: () => undefined,
+		}),
+	} as unknown as Document;
+}
 
 function createMemoryVaultAdapter() {
 	const files = new Map<string, string>();
@@ -132,11 +155,19 @@ describe("VideoShadowingDesktopAdapter", () => {
 		adapter.dispose();
 	});
 
-	it("coordinates presenter window handoff and multi-view draft cleanup via attachPlayerView", async () => {
+	it("coordinates presenter window handoff and multi-view draft cleanup through PlayerViewInteraction", async () => {
 		const stat1 = vi.fn().mockResolvedValue({ mtimeMs: 1000, size: 2000 });
 		const stat2 = vi.fn().mockResolvedValue({ mtimeMs: 1000, size: 2000 });
-		const fakeWindow1 = { require: vi.fn(() => ({ stat: stat1 })) } as unknown as Window;
-		const fakeWindow2 = { require: vi.fn(() => ({ stat: stat2 })) } as unknown as Window;
+		const fakeWindow1 = {
+			require: vi.fn(() => ({ stat: stat1 })),
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn(),
+		} as unknown as Window;
+		const fakeWindow2 = {
+			require: vi.fn(() => ({ stat: stat2 })),
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn(),
+		} as unknown as Window;
 
 		const services: VideoShadowingServices = {
 			transcribe: vi.fn().mockResolvedValue([{ start: 0, end: 1, text: "hello" }]),
@@ -152,45 +183,36 @@ describe("VideoShadowingDesktopAdapter", () => {
 			services,
 			initialWindow: fakeWindow1,
 		});
+		const interaction = new PlayerViewInteraction({
+			runtime,
+			readSettings: () => normalizeVideoPlayerSettings({}),
+			onPresenterActivated: (win) => adapter.bindPresenterWindow(win),
+			onPresenterLost: () => adapter.handlePresenterLost(),
+			onAllViewsUnmounted: () => adapter.handleAllViewsUnmounted(),
+		});
 
 		expect(adapter.shadowingSession).toBeDefined();
 		const stopSpy = vi.spyOn(adapter.shadowingSession!, "stopForPresenterLoss");
 		const clearSpy = vi.spyOn(adapter.shadowingSession!, "clearSubtitleDrafts");
 
-		const createFakeView = (initialRole: "presenter" | "waiting") => {
-			let role = initialRole;
-			const listeners = new Set<() => void>();
-			return {
-				getSnapshot: () => ({ role }),
-				subscribe: (listener: () => void) => {
-					listeners.add(listener);
-					return () => listeners.delete(listener);
-				},
-				setRole(next: "presenter" | "waiting") {
-					role = next;
-					for (const listener of listeners) listener();
-				},
-			};
-		};
+		const view1 = interaction.mount({ ownerDocument: createFakeOwnerDocument(fakeWindow1) });
+		const view2 = interaction.mount({ ownerDocument: createFakeOwnerDocument(fakeWindow2) });
+		expect(view1.getSnapshot().role).toBe("presenter");
+		expect(view2.getSnapshot().role).toBe("waiting");
 
-		const view1 = createFakeView("presenter");
-		const view2 = createFakeView("waiting");
-		const detach1 = adapter.attachPlayerView(view1, { defaultView: fakeWindow1 } as Document);
-		const detach2 = adapter.attachPlayerView(view2, { defaultView: fakeWindow2 } as Document);
-
-		view1.setRole("waiting");
-		view2.setRole("presenter");
+		view1.dispose();
 		expect(stopSpy).toHaveBeenCalledTimes(1);
+		expect(view2.getSnapshot().role).toBe("presenter");
 
 		await adapter.shadowingSession!.act({ type: "generate" });
 		expect(stat2).toHaveBeenCalledWith("/videos/video1.mp4");
 		expect(stat1).not.toHaveBeenCalled();
-
-		detach1();
 		expect(clearSpy).not.toHaveBeenCalled();
-		detach2();
+
+		view2.dispose();
 		expect(stopSpy).toHaveBeenCalledTimes(2);
 		expect(clearSpy).toHaveBeenCalledOnce();
+		interaction.dispose();
 		adapter.dispose();
 	});
 

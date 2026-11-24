@@ -12,8 +12,10 @@ import type { VideoPlayerRuntime } from "../../domain/videoPlayerRuntime";
 import { normalizeVideoPlayerSettings } from "../../settings/slice";
 import { videoPlayerStrings } from "../../strings/videoPlayer";
 import styles from "../VideoPlayer.module.scss";
-import { VideoPlayerView, type ShadowingViewBridge } from "../VideoPlayerView";
+import { VideoPlayerView } from "../VideoPlayerView";
 import type { PlayerViewMount } from "../playerViewInteraction";
+
+type ShadowingProp = React.ComponentProps<typeof VideoPlayerView>["shadowing"];
 
 const tooltipApi = vi.hoisted(() => ({ setTooltip: vi.fn() }));
 vi.mock("obsidian", () => tooltipApi);
@@ -140,7 +142,7 @@ function harness() {
 		dispose: vi.fn(),
 	};
 	const render = (
-		shadowing?: ShadowingViewBridge,
+		shadowing?: ShadowingProp,
 		settings = normalizeVideoPlayerSettings(undefined),
 	) =>
 		VideoPlayerView({
@@ -368,7 +370,7 @@ describe("video queue view", () => {
 			subscribe: () => () => undefined,
 			setEnabled,
 			act: vi.fn(async () => undefined),
-		} as unknown as ShadowingViewBridge;
+		} as unknown as NonNullable<ShadowingProp>;
 		const off = h.render(bridge);
 		expect(
 			findElement<React.ComponentProps<"input">>(

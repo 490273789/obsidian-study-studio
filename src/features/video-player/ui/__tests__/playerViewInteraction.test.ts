@@ -820,4 +820,58 @@ describe("PlayerViewInteraction", () => {
 		dispatch("r");
 		expect(act).toHaveBeenLastCalledWith({ type: "stop-practice" });
 	});
+
+	it("reports presenter activation, loss, and last-view unmount in order", () => {
+		const runtime = new VideoPlayerRuntime({
+			store: new MemoryStore(),
+			toMediaUrl: (path) => path,
+		});
+		const events: string[] = [];
+		const doc1 = createTestDocument();
+		const doc2 = createTestDocument();
+		const doc3 = createTestDocument();
+		const interaction = new PlayerViewInteraction({
+			runtime,
+			readSettings: () => defaultSettings,
+			onPresenterActivated: (win) => {
+				const tag =
+					win === (doc1.defaultView as unknown as Window)
+						? "win1"
+						: win === (doc2.defaultView as unknown as Window)
+							? "win2"
+							: "win3";
+				events.push(`activated:${tag}`);
+			},
+			onPresenterLost: () => events.push("lost"),
+			onAllViewsUnmounted: () => events.push("all-unmounted"),
+		});
+
+		const first = interaction.mount({ ownerDocument: doc1 as unknown as Document });
+		const second = interaction.mount({ ownerDocument: doc2 as unknown as Document });
+		const third = interaction.mount({ ownerDocument: doc3 as unknown as Document });
+		expect(events).toEqual(["activated:win1"]);
+
+		second.dispose();
+		expect(events).toEqual(["activated:win1"]);
+
+		first.dispose();
+		expect(events).toEqual(["activated:win1", "lost", "activated:win3"]);
+
+		third.dispose();
+		expect(events).toEqual([
+			"activated:win1",
+			"lost",
+			"activated:win3",
+			"lost",
+			"all-unmounted",
+		]);
+
+		events.length = 0;
+		const fourth = interaction.mount({ ownerDocument: doc1 as unknown as Document });
+		const fifth = interaction.mount({ ownerDocument: doc2 as unknown as Document });
+		expect(fourth.getSnapshot().role).toBe("presenter");
+		expect(fifth.getSnapshot().role).toBe("waiting");
+		interaction.dispose();
+		expect(events).toEqual(["activated:win1", "lost", "all-unmounted"]);
+	});
 });

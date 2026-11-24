@@ -22,11 +22,6 @@ const FFMPEG_PATH_KEY = "study-studio.shadowing.ffmpeg-path.v1";
 
 export type { VideoShadowingCue, VideoShadowingServices, VideoShadowingSignatureOptions };
 
-export interface AttachablePlayerView {
-	getSnapshot(): { readonly role: "presenter" | "waiting" };
-	subscribe(listener: () => void): () => void;
-}
-
 export interface VideoShadowingDesktopAdapterOptions {
 	readonly app: App;
 	readonly readSettings: () => VideoPlayerSettings;
@@ -45,7 +40,6 @@ export class VideoShadowingDesktopAdapter {
 
 	private readonly enabledSources: Set<string>;
 	private ffmpegPath: string;
-	private mountedPlayerViews = 0;
 
 	private desktopWindow: (Window & { require?: (id: string) => unknown }) | null;
 	private recorderWindow: Window | null = null;
@@ -136,46 +130,23 @@ export class VideoShadowingDesktopAdapter {
 		}
 	}
 
-	/**
-	 * Attaches one mounted player view to desktop presenter handoff and workspace
-	 * draft lifecycle, returning an idempotent cleanup function.
-	 */
-	attachPlayerView(view: AttachablePlayerView, ownerDocument: Document): () => void {
-		this.mountedPlayerViews++;
-		let wasPresenter = view.getSnapshot().role === "presenter";
-		if (wasPresenter) {
-			this.bindPresenterWindow(ownerDocument.defaultView);
-		}
-		const unsubscribe = view.subscribe(() => {
-			const presenter = view.getSnapshot().role === "presenter";
-			if (wasPresenter && !presenter) {
-				void this.shadowingSession?.stopForPresenterLoss();
-			}
-			if (!wasPresenter && presenter) {
-				this.bindPresenterWindow(ownerDocument.defaultView);
-			}
-			wasPresenter = presenter;
-		});
-		let detached = false;
-		return () => {
-			if (detached) return;
-			detached = true;
-			if (wasPresenter) {
-				void this.shadowingSession?.stopForPresenterLoss();
-			}
-			unsubscribe();
-			if (--this.mountedPlayerViews === 0) {
-				this.shadowingSession?.clearSubtitleDrafts();
-			}
-		};
-	}
-
-	private bindPresenterWindow(win: Window | null): void {
+	/** Updates the active desktop window when a player view becomes presenter. */
+	bindPresenterWindow(win: Window | null): void {
 		this.desktopWindow = win as (Window & { require?: (id: string) => unknown }) | null;
 		if (this.activeRecorder && this.recorderWindow !== this.desktopWindow) {
 			this.activeRecorder.dispose();
 			this.activeRecorder = null;
 		}
+	}
+
+	/** Stops active shadowing practice when the presenting view closes or hands off. */
+	handlePresenterLost(): void {
+		void this.shadowingSession?.stopForPresenterLoss();
+	}
+
+	/** Clears transient subtitle editing drafts after the last player view closes. */
+	handleAllViewsUnmounted(): void {
+		this.shadowingSession?.clearSubtitleDrafts();
 	}
 
 	getFfmpegPath(): string {
