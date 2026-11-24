@@ -56,17 +56,12 @@ import { audioPracticeStrings } from "../strings/audioPractice";
 import type { AudioPracticeStrings } from "../strings/audioPractice";
 import { MaterialEditSession, type MaterialEditSessionSnapshot } from "./materialEditSession";
 import {
-	blocksPracticeShortcut,
 	CUE_ROW_ATTRIBUTE,
 	PracticeViewInteraction,
+	type PracticeViewSnapshot,
 } from "./practiceViewInteraction";
 import { ReviewDialog, timeLabel } from "./ReviewDialog";
 import { PracticeSummary } from "./PracticeSummary";
-import { createPracticeCompletionReader, PracticeSessionClock } from "./practiceSession";
-import {
-	createPracticeViewSnapshotReader,
-	type PracticeViewSnapshot,
-} from "./practiceViewSnapshot";
 import styles from "./AudioPractice.module.scss";
 
 const CUE_ROW_PROPS = {
@@ -100,16 +95,6 @@ interface AudioPracticeViewProps {
 
 export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNode {
 	const { runtime, draftEngine, files, catalog, language, onOpenSettings } = props;
-	const readView = useMemo(
-		() => createPracticeViewSnapshotReader(runtime.getSnapshot),
-		[runtime],
-	);
-	const snapshot = useSyncExternalStore(runtime.subscribe, readView, readView);
-	const draft = useSyncExternalStore(
-		draftEngine.subscribe,
-		draftEngine.getSnapshot,
-		draftEngine.getSnapshot,
-	);
 	const media = useRef<HTMLAudioElement>(null);
 	const practiceRef = useRef<HTMLElement>(null);
 	const interaction = useMemo(
@@ -117,6 +102,21 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 		[runtime],
 	);
 	useEffect(() => () => interaction.dispose(), [interaction]);
+	const {
+		view: snapshot,
+		completion,
+		elapsedMs: sessionElapsedMs,
+		canPracticeDifficult,
+	} = useSyncExternalStore(
+		interaction.subscribe,
+		interaction.getSnapshot,
+		interaction.getSnapshot,
+	);
+	const draft = useSyncExternalStore(
+		draftEngine.subscribe,
+		draftEngine.getSnapshot,
+		draftEngine.getSnapshot,
+	);
 	const editSession = useMemo(
 		() => new MaterialEditSession({ runtime, files, catalog }),
 		[runtime, files, catalog],
@@ -145,33 +145,7 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 		? audioFailureCopy(language, operation.failure).message
 		: null;
 	const material = snapshot.currentMaterial;
-	const materialId = material?.id ?? null;
-	const sessionClock = useMemo(() => new PracticeSessionClock(), []);
-	const { cues: visibleCues, markedIds, markedCount } = useVisibleCues(snapshot);
-	const offset = materialId ? (snapshot.progress[materialId]?.offset ?? 0) : 0;
-	const { currentCueId, duration } = snapshot;
-	const readCompletion = useMemo(
-		() =>
-			createPracticeCompletionReader(() => runtime.getSnapshot().currentTime, {
-				cues: visibleCues,
-				currentCueId,
-				duration,
-				offset,
-				marked: markedCount,
-			}),
-		[runtime, visibleCues, currentCueId, duration, offset, markedCount],
-	);
-	const completion = useSyncExternalStore(runtime.subscribe, readCompletion, readCompletion);
 	const completed = completion !== null;
-	const sessionElapsedMs = useMemo(
-		() => (completed ? sessionClock.elapsedMs() : 0),
-		[completed, sessionClock],
-	);
-	const firstVisibleCue = visibleCues[0];
-	const firstMarkedCue = useMemo(
-		() => (markedIds.size ? snapshot.cues.find((cue) => markedIds.has(cue.id)) : undefined),
-		[snapshot.cues, markedIds],
-	);
 	const generating = isDraftGeneratingStatus(draft.status);
 	const reviewReady = draft.status === "review";
 	const pendingCues = reviewReady ? draft.cues.filter((cue) => cue.needsReview).length : 0;
@@ -188,12 +162,6 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 	useEffect(() => {
 		interaction.syncCueScroll(snapshot.currentCueId, practiceRef.current);
 	}, [snapshot.currentCueId, snapshot.playing, completed, interaction]);
-	useEffect(() => {
-		sessionClock.setPlaying(snapshot.playing);
-	}, [sessionClock, snapshot.playing]);
-	useEffect(() => {
-		sessionClock.reset();
-	}, [sessionClock, materialId]);
 	useEffect(() => {
 		if (!playerOptionsOpen) return;
 		const handlePointerDown = (event: PointerEvent) => {
@@ -445,18 +413,9 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 										completion={completion}
 										elapsedMs={sessionElapsedMs}
 										t={t}
-										canPracticeDifficult={
-											!snapshot.difficultOnly && firstMarkedCue !== undefined
-										}
-										onReplay={() => {
-											if (firstVisibleCue)
-												runtime.selectCue(firstVisibleCue.id, true);
-										}}
-										onPracticeDifficult={() => {
-											runtime.setDifficultOnly(true);
-											if (firstMarkedCue)
-												runtime.selectCue(firstMarkedCue.id, true);
-										}}
+										canPracticeDifficult={canPracticeDifficult}
+										onReplay={interaction.replay}
+										onPracticeDifficult={interaction.practiceDifficult}
 									/>
 								)}
 							</PracticeSurface>
@@ -1085,74 +1044,6 @@ export function PracticeSurface({
 			</ol>
 		);
 	}, [cues, markedIds, currentCueId, blind, revealed, wordTimings, runtime, offset, t]);
-	const handleKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
-		if (onKeyDown) {
-			onKeyDown(event);
-			return;
-		}
-		const target = event.target as HTMLElement | null;
-		if (
-			event.defaultPrevented ||
-			event.altKey ||
-			event.ctrlKey ||
-			event.metaKey ||
-			event.nativeEvent?.isComposing ||
-			blocksPracticeShortcut(target)
-		) {
-			return;
-		}
-		const key = event.key;
-		if (
-			(event.shiftKey && (key === "ArrowLeft" || key === "ArrowRight")) ||
-			key === "j" ||
-			key === "J" ||
-			key === "l" ||
-			key === "L"
-		) {
-			event.preventDefault();
-			const delta = key === "ArrowLeft" || key === "j" || key === "J" ? -3 : 3;
-			const duration = snapshot.duration ?? Number.POSITIVE_INFINITY;
-			runtime.seekTo(
-				Math.max(0, Math.min(duration, runtime.getSnapshot().currentTime + delta)),
-			);
-			return;
-		}
-		if (key === "[" || key === "]") {
-			event.preventDefault();
-			const currentIndex = AUDIO_PLAYBACK_RATES.indexOf(snapshot.playbackRate);
-			if (currentIndex >= 0) {
-				const nextIndex =
-					key === "["
-						? Math.max(0, currentIndex - 1)
-						: Math.min(AUDIO_PLAYBACK_RATES.length - 1, currentIndex + 1);
-				runtime.setPlaybackRate(AUDIO_PLAYBACK_RATES[nextIndex]!);
-			}
-			return;
-		}
-		if (key === " ") {
-			event.preventDefault();
-			runtime.togglePlayback();
-		} else if (key === "ArrowLeft" || key === "ArrowUp") {
-			event.preventDefault();
-			runtime.previous();
-		} else if (key === "ArrowRight" || key === "ArrowDown") {
-			event.preventDefault();
-			runtime.next();
-		} else if (key === "r" || key === "R") {
-			event.preventDefault();
-			runtime.repeat();
-		} else if (key === "s" || key === "S" || key === "d" || key === "D") {
-			if (snapshot.currentCueId) {
-				event.preventDefault();
-				runtime.toggleDifficult(snapshot.currentCueId);
-			}
-		} else if (key === "h" || key === "H") {
-			if (snapshot.blind && snapshot.currentCueId) {
-				event.preventDefault();
-				runtime.reveal();
-			}
-		}
-	};
 	return (
 		// The practice panel is a composite keyboard surface with its own focus target.
 		/* oxlint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex */
@@ -1161,7 +1052,7 @@ export function PracticeSurface({
 			className={cls("fc-panel fc-focus-ring", styles.practice)}
 			aria-label={t.captions}
 			tabIndex={0}
-			onKeyDown={handleKeyDown}
+			onKeyDown={onKeyDown}
 		>
 			<header className={styles.practiceHeader}>
 				<fieldset className={styles.modeSwitch} aria-label={t.mode}>

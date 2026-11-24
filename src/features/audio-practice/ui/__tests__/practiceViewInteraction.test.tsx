@@ -1,253 +1,206 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { PracticeViewInteraction } from "../practiceViewInteraction";
+import type { AudioPracticeSnapshot } from "../../domain/types";
+import {
+	PracticeViewInteraction,
+	type PracticeViewInteractionRuntime,
+} from "../practiceViewInteraction";
+
+const DEFAULT_CUES = [
+	{ id: "cue-1", text: "First", start: 0, end: 2 },
+	{ id: "cue-2", text: "Second", start: 2, end: 5 },
+];
+
+function createStubSnapshot(overrides: Partial<AudioPracticeSnapshot> = {}): AudioPracticeSnapshot {
+	const materialId =
+		overrides.currentMaterialId === undefined ? "mat-1" : overrides.currentMaterialId;
+	const currentMaterial =
+		overrides.currentMaterial !== undefined
+			? overrides.currentMaterial
+			: materialId
+				? {
+						id: materialId,
+						title: "Audio",
+						audioPath: "audio.mp3",
+						subtitlePath: "audio.srt",
+						originalText: "",
+					}
+				: null;
+	return {
+		schemaVersion: 1,
+		materials: currentMaterial ? [currentMaterial] : [],
+		currentMaterialId: materialId,
+		currentMaterial,
+		cues: DEFAULT_CUES,
+		currentCueId: "cue-1",
+		playing: false,
+		currentTime: 0,
+		duration: 5,
+		mode: "sentence",
+		playbackRate: 1,
+		blind: false,
+		revealed: false,
+		difficultOnly: false,
+		loading: false,
+		failure: null,
+		invalidatedMarks: 0,
+		materialOperation: {
+			id: 0,
+			kind: null,
+			materialId: null,
+			status: "idle",
+			failure: null,
+		},
+		progress: materialId
+			? {
+					[materialId]: {
+						cueId: "cue-1",
+						time: 0,
+						offset: 0,
+						difficultCueIds: [],
+					},
+				}
+			: {},
+		...overrides,
+	};
+}
+
+function createStubRuntime(initial: Partial<AudioPracticeSnapshot> = {}) {
+	let snapshot = createStubSnapshot(initial);
+	const listeners = new Set<() => void>();
+	const runtime: PracticeViewInteractionRuntime = {
+		getSnapshot: () => snapshot,
+		subscribe: (listener) => {
+			listeners.add(listener);
+			return () => {
+				listeners.delete(listener);
+			};
+		},
+		togglePlayback: vi.fn(),
+		previous: vi.fn(),
+		next: vi.fn(),
+		pause: vi.fn(),
+		bindMedia: vi.fn(() => () => {}),
+		repeat: vi.fn(),
+		toggleDifficult: vi.fn(),
+		reveal: vi.fn(),
+		seekTo: vi.fn(),
+		setPlaybackRate: vi.fn(),
+		selectCue: vi.fn(),
+		setDifficultOnly: vi.fn(),
+	};
+	const emit = (patch: Partial<AudioPracticeSnapshot>) => {
+		snapshot = { ...snapshot, ...patch };
+		for (const listener of listeners) listener();
+	};
+	return { runtime, emit, listeners };
+}
+
+function keyEvent(
+	key: string,
+	overrides: Partial<{
+		shiftKey: boolean;
+		altKey: boolean;
+		ctrlKey: boolean;
+		metaKey: boolean;
+		defaultPrevented: boolean;
+		target: unknown;
+	}> = {},
+) {
+	const preventDefault = vi.fn();
+	const event = {
+		key,
+		shiftKey: false,
+		altKey: false,
+		ctrlKey: false,
+		metaKey: false,
+		defaultPrevented: false,
+		target: { closest: () => null },
+		preventDefault,
+		...overrides,
+	} as unknown as KeyboardEvent;
+	return { event, preventDefault };
+}
 
 describe("PracticeViewInteraction", () => {
 	it("dispatches space, left and right arrow keys to runtime", () => {
-		const togglePlayback = vi.fn();
-		const previous = vi.fn();
-		const next = vi.fn();
-		const pause = vi.fn();
-		const bindMedia = vi.fn(() => () => {});
+		const { runtime } = createStubRuntime();
+		const interaction = new PracticeViewInteraction({ runtime });
 
-		const interaction = new PracticeViewInteraction({
-			runtime: { togglePlayback, previous, next, pause, bindMedia },
-		});
+		const space = keyEvent(" ");
+		interaction.handleKeyDown(space.event);
+		expect(space.preventDefault).toHaveBeenCalled();
+		expect(runtime.togglePlayback).toHaveBeenCalledTimes(1);
 
-		const preventDefault = vi.fn();
-		interaction.handleKeyDown({
-			key: " ",
-			defaultPrevented: false,
-			preventDefault,
-			altKey: false,
-			ctrlKey: false,
-			metaKey: false,
-			target: { closest: () => null },
-		} as unknown as KeyboardEvent);
+		interaction.handleKeyDown(keyEvent("ArrowLeft").event);
+		expect(runtime.previous).toHaveBeenCalledTimes(1);
 
-		expect(preventDefault).toHaveBeenCalled();
-		expect(togglePlayback).toHaveBeenCalledTimes(1);
+		interaction.handleKeyDown(keyEvent("ArrowRight").event);
+		expect(runtime.next).toHaveBeenCalledTimes(1);
 
-		interaction.handleKeyDown({
-			key: "ArrowLeft",
-			defaultPrevented: false,
-			preventDefault,
-			altKey: false,
-			ctrlKey: false,
-			metaKey: false,
-			target: { closest: () => null },
-		} as unknown as KeyboardEvent);
-		expect(previous).toHaveBeenCalledTimes(1);
+		interaction.handleKeyDown(keyEvent("ArrowUp").event);
+		expect(runtime.previous).toHaveBeenCalledTimes(2);
 
-		interaction.handleKeyDown({
-			key: "ArrowRight",
-			defaultPrevented: false,
-			preventDefault,
-			altKey: false,
-			ctrlKey: false,
-			metaKey: false,
-			target: { closest: () => null },
-		} as unknown as KeyboardEvent);
-		expect(next).toHaveBeenCalledTimes(1);
-
-		interaction.handleKeyDown({
-			key: "ArrowUp",
-			defaultPrevented: false,
-			preventDefault,
-			altKey: false,
-			ctrlKey: false,
-			metaKey: false,
-			target: { closest: () => null },
-		} as unknown as KeyboardEvent);
-		expect(previous).toHaveBeenCalledTimes(2);
-
-		interaction.handleKeyDown({
-			key: "ArrowDown",
-			defaultPrevented: false,
-			preventDefault,
-			altKey: false,
-			ctrlKey: false,
-			metaKey: false,
-			target: { closest: () => null },
-		} as unknown as KeyboardEvent);
-		expect(next).toHaveBeenCalledTimes(2);
+		interaction.handleKeyDown(keyEvent("ArrowDown").event);
+		expect(runtime.next).toHaveBeenCalledTimes(2);
+		interaction.dispose();
 	});
 
 	it("dispatches repeat, difficult toggle and reveal shortcuts", () => {
-		const repeat = vi.fn();
-		const toggleDifficult = vi.fn();
-		const reveal = vi.fn();
-		const getSnapshot = vi.fn(() => ({
-			currentCueId: "cue-1",
-			blind: true,
-		}));
+		const { runtime } = createStubRuntime({ currentCueId: "cue-1", blind: true });
+		const interaction = new PracticeViewInteraction({ runtime });
 
-		const interaction = new PracticeViewInteraction({
-			runtime: {
-				togglePlayback: vi.fn(),
-				previous: vi.fn(),
-				next: vi.fn(),
-				pause: vi.fn(),
-				bindMedia: vi.fn(() => () => {}),
-				repeat,
-				toggleDifficult,
-				reveal,
-				getSnapshot: getSnapshot as never,
-			},
-		});
+		interaction.handleKeyDown(keyEvent("r").event);
+		expect(runtime.repeat).toHaveBeenCalledTimes(1);
 
-		const preventDefault = vi.fn();
-		interaction.handleKeyDown({
-			key: "r",
-			defaultPrevented: false,
-			preventDefault,
-			altKey: false,
-			ctrlKey: false,
-			metaKey: false,
-			target: { closest: () => null },
-		} as unknown as KeyboardEvent);
-		expect(repeat).toHaveBeenCalledTimes(1);
+		interaction.handleKeyDown(keyEvent("S").event);
+		expect(runtime.toggleDifficult).toHaveBeenCalledWith("cue-1");
 
-		interaction.handleKeyDown({
-			key: "S",
-			defaultPrevented: false,
-			preventDefault,
-			altKey: false,
-			ctrlKey: false,
-			metaKey: false,
-			target: { closest: () => null },
-		} as unknown as KeyboardEvent);
-		expect(toggleDifficult).toHaveBeenCalledWith("cue-1");
-
-		interaction.handleKeyDown({
-			key: "h",
-			defaultPrevented: false,
-			preventDefault,
-			altKey: false,
-			ctrlKey: false,
-			metaKey: false,
-			target: { closest: () => null },
-		} as unknown as KeyboardEvent);
-		expect(reveal).toHaveBeenCalledTimes(1);
+		interaction.handleKeyDown(keyEvent("h").event);
+		expect(runtime.reveal).toHaveBeenCalledTimes(1);
+		interaction.dispose();
 	});
 
 	it("dispatches shift+arrow and j/l for seeking, and [ / ] for speed rate adjustments", () => {
-		const seekTo = vi.fn();
-		const setPlaybackRate = vi.fn();
-		const getSnapshot = vi.fn(() => ({
+		const { runtime } = createStubRuntime({
 			currentTime: 10,
 			duration: 60,
 			playbackRate: 1,
-		}));
-
-		const interaction = new PracticeViewInteraction({
-			runtime: {
-				togglePlayback: vi.fn(),
-				previous: vi.fn(),
-				next: vi.fn(),
-				pause: vi.fn(),
-				bindMedia: vi.fn(() => () => {}),
-				seekTo,
-				setPlaybackRate,
-				getSnapshot: getSnapshot as never,
-			},
 		});
+		const interaction = new PracticeViewInteraction({ runtime });
 
-		const preventDefault = vi.fn();
-		interaction.handleKeyDown({
-			key: "ArrowLeft",
-			shiftKey: true,
-			defaultPrevented: false,
-			preventDefault,
-			altKey: false,
-			ctrlKey: false,
-			metaKey: false,
-			target: { closest: () => null },
-		} as unknown as KeyboardEvent);
-		expect(seekTo).toHaveBeenCalledWith(7);
+		interaction.handleKeyDown(keyEvent("ArrowLeft", { shiftKey: true }).event);
+		expect(runtime.seekTo).toHaveBeenCalledWith(7);
 
-		interaction.handleKeyDown({
-			key: "l",
-			shiftKey: false,
-			defaultPrevented: false,
-			preventDefault,
-			altKey: false,
-			ctrlKey: false,
-			metaKey: false,
-			target: { closest: () => null },
-		} as unknown as KeyboardEvent);
-		expect(seekTo).toHaveBeenCalledWith(13);
+		interaction.handleKeyDown(keyEvent("l").event);
+		expect(runtime.seekTo).toHaveBeenCalledWith(13);
 
-		interaction.handleKeyDown({
-			key: "[",
-			defaultPrevented: false,
-			preventDefault,
-			altKey: false,
-			ctrlKey: false,
-			metaKey: false,
-			target: { closest: () => null },
-		} as unknown as KeyboardEvent);
-		expect(setPlaybackRate).toHaveBeenCalledWith(0.75);
+		interaction.handleKeyDown(keyEvent("[").event);
+		expect(runtime.setPlaybackRate).toHaveBeenCalledWith(0.75);
 
-		interaction.handleKeyDown({
-			key: "]",
-			defaultPrevented: false,
-			preventDefault,
-			altKey: false,
-			ctrlKey: false,
-			metaKey: false,
-			target: { closest: () => null },
-		} as unknown as KeyboardEvent);
-		expect(setPlaybackRate).toHaveBeenCalledWith(1.25);
+		interaction.handleKeyDown(keyEvent("]").event);
+		expect(runtime.setPlaybackRate).toHaveBeenCalledWith(1.25);
+		interaction.dispose();
 	});
 
 	it("ignores keyboard events from inputs or with modifier keys", () => {
-		const togglePlayback = vi.fn();
-		const interaction = new PracticeViewInteraction({
-			runtime: {
-				togglePlayback,
-				previous: vi.fn(),
-				next: vi.fn(),
-				pause: vi.fn(),
-				bindMedia: vi.fn(() => () => {}),
-			},
-		});
+		const { runtime } = createStubRuntime();
+		const interaction = new PracticeViewInteraction({ runtime });
 
-		interaction.handleKeyDown({
-			key: " ",
-			defaultPrevented: false,
-			preventDefault: vi.fn(),
-			altKey: false,
-			ctrlKey: false,
-			metaKey: false,
-			target: { closest: (sel: string) => (sel.includes("input") ? {} : null) },
-		} as unknown as KeyboardEvent);
+		interaction.handleKeyDown(
+			keyEvent(" ", {
+				target: { closest: (sel: string) => (sel.includes("input") ? {} : null) },
+			}).event,
+		);
+		expect(runtime.togglePlayback).not.toHaveBeenCalled();
 
-		expect(togglePlayback).not.toHaveBeenCalled();
-
-		interaction.handleKeyDown({
-			key: " ",
-			defaultPrevented: false,
-			preventDefault: vi.fn(),
-			altKey: true,
-			ctrlKey: false,
-			metaKey: false,
-			target: { closest: () => null },
-		} as unknown as KeyboardEvent);
-
-		expect(togglePlayback).not.toHaveBeenCalled();
+		interaction.handleKeyDown(keyEvent(" ", { altKey: true }).event);
+		expect(runtime.togglePlayback).not.toHaveBeenCalled();
+		interaction.dispose();
 	});
 
 	it("leaves activation keys to focused controls but keeps them on cue rows", () => {
-		const togglePlayback = vi.fn();
-		const interaction = new PracticeViewInteraction({
-			runtime: {
-				togglePlayback,
-				previous: vi.fn(),
-				next: vi.fn(),
-				pause: vi.fn(),
-				bindMedia: vi.fn(() => () => {}),
-			},
-		});
+		const { runtime } = createStubRuntime();
+		const interaction = new PracticeViewInteraction({ runtime });
 
 		const target = (attributes: Record<string, string>) => {
 			const element = {
@@ -261,38 +214,22 @@ describe("PracticeViewInteraction", () => {
 			};
 			return element as unknown as Element;
 		};
-		const keyEvent = (key: string, eventTarget: Element) =>
-			({
-				key,
-				defaultPrevented: false,
-				preventDefault: vi.fn(),
-				altKey: false,
-				ctrlKey: false,
-				metaKey: false,
-				target: eventTarget,
-			}) as unknown as KeyboardEvent;
 
-		interaction.handleKeyDown(keyEvent(" ", target({})));
-		expect(togglePlayback).not.toHaveBeenCalled();
+		interaction.handleKeyDown(keyEvent(" ", { target: target({}) }).event);
+		expect(runtime.togglePlayback).not.toHaveBeenCalled();
 
-		interaction.handleKeyDown(keyEvent(" ", target({ "data-cue-row": "true" })));
-		expect(togglePlayback).toHaveBeenCalledTimes(1);
+		interaction.handleKeyDown(
+			keyEvent(" ", { target: target({ "data-cue-row": "true" }) }).event,
+		);
+		expect(runtime.togglePlayback).toHaveBeenCalledTimes(1);
+		interaction.dispose();
 	});
 
 	it("binds media and pauses on ownerDocument visibilitychange", () => {
-		const pause = vi.fn();
 		const releaseMedia = vi.fn();
-		const bindMedia = vi.fn(() => releaseMedia);
-
-		const interaction = new PracticeViewInteraction({
-			runtime: {
-				togglePlayback: vi.fn(),
-				previous: vi.fn(),
-				next: vi.fn(),
-				pause,
-				bindMedia,
-			},
-		});
+		const { runtime } = createStubRuntime();
+		vi.mocked(runtime.bindMedia).mockReturnValue(releaseMedia);
+		const interaction = new PracticeViewInteraction({ runtime });
 
 		const listeners: Record<string, () => void> = {};
 		const doc = {
@@ -307,16 +244,181 @@ describe("PracticeViewInteraction", () => {
 		const audio = { ownerDocument: doc } as unknown as HTMLAudioElement;
 
 		const unbind = interaction.bindMedia(audio);
-		expect(bindMedia).toHaveBeenCalledWith(audio);
+		expect(runtime.bindMedia).toHaveBeenCalledWith(audio);
 
 		doc.hidden = true;
 		listeners.visibilitychange?.();
-		expect(pause).toHaveBeenCalledTimes(1);
+		expect(runtime.pause).toHaveBeenCalledTimes(1);
 
 		unbind();
 		expect(releaseMedia).toHaveBeenCalledTimes(1);
 
 		listeners.visibilitychange?.();
-		expect(pause).toHaveBeenCalledTimes(1);
+		expect(runtime.pause).toHaveBeenCalledTimes(1);
+		interaction.dispose();
+	});
+
+	it("throttles playback clock ticks and checkpoint saves from view subscribers", () => {
+		const { runtime, emit } = createStubRuntime();
+		const interaction = new PracticeViewInteraction({ runtime });
+		const listener = vi.fn();
+		interaction.subscribe(listener);
+
+		const initial = interaction.getSnapshot();
+		expect(initial.completion).toBeNull();
+
+		// Frequent playback ticks and persisted position checkpoints must not notify view.
+		emit({ currentTime: 1.5 });
+		emit({
+			currentTime: 2.0,
+			progress: {
+				"mat-1": {
+					...runtime.getSnapshot().progress["mat-1"]!,
+					time: 2.0,
+				},
+			},
+		});
+		expect(listener).not.toHaveBeenCalled();
+		expect(interaction.getSnapshot()).toBe(initial);
+		expect(interaction.getSnapshot().view).toBe(initial.view);
+
+		// Visible changes (cue or offset) still notify and produce a fresh view snapshot.
+		emit({ currentCueId: "cue-2" });
+		expect(listener).toHaveBeenCalledTimes(1);
+		expect(interaction.getSnapshot().view.currentCueId).toBe("cue-2");
+		interaction.dispose();
+	});
+
+	it("derives completion across sentence boundaries, offsets, missing cues, and empty subtitles", () => {
+		const { runtime, emit } = createStubRuntime({
+			currentCueId: "cue-1",
+			currentTime: 1,
+			duration: 5,
+		});
+		const interaction = new PracticeViewInteraction({ runtime });
+		expect(interaction.getSnapshot().completion).toBeNull();
+
+		emit({
+			currentCueId: "cue-2",
+			currentTime: 5,
+			progress: {
+				"mat-1": {
+					cueId: "cue-2",
+					time: 5,
+					offset: 0,
+					difficultCueIds: ["cue-1", "cue-2"],
+				},
+			},
+		});
+		expect(interaction.getSnapshot().completion).toEqual({
+			reached: 2,
+			total: 2,
+			marked: 2,
+		});
+		interaction.dispose();
+
+		// Applies subtitle offset when duration is null.
+		const offsetStub = createStubRuntime({
+			currentCueId: "cue-2",
+			duration: null,
+			currentTime: 4.6,
+			progress: {
+				"mat-1": { cueId: "cue-2", time: 0, offset: 0.5, difficultCueIds: [] },
+			},
+		});
+		const offsetInteraction = new PracticeViewInteraction({ runtime: offsetStub.runtime });
+		expect(offsetInteraction.getSnapshot().completion).toBeNull();
+		offsetStub.emit({ currentTime: 5.3 });
+		expect(offsetInteraction.getSnapshot().completion).not.toBeNull();
+		offsetInteraction.dispose();
+
+		// Missing currentCueId at end reports reached = total.
+		const missingStub = createStubRuntime({
+			currentCueId: null,
+			currentTime: 5,
+			duration: 5,
+		});
+		const missingInteraction = new PracticeViewInteraction({ runtime: missingStub.runtime });
+		expect(missingInteraction.getSnapshot().completion?.reached).toBe(2);
+		missingInteraction.dispose();
+
+		// Empty cues never complete.
+		const emptyStub = createStubRuntime({
+			cues: [],
+			currentCueId: null,
+			currentTime: 0,
+			duration: 0,
+		});
+		const emptyInteraction = new PracticeViewInteraction({ runtime: emptyStub.runtime });
+		expect(emptyInteraction.getSnapshot().completion).toBeNull();
+		emptyInteraction.dispose();
+	});
+
+	it("accumulates playing time only and resets on material switch, replay, and difficult-only switch", () => {
+		let now = 1_000;
+		const { runtime, emit } = createStubRuntime({
+			currentCueId: "cue-1",
+			duration: 5,
+			progress: {
+				"mat-1": { cueId: "cue-1", time: 0, offset: 0, difficultCueIds: ["cue-2"] },
+			},
+		});
+		const interaction = new PracticeViewInteraction({ runtime, now: () => now });
+		expect(interaction.getSnapshot().canPracticeDifficult).toBe(true);
+
+		// Accumulate playing time, ignore repeated playing=true and paused intervals.
+		emit({ playing: true });
+		emit({ playing: true });
+		now = 4_000;
+		emit({ playing: false });
+		now = 9_000;
+		emit({ playing: true });
+		now = 11_000;
+		emit({ currentCueId: "cue-2", currentTime: 5, playing: false });
+		expect(interaction.getSnapshot().elapsedMs).toBe(5_000);
+
+		// Replaying resets the clock and selects the first visible cue.
+		interaction.replay();
+		expect(runtime.selectCue).toHaveBeenCalledWith("cue-1", true);
+		emit({ currentCueId: "cue-1", currentTime: 0, playing: true });
+		now = 12_500;
+		emit({ currentCueId: "cue-2", currentTime: 5, playing: false });
+		expect(interaction.getSnapshot().elapsedMs).toBe(1_500);
+
+		// Switching to difficult-only resets the clock and selects the first marked cue.
+		interaction.practiceDifficult();
+		expect(runtime.setDifficultOnly).toHaveBeenCalledWith(true);
+		expect(runtime.selectCue).toHaveBeenCalledWith("cue-2", true);
+		emit({ difficultOnly: true, currentCueId: "cue-2", currentTime: 2, playing: true });
+		expect(interaction.getSnapshot().completion).toBeNull();
+		expect(interaction.getSnapshot().canPracticeDifficult).toBe(false);
+		now = 14_500;
+		emit({ currentTime: 5, playing: false });
+		expect(interaction.getSnapshot().elapsedMs).toBe(2_000);
+
+		// Switching material resets the clock too.
+		emit({
+			currentMaterialId: "mat-2",
+			difficultOnly: false,
+			currentCueId: "cue-1",
+			currentTime: 0,
+			progress: {
+				"mat-2": { cueId: "cue-1", time: 0, offset: 0, difficultCueIds: [] },
+			},
+			playing: true,
+		});
+		now = 15_500;
+		emit({ currentCueId: "cue-2", currentTime: 5, playing: false });
+		expect(interaction.getSnapshot().elapsedMs).toBe(1_000);
+
+		interaction.dispose();
+	});
+
+	it("releases runtime subscription on dispose", () => {
+		const { runtime, listeners } = createStubRuntime();
+		const interaction = new PracticeViewInteraction({ runtime });
+		expect(listeners.size).toBe(1);
+		interaction.dispose();
+		expect(listeners.size).toBe(0);
 	});
 });

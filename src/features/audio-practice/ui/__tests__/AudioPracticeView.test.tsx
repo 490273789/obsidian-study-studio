@@ -7,6 +7,7 @@ import type { SubtitleDraftSnapshot } from "../../domain/subtitleDraftEngine";
 import type { AudioMaterial } from "../../domain/types";
 import { audioPracticeStrings } from "../../strings/audioPractice";
 import { PracticeSurface as Surface } from "../AudioPracticeView";
+import { PracticeViewInteraction } from "../practiceViewInteraction";
 import { DraftReviewBody } from "../ReviewDialog";
 
 // These interaction tests render PracticeSurface directly to exercise its button handlers.
@@ -97,7 +98,14 @@ async function setup() {
 		subtitlePath: "audio.srt",
 	});
 	const t = audioPracticeStrings("en");
-	const render = () => PracticeSurface({ runtime, snapshot: runtime.getSnapshot(), t });
+	const interaction = new PracticeViewInteraction({ runtime });
+	const render = () =>
+		PracticeSurface({
+			runtime,
+			snapshot: runtime.getSnapshot(),
+			t,
+			onKeyDown: interaction.handleKeyDown,
+		});
 	const click = (label: string) => {
 		const element = elements(render()).find(
 			(element) =>
@@ -106,7 +114,11 @@ async function setup() {
 		if (!element?.props.onClick) throw new Error(`Missing action ${label}`);
 		element.props.onClick();
 	};
-	return { runtime, t, render, click };
+	const dispose = () => {
+		interaction.dispose();
+		runtime.dispose();
+	};
+	return { runtime, t, render, click, dispose };
 }
 
 describe("audio practice UI interaction", () => {
@@ -236,7 +248,7 @@ describe("audio practice UI interaction", () => {
 		runtime.dispose();
 	});
 	it("handles sentence shortcuts only on the focused composite surface", async () => {
-		const { runtime, render } = await setup();
+		const { runtime, render, dispose } = await setup();
 		const invoke = (key: string, editing: boolean) => {
 			const surface = render() as React.ReactElement<{
 				onKeyDown(event: React.KeyboardEvent<HTMLElement>): void;
@@ -261,7 +273,7 @@ describe("audio practice UI interaction", () => {
 		expect(runtime.getSnapshot().currentCueId).toBe(first);
 		expect(invoke("ArrowRight", false)).toBe(true);
 		expect(runtime.getSnapshot().currentCueId).not.toBe(first);
-		runtime.dispose();
+		dispose();
 	});
 	it("steps subtitle offset with plus and minus stepper buttons", async () => {
 		const { runtime, t, click } = await setup();
@@ -299,7 +311,7 @@ describe("audio practice UI interaction", () => {
 		runtime.dispose();
 	});
 	it("supports r for repeat and s for difficult toggle on focused surface", async () => {
-		const { runtime, render } = await setup();
+		const { runtime, render, dispose } = await setup();
 		const surface = render() as React.ReactElement<{
 			onKeyDown(event: React.KeyboardEvent<HTMLElement>): void;
 		}>;
@@ -329,7 +341,7 @@ describe("audio practice UI interaction", () => {
 			runtime.getSnapshot().progress[runtime.getSnapshot().currentMaterialId!]
 				?.difficultCueIds ?? [],
 		).toContain(currentCueId);
-		runtime.dispose();
+		dispose();
 	});
 });
 

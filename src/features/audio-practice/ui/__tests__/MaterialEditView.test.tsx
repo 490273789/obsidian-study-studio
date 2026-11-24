@@ -11,6 +11,7 @@ import type {
 import type { SubtitleDraftSnapshot } from "../../domain/subtitleDraftEngine";
 import { AudioPracticeView } from "../AudioPracticeView";
 import { PracticeSummary } from "../PracticeSummary";
+import type { PracticeViewInteractionSnapshot } from "../practiceViewInteraction";
 
 const hooks = vi.hoisted(() => ({
 	index: 0,
@@ -152,6 +153,10 @@ function harness() {
 	};
 	let resolve!: () => void;
 	let reject!: (error: unknown) => void;
+	const runtimeListeners = new Set<() => void>();
+	const notifyRuntime = () => {
+		for (const listener of runtimeListeners) listener();
+	};
 	const operation = (kind: MaterialOperationKind, materialId: string | null) => {
 		snapshot = {
 			...snapshot,
@@ -163,12 +168,14 @@ function harness() {
 				failure: null,
 			},
 		};
+		notifyRuntime();
 		return new Promise<void>((yes, no) => {
 			resolve = () => {
 				snapshot = {
 					...snapshot,
 					materialOperation: { ...snapshot.materialOperation, status: "succeeded" },
 				};
+				notifyRuntime();
 				yes();
 			};
 			reject = (error) => {
@@ -180,13 +187,19 @@ function harness() {
 						failure: { kind: "persist-failed" },
 					},
 				};
+				notifyRuntime();
 				no(error);
 			};
 		});
 	};
 	const runtime = {
 		getSnapshot: () => snapshot,
-		subscribe: () => () => {},
+		subscribe: (listener: () => void) => {
+			runtimeListeners.add(listener);
+			return () => {
+				runtimeListeners.delete(listener);
+			};
+		},
 		pause: () => {},
 		cancelSubtitleGeneration: () => {},
 		bindMedia: () => () => {},
@@ -199,6 +212,7 @@ function harness() {
 				...snapshot,
 				materialOperation: { ...snapshot.materialOperation, failure: null },
 			};
+			notifyRuntime();
 		}),
 	};
 	const files = {
@@ -254,6 +268,7 @@ function harness() {
 		},
 		update(value: Partial<AudioPracticeSnapshot>) {
 			snapshot = { ...snapshot, ...value };
+			notifyRuntime();
 		},
 		snapshot: () => snapshot,
 		succeed: () => resolve(),
@@ -432,18 +447,18 @@ describe("listening material operations view", () => {
 
 		h.update({ currentCueId: "cue-2", currentTime: 3 });
 		expect(elements(h.view()).some((element) => element.type === PracticeSummary)).toBe(false);
-		const readCompletion = hooks.storeReaders[hooks.storeReaders.length - 1]!;
-		expect(readCompletion()).toBeNull();
+		const readInteraction = hooks.storeReaders[0] as () => PracticeViewInteractionSnapshot;
+		expect(readInteraction().completion).toBeNull();
 
 		h.update({ currentTime: 3.8 });
-		const completed = readCompletion();
+		const completed = readInteraction().completion;
 		expect(completed).toEqual({ reached: 2, total: 2, marked: 0 });
 		h.update({ currentTime: 4 });
-		expect(readCompletion()).toBe(completed);
+		expect(readInteraction().completion).toBe(completed);
 		expect(elements(h.view()).some((element) => element.type === PracticeSummary)).toBe(true);
 
 		h.update({ currentTime: 3.5 });
-		expect(readCompletion()).toBeNull();
+		expect(readInteraction().completion).toBeNull();
 		expect(elements(h.view()).some((element) => element.type === PracticeSummary)).toBe(false);
 	});
 

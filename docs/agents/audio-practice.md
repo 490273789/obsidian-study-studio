@@ -30,7 +30,7 @@
     - 先构造 `runtime` 再构造 `generation`，通过 `runtime.attachObserver(generation.asMaterialObserver())` 完成单向挂载并由 feature lifetime 统一释放，消除环形延迟装配；生成/忙碌态判断收敛至 `SubtitleDraftEngine` 导出的 `isDraftGeneratingStatus` / `isDraftBusyStatus` / `isGenerating`。
 - 视图交互与审核：
     - `ReviewDialog`（`ui/ReviewDialog.tsx`）：独立审查对话框模块，直接与 `SubtitleDraftEngine` 交互。
-    - `PracticeViewInteraction`（`ui/practiceViewInteraction.ts`）：纯适配器类，收敛播放视图的快捷键（空格、左右箭头）、文档可见性隐藏暂停与字幕平滑居中滚动。
+    - `PracticeViewInteraction`（`ui/practiceViewInteraction.ts`）：深模块，统一收敛播放视图快照节流（屏蔽高频 `currentTime` / `time` 通知）、完成态推导、实际播放计时与重放/难句模式重置、快捷键分发、文档可见性隐藏暂停与字幕平滑居中滚动。
 - 生成中的禁用（`preparing` / `transcribing` / `aligning` / `saving` 时禁止 add/select/remove/edit）由 view 从 `draftEngine` 快照推导；不要把生成状态复制进编辑会话。
 
 ## 转写配置
@@ -58,7 +58,7 @@ Base URL 或模型字段。
 
 ## 测试
 
-- `ui/__tests__/practiceViewInteraction.test.tsx`：快捷键（空格播放暂停、左右箭头切句）、可见性隐藏暂停与字幕平滑滚动的适配器断言。
+- `ui/__tests__/practiceViewInteraction.test.tsx`：快捷键（空格播放暂停、左右箭头切句、倍速与跳转）、快照节流、完成态边界与播放计时重置、可见性隐藏暂停与字幕平滑滚动的深接口测试。
 - `ui/__tests__/materialEditSession.test.ts`：会话接口上的打开/字段/读取取消/提交失败/目录刷新/取消与 dispose。
 - `ui/__tests__/MaterialEditView.test.tsx`：view 只断言渲染与 intent 转发，并保留“发起对话框失败、其他视图 alert”的可见行为。
 - `domain/__tests__/subtitleDraftEngine.test.ts`：涵盖 Unicode 分词对齐、分块转写流水线、指纹校验及草稿单接缝编辑动作。

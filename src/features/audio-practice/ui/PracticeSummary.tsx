@@ -3,7 +3,7 @@ import { CheckCircle2, RotateCcw, Star } from "lucide-react";
 import { cls } from "../../../core/shared/classNames";
 import { FlashcardButton as Button } from "../../../core/ui/primitives/Button";
 import type { AudioPracticeStrings } from "../strings/audioPractice";
-import type { PracticeCompletion } from "./practiceSession";
+import type { PracticeCompletion } from "./practiceViewInteraction";
 import styles from "./AudioPractice.module.scss";
 
 interface PracticeSummaryProps {
