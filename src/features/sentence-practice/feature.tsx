@@ -8,7 +8,6 @@ import type { WorkbenchModule } from "../../core/host/workbench";
 import { defineSettings } from "../../core/settings/presentation";
 import { FlashcardButton } from "../../core/ui/primitives/Button";
 import { ModalProvider } from "../../core/ui/primitives/Modal";
-import { createSentencePracticeAiClient } from "./domain/aiClient";
 import { isValidLogFilePath, normalizeLogFilePath } from "./domain/markdownLog";
 import { SentencePracticeRuntime } from "./domain/runtime";
 import {
@@ -76,11 +75,10 @@ export function createSentencePracticeFeature(deps: {
 				host.app,
 				() => sentencePracticeStrings(readSettings().language).settings.logFileNotFound,
 			);
-			const aiClient = createSentencePracticeAiClient(deps.ai, generateEntityId);
 
 			const runtime = lifetime.own(
 				new SentencePracticeRuntime({
-					ai: aiClient,
+					ai: deps.ai,
 					logStore,
 					initialSettings: readSettings().sentencePractice,
 					persistPreferences: (patch) => updateSettings(patch),

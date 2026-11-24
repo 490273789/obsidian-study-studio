@@ -1,14 +1,23 @@
-import { aiFailureCode } from "../../../core/ai";
+import { AiError, aiFailureCode, type AiService } from "../../../core/ai";
+import { TransportError } from "../../../core/net/types";
+import {
+	buildGenerationMessages,
+	buildGradingMessages,
+	parseGeneratedQuestions,
+	parseGradingResult,
+} from "./prompts";
 import {
 	clampQuestionCount,
 	normalizeDifficulty,
 	SentencePracticeLogError,
+	type GenerateQuestionsRequest,
+	type GradeSetRequest,
 	type SentenceDifficulty,
-	type SentencePracticeAiPort,
 	type SentencePracticeFailure,
 	type SentencePracticeLogStore,
 	type SentencePracticeMode,
 	type SentencePracticePreferencesPatch,
+	type SentencePracticeQuestion,
 	type SentencePracticeRecord,
 	type SentencePracticeSet,
 	type SentencePracticeSettingsSnapshot,
@@ -62,7 +71,7 @@ export interface SentencePracticeSnapshot {
 }
 
 export interface SentencePracticeRuntimeDeps {
-	readonly ai: SentencePracticeAiPort;
+	readonly ai: Pick<AiService, "generate">;
 	readonly logStore: SentencePracticeLogStore;
 	readonly initialSettings: SentencePracticeSettingsSnapshot;
 	readonly persistPreferences: (patch: SentencePracticePreferencesPatch) => Promise<void>;
@@ -299,7 +308,7 @@ export class SentencePracticeRuntime {
 		});
 
 		try {
-			const questions = await this.deps.ai.generateQuestions(
+			const questions = await this.requestQuestions(
 				{
 					mode: config.mode,
 					difficulty: config.difficulty,
@@ -406,7 +415,7 @@ export class SentencePracticeRuntime {
 		});
 
 		try {
-			const record = await this.deps.ai.gradeSet(
+			const record = await this.requestGrading(
 				{
 					set: activeSet,
 					answers,
@@ -443,6 +452,53 @@ export class SentencePracticeRuntime {
 				phase: "answering",
 				practiceError: cancelled ? null : failure,
 			});
+		}
+	}
+
+	private async requestQuestions(
+		request: GenerateQuestionsRequest,
+		signal: AbortSignal,
+	): Promise<readonly SentencePracticeQuestion[]> {
+		if (request.mode === "words" && request.targetWords.length === 0) {
+			throw new AiError("invalid-input");
+		}
+		const result = await this.deps.ai.generate({
+			configId: request.engineId.trim() || undefined,
+			signal,
+			jsonMode: true,
+			thinkingEnabled: false,
+			messages: buildGenerationMessages(request),
+		});
+		try {
+			return parseGeneratedQuestions(result.text, request, this.deps.createId);
+		} catch {
+			throw new TransportError("invalid-response");
+		}
+	}
+
+	private async requestGrading(
+		request: GradeSetRequest,
+		signal: AbortSignal,
+	): Promise<SentencePracticeRecord> {
+		if (request.set.questions.length === 0) {
+			throw new AiError("invalid-input");
+		}
+		const result = await this.deps.ai.generate({
+			configId: request.engineId.trim() || undefined,
+			signal,
+			jsonMode: true,
+			thinkingEnabled: false,
+			messages: buildGradingMessages(request),
+		});
+		try {
+			return parseGradingResult(
+				result.text,
+				request,
+				this.deps.createId(),
+				(this.deps.now ?? Date.now)(),
+			);
+		} catch {
+			throw new TransportError("invalid-response");
 		}
 	}
 

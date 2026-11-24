@@ -115,14 +115,6 @@ export interface GradeSetRequest {
 	readonly engineId: string;
 }
 
-export interface SentencePracticeAiPort {
-	generateQuestions(
-		request: GenerateQuestionsRequest,
-		signal: AbortSignal,
-	): Promise<readonly SentencePracticeQuestion[]>;
-	gradeSet(request: GradeSetRequest, signal: AbortSignal): Promise<SentencePracticeRecord>;
-}
-
 export type SentencePracticeLogErrorReason =
 	| "invalid-path"
 	| "path-is-folder"

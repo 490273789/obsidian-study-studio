@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { AiError } from "../../../../core/ai";
+import { AiError, type AiService } from "../../../../core/ai";
 import { SentencePracticeRuntime } from "../runtime";
 import {
 	DEFAULT_LOG_FILE_PATH,
 	SentencePracticeLogError,
-	type SentencePracticeAiPort,
 	type SentencePracticeLogStore,
 	type SentencePracticeRecord,
 	type SentencePracticeSettingsSnapshot,
@@ -19,7 +18,7 @@ function baseSettings(
 		logFilePath: DEFAULT_LOG_FILE_PATH,
 		defaultMode: "free",
 		defaultDifficulty: 2,
-		defaultQuestionCount: 5,
+		defaultQuestionCount: 1,
 		hideTargetWords: false,
 		...overrides,
 	};
@@ -50,22 +49,51 @@ function createRecord(id = "rec-1"): SentencePracticeRecord {
 	};
 }
 
+function aiResult(text: string) {
+	return { text, configId: "test-engine", model: "test-model" };
+}
+
+function defaultGenerationPayload() {
+	return JSON.stringify({
+		questions: [{ promptZh: "今天适合散步。" }],
+	});
+}
+
+function defaultGradingPayload() {
+	return JSON.stringify({
+		summary: "表现不错。",
+		weakPoints: [],
+		items: [
+			{
+				index: 1,
+				score: 8,
+				verdict: "mostly-correct",
+				feedback: "自然。",
+				referenceAnswers: ["It is a nice day for a walk."],
+			},
+		],
+	});
+}
+
 function createHarness(
 	options: {
-		ai?: Partial<SentencePracticeAiPort>;
+		generate?: AiService["generate"];
 		logStore?: Partial<SentencePracticeLogStore>;
 	} = {},
 ) {
 	let idCounter = 0;
 	const persistPreferences = vi.fn(async () => undefined);
-	const generateQuestionsSpy = vi.fn<SentencePracticeAiPort["generateQuestions"]>(async () => [
-		{ id: "q1", index: 1, promptZh: "今天适合散步。" },
-	]);
-	const gradeSetSpy = vi.fn<SentencePracticeAiPort["gradeSet"]>(async () => createRecord());
-	const ai: SentencePracticeAiPort = {
-		generateQuestions: generateQuestionsSpy,
-		gradeSet: gradeSetSpy,
-		...options.ai,
+	const generateSpy = vi.fn<AiService["generate"]>(
+		options.generate ??
+			(async (request) =>
+				aiResult(
+					request.messages[0]?.text.includes("出题老师")
+						? defaultGenerationPayload()
+						: defaultGradingPayload(),
+				)),
+	);
+	const ai: Pick<AiService, "generate"> = {
+		generate: generateSpy,
 	};
 	const records: SentencePracticeRecord[] = [];
 	const appendSpy = vi.fn<SentencePracticeLogStore["append"]>(async (_path, record) => {
@@ -99,7 +127,7 @@ function createHarness(
 	return {
 		runtime,
 		ai,
-		generateQuestionsSpy,
+		generateSpy,
 		logStore,
 		appendSpy,
 		persistPreferences,
@@ -109,18 +137,21 @@ function createHarness(
 
 describe("SentencePracticeRuntime", () => {
 	it("completes the full practice -> grade -> auto-save -> another-round flow", async () => {
-		const { runtime, appendSpy } = createHarness();
+		const { runtime, appendSpy, generateSpy } = createHarness();
 		await runtime.generate();
 		expect(runtime.getSnapshot().phase).toBe("answering");
 		expect(runtime.getSnapshot().activeSet?.questions).toHaveLength(1);
+		const questionId = runtime.getSnapshot().activeSet!.questions[0]!.id;
 
-		runtime.setAnswer("q1", "It is a nice day for a walk.");
+		runtime.setAnswer(questionId, "It is a nice day for a walk.");
 		expect(runtime.hasAnyAnswer()).toBe(true);
-		expect(runtime.getSnapshot().answers["q1"]).toBe("It is a nice day for a walk.");
+		expect(runtime.getSnapshot().answers[questionId]).toBe("It is a nice day for a walk.");
 
 		await runtime.submitForGrading();
 		expect(runtime.getSnapshot().phase).toBe("result");
 		expect(runtime.getSnapshot().saveState).toBe("saved");
+		expect(runtime.getSnapshot().result?.averageScore).toBe(8);
+		expect(generateSpy).toHaveBeenCalledTimes(2);
 		expect(appendSpy).toHaveBeenCalledTimes(1);
 
 		runtime.startAnotherRound();
@@ -129,22 +160,52 @@ describe("SentencePracticeRuntime", () => {
 	});
 
 	it("preserves all typed answers when grading fails and supports retrying", async () => {
-		const gradeSet = vi
-			.fn<SentencePracticeAiPort["gradeSet"]>()
+		const generate = vi
+			.fn<AiService["generate"]>()
+			.mockResolvedValueOnce(aiResult(defaultGenerationPayload()))
 			.mockRejectedValueOnce(new AiError("invalid-config"))
-			.mockResolvedValueOnce(createRecord());
+			.mockResolvedValueOnce(aiResult(defaultGradingPayload()));
 
-		const { runtime } = createHarness({ ai: { gradeSet } });
+		const { runtime } = createHarness({ generate });
 		await runtime.generate();
-		runtime.setAnswer("q1", "My carefully written answer.");
+		const questionId = runtime.getSnapshot().activeSet!.questions[0]!.id;
+		runtime.setAnswer(questionId, "My carefully written answer.");
 
 		await runtime.submitForGrading();
 		expect(runtime.getSnapshot().phase).toBe("answering");
-		expect(runtime.getSnapshot().answers["q1"]).toBe("My carefully written answer.");
+		expect(runtime.getSnapshot().answers[questionId]).toBe("My carefully written answer.");
 		expect(runtime.getSnapshot().practiceError).toEqual({ kind: "ai", code: "invalid-config" });
 
 		await runtime.submitForGrading();
 		expect(runtime.getSnapshot().phase).toBe("result");
+	});
+
+	it("maps invalid AI JSON payloads to invalid-response while preserving typed answers", async () => {
+		const generate = vi
+			.fn<AiService["generate"]>()
+			.mockResolvedValueOnce(aiResult("not-json"))
+			.mockResolvedValueOnce(aiResult(defaultGenerationPayload()))
+			.mockResolvedValueOnce(aiResult(JSON.stringify({ summary: "", items: [] })));
+
+		const { runtime } = createHarness({ generate });
+		await runtime.generate();
+		expect(runtime.getSnapshot().phase).toBe("setup");
+		expect(runtime.getSnapshot().practiceError).toEqual({
+			kind: "ai",
+			code: "invalid-response",
+		});
+
+		await runtime.generate();
+		const questionId = runtime.getSnapshot().activeSet!.questions[0]!.id;
+		runtime.setAnswer(questionId, "Keep my answer.");
+
+		await runtime.submitForGrading();
+		expect(runtime.getSnapshot().phase).toBe("answering");
+		expect(runtime.getSnapshot().answers[questionId]).toBe("Keep my answer.");
+		expect(runtime.getSnapshot().practiceError).toEqual({
+			kind: "ai",
+			code: "invalid-response",
+		});
 	});
 
 	it("retains graded result when auto-save fails and allows retrySave", async () => {
@@ -155,7 +216,8 @@ describe("SentencePracticeRuntime", () => {
 
 		const { runtime } = createHarness({ logStore: { append } });
 		await runtime.generate();
-		runtime.setAnswer("q1", "Answer");
+		const questionId = runtime.getSnapshot().activeSet!.questions[0]!.id;
+		runtime.setAnswer(questionId, "Answer");
 		await runtime.submitForGrading();
 
 		expect(runtime.getSnapshot().phase).toBe("result");
@@ -179,14 +241,14 @@ describe("SentencePracticeRuntime", () => {
 				records: [createRecord("rec-del")],
 				malformedCount: 1,
 			});
-		const { runtime, generateQuestionsSpy } = createHarness({ logStore: { load } });
+		const { runtime, generateSpy } = createHarness({ logStore: { load } });
 		runtime.updateConfig({
 			mode: "words",
 			wordsInput: Array.from({ length: 11 }, (_, idx) => `word${idx + 1}`).join(", "),
 		});
 
 		await runtime.generate();
-		expect(generateQuestionsSpy).not.toHaveBeenCalled();
+		expect(generateSpy).not.toHaveBeenCalled();
 		expect(runtime.getSnapshot().practiceError).toEqual({
 			kind: "vocabulary-too-many",
 			count: 11,
