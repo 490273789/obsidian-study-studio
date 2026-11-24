@@ -9,15 +9,12 @@ import type {
 	PresentedCard,
 } from "../../answerPresentationTransition";
 import { FlashcardButton } from "../../../../../core/ui/primitives/Button";
-import { autoPronunciationControl } from "../../presentation/cardPresentation";
-import { useCardPresentationDependencies } from "../../presentation/context";
 import { CardSurface } from "../../presentation/CardSurface";
-import { normalizePronunciationText } from "../../../domain/pronunciation";
 import styles from "./Practice.module.scss";
 import { SessionLayout } from "../../primitives/SessionLayout/SessionLayout";
-import { SessionToolbar } from "../../primitives/SessionToolbar";
+import { autoPronunciationControl, SessionToolbar } from "../../primitives/SessionToolbar";
 import { sessionSurfaceFooter } from "../../primitives/SessionSurfaceFooter";
-import { useCardPresentationShortcuts } from "../../hooks/useCardPresentationShortcuts";
+import { useCardPresentationShortcuts } from "../../cardPresentationShortcuts";
 import { useFlashcardI18n } from "../../../strings/context";
 
 interface PracticeViewProps {
@@ -44,7 +41,6 @@ export const PracticeView = React.memo(function PracticeView({
 	presentedCard,
 }: PracticeViewProps) {
 	const { t } = useFlashcardI18n();
-	const { pronunciationRuntime } = useCardPresentationDependencies();
 	const { answerVisible: showAnswer, pronunciationWord } = cardPresentation;
 
 	const handleReveal = () => {
@@ -63,13 +59,6 @@ export const PracticeView = React.memo(function PracticeView({
 		void transition.act({ kind: "practice-previous", reference: session.reference });
 	};
 
-	const handlePronounce = () => {
-		if (!pronunciationWord) return;
-		const normalized = normalizePronunciationText(pronunciationWord);
-		if (!normalized) return;
-		void pronunciationRuntime.speak(normalized, "manual");
-	};
-
 	const handleToggleAutoPronunciation = () => {
 		void transition.act({
 			kind: "card-toggle-auto-pronunciation",
@@ -79,33 +68,7 @@ export const PracticeView = React.memo(function PracticeView({
 
 	const currentCard = session.currentCard;
 
-	const shortcutRootRef = useCardPresentationShortcuts(
-		{
-			mode: "practice",
-			answerVisible: showAnswer,
-			canPrevious: session.canPrevious,
-			busy: isTransitioning,
-		},
-		(intent) => {
-			switch (intent.kind) {
-				case "reveal":
-					handleReveal();
-					break;
-				case "answer":
-					handleAnswer(intent.correct);
-					break;
-				case "previous":
-					handlePrevious();
-					break;
-				case "pronounce":
-					handlePronounce();
-					break;
-				case "close":
-					onClose();
-					break;
-			}
-		},
-	);
+	const shortcutRootRef = useCardPresentationShortcuts(transition, { onClose });
 
 	if (!currentCard) {
 		return (

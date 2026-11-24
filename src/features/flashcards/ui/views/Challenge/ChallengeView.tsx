@@ -3,11 +3,12 @@ import { memo, useCallback, useRef, useState } from "react";
 import { Check, CornerDownLeft, Lightbulb, X } from "lucide-react";
 import { FlashcardButton } from "../../../../../core/ui/primitives/Button";
 import { FlashcardInput } from "../../../../../core/ui/primitives/Input";
-import { useCardPresentationShortcuts } from "../../hooks/useCardPresentationShortcuts";
+import { useCardPresentationShortcuts } from "../../cardPresentationShortcuts";
 import type { ActiveChallengeSnapshot } from "../../../domain/sessions/sessionLifecycle";
 import { useFlashcardI18n } from "../../../strings/context";
 import type {
 	AnswerPresentationTransition,
+	CardPresentationSnapshot,
 	PresentedCard,
 } from "../../answerPresentationTransition";
 import { useSessionInputVisibility } from "../../hooks/useSessionInputVisibility";
@@ -22,6 +23,7 @@ interface ChallengeViewProps {
 	transition: AnswerPresentationTransition;
 	isTransitioning: boolean;
 	cardMotion?: CardMotion;
+	cardPresentation: CardPresentationSnapshot;
 	onClose: () => void;
 	presentedCard: PresentedCard;
 }
@@ -35,18 +37,18 @@ const ChallengeQuestion = memo(function ChallengeQuestion({
 	transition,
 	isTransitioning,
 	cardMotion,
+	cardPresentation,
 	onClose,
 	presentedCard,
 }: ChallengeViewProps) {
 	const { t } = useFlashcardI18n();
-	const [answerVisible, setAnswerVisible] = useState(false);
 	const [input, setInput] = useState("");
 	const inputRef = useRef<HTMLInputElement>(null);
 	const viewRef = useRef<HTMLDivElement>(null);
 	const isSpelling = session.questionMode === "spelling";
 	const feedback = session.feedback;
 	const isFeedback = session.phase === "feedback";
-	const showAnswer = isFeedback || (!isSpelling && answerVisible);
+	const showAnswer = isFeedback || (!isSpelling && cardPresentation.answerVisible);
 
 	const { keepInputVisible, handleInputBlur } = useSessionInputVisibility(
 		inputRef,
@@ -86,31 +88,7 @@ const ChallengeQuestion = memo(function ChallengeQuestion({
 		await transition.act({ kind: "challenge-continue", reference: session.reference });
 	}, [isFeedback, transition, session.reference]);
 
-	const shortcutRootRef = useCardPresentationShortcuts(
-		{
-			mode: "challenge",
-			phase: isFeedback ? "feedback" : "question",
-			questionMode: session.questionMode,
-			answerVisible: showAnswer,
-			busy: isTransitioning,
-		},
-		(intent) => {
-			switch (intent.kind) {
-				case "reveal":
-					setAnswerVisible(true);
-					break;
-				case "answer":
-					void answer(intent.correct);
-					break;
-				case "continue":
-					void continueAfterFeedback();
-					break;
-				case "close":
-					onClose();
-					break;
-			}
-		},
-	);
+	const shortcutRootRef = useCardPresentationShortcuts(transition, { onClose });
 
 	const attachRoot = useCallback(
 		(node: HTMLDivElement | null) => {
@@ -207,7 +185,12 @@ const ChallengeQuestion = memo(function ChallengeQuestion({
 						sessionSurfaceFooter({
 							busy: isTransitioning,
 							answerVisible: showAnswer,
-							onReveal: () => setAnswerVisible(true),
+							onReveal: () => {
+								void transition.act({
+									kind: "card-reveal",
+									reference: session.reference,
+								});
+							},
 							revealLabel: t("challenge.showAnswer"),
 							shortcutLabel: t("common.space"),
 							children: (

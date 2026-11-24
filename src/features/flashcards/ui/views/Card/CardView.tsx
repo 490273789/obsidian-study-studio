@@ -6,7 +6,6 @@ import { cls } from "../../../../../core/shared/classNames";
 import type { RatingButton, StudyRating } from "../../../../../core/shared/types";
 import { getLocalizedRatingButtons } from "../../../strings";
 import type { ActiveStudySnapshot } from "../../../domain/sessions/sessionLifecycle";
-import { normalizePronunciationText } from "../../../domain/pronunciation";
 import type {
 	AnswerPresentationTransition,
 	CardPresentationSnapshot,
@@ -14,13 +13,11 @@ import type {
 } from "../../answerPresentationTransition";
 import { FlashcardButton } from "../../../../../core/ui/primitives/Button";
 import { SessionLayout } from "../../primitives/SessionLayout/SessionLayout";
-import { SessionToolbar } from "../../primitives/SessionToolbar";
+import { autoPronunciationControl, SessionToolbar } from "../../primitives/SessionToolbar";
 import { sessionSurfaceFooter } from "../../primitives/SessionSurfaceFooter";
 import { SessionTimer } from "../../../../../core/ui/primitives/SessionTimer";
-import { useCardPresentationShortcuts } from "../../hooks/useCardPresentationShortcuts";
+import { useCardPresentationShortcuts } from "../../cardPresentationShortcuts";
 import { useFlashcardI18n } from "../../../strings/context";
-import { autoPronunciationControl } from "../../presentation/cardPresentation";
-import { useCardPresentationDependencies } from "../../presentation/context";
 import { CardSurface } from "../../presentation/CardSurface";
 import styles from "./CardView.module.scss";
 
@@ -58,7 +55,6 @@ export const CardView = React.memo(function CardView({
 	presentedCard,
 }: CardViewProps) {
 	const { t, language } = useFlashcardI18n();
-	const { pronunciationRuntime } = useCardPresentationDependencies();
 	const { answerVisible: showAnswer, pronunciationWord } = cardPresentation;
 
 	const handleRate = async (rating: StudyRating) => {
@@ -81,13 +77,6 @@ export const CardView = React.memo(function CardView({
 		});
 	};
 
-	const handlePronounce = () => {
-		if (!pronunciationWord) return;
-		const normalized = normalizePronunciationText(pronunciationWord);
-		if (!normalized) return;
-		void pronunciationRuntime.speak(normalized, "manual");
-	};
-
 	const handlePrevious = async () => {
 		const outcome = await transition.act({
 			kind: "study-previous",
@@ -101,33 +90,11 @@ export const CardView = React.memo(function CardView({
 	const currentCard = session.currentCard;
 	const ratingButtons = useMemo(() => getLocalizedRatingButtons(language), [language]);
 
-	const shortcutRootRef = useCardPresentationShortcuts(
-		{
-			mode: "study",
-			answerVisible: showAnswer,
-			canPrevious: session.canPrevious,
-			busy: isTransitioning,
-		},
-		(intent) => {
-			switch (intent.kind) {
-				case "reveal":
-					handleReveal();
-					break;
-				case "rate":
-					void handleRate(intent.rating);
-					break;
-				case "previous":
-					void handlePrevious();
-					break;
-				case "pronounce":
-					handlePronounce();
-					break;
-				case "close":
-					onClose();
-					break;
-			}
-		},
-	);
+	const shortcutRootRef = useCardPresentationShortcuts(transition, {
+		onClose,
+		onStudyComplete: onComplete,
+		onStudyUndone: () => new Notice(t("study.undone")),
+	});
 
 	// Check if session is complete
 	if (!currentCard) {

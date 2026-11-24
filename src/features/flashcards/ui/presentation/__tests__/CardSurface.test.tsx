@@ -4,7 +4,8 @@ import type { PresentedCard, PresentedCardKind } from "../../answerPresentationT
 import type { ChallengeQuestionMode } from "../../../domain/sessions/challengeSessionEngine";
 import { CardSurface } from "../CardSurface";
 import { CardAnswerSection, CardQuestionPanel } from "../CardPanels";
-import { CardPresentationStack } from "../CardPresentationStack";
+
+const contextMenuHandler = vi.hoisted(() => vi.fn());
 
 vi.mock("obsidian", () => ({ Component: class Component {} }));
 vi.mock("../../../strings/context", () => ({
@@ -14,6 +15,7 @@ vi.mock("../context", () => ({
 	useCardPresentationDependencies: () => ({
 		markdownRenderer: vi.fn(),
 		pronunciationRuntime: { stop: vi.fn() },
+		onCardContextMenu: contextMenuHandler,
 	}),
 }));
 
@@ -42,6 +44,7 @@ interface SurfaceInput {
 	kind: PresentedCardKind;
 	answerVisible: boolean;
 	questionMode?: ChallengeQuestionMode;
+	pronunciationWord?: string | null;
 	children?: React.ReactNode;
 	overrides?: Partial<PresentedCard>;
 }
@@ -53,17 +56,25 @@ function surface(input: SurfaceInput) {
 			...input.overrides,
 		}),
 		answerVisible: input.answerVisible,
-		pronunciationWord: null,
+		pronunciationWord: input.pronunciationWord ?? null,
 		children: input.children,
-	}) as React.ReactElement<{ children: React.ReactNode }>;
-	expect(rendered.type).toBe(CardPresentationStack);
+	}) as React.ReactElement<{
+		className?: string;
+		onContextMenu?: unknown;
+		children: React.ReactNode;
+	}>;
+	expect(rendered.type).toBe("div");
+	expect(rendered.props.className).toBe("flashcard-card-stack");
+	expect(rendered.props.onContextMenu).toBe(contextMenuHandler);
 	const children = React.Children.toArray(rendered.props.children) as React.ReactElement[];
 	const question = children.find((child) => child.type === CardQuestionPanel) as
-		| React.ReactElement<{ block: { label: string; content: string } }>
+		| React.ReactElement<{
+				block: { label: string; content: string; pronunciationWord: string | null };
+		  }>
 		| undefined;
 	const answer = children.find((child) => child.type === CardAnswerSection) as
 		| React.ReactElement<{
-				answer: { content: string };
+				answer: { content: string; pronunciationWord: string | null };
 				explanation: { content: string } | null;
 		  }>
 		| undefined;
@@ -131,5 +142,35 @@ describe("CardSurface", () => {
 		});
 		expect(revealed.questionLabel).toBe("common.question");
 		expect(revealed.answer?.content).toBe("front");
+	});
+
+	it("places pronunciationWord on the exposed side and omits empty pronunciation or explanation", () => {
+		const normal = surface({
+			kind: "study",
+			answerVisible: true,
+			pronunciationWord: "front",
+		});
+		expect(normal.question?.pronunciationWord).toBe("front");
+		expect(normal.answer?.pronunciationWord).toBeNull();
+
+		const reversed = surface({
+			kind: "study",
+			answerVisible: true,
+			pronunciationWord: "front",
+			overrides: { direction: "reversed" },
+		});
+		expect(reversed.question?.pronunciationWord).toBeNull();
+		expect(reversed.question?.content).toBe("back");
+		expect(reversed.answer?.content).toBe("front");
+		expect(reversed.answer?.pronunciationWord).toBe("front");
+
+		const emptyWordAndExplanation = surface({
+			kind: "study",
+			answerVisible: true,
+			pronunciationWord: "",
+			overrides: { card: { ...card, explanation: "" } },
+		});
+		expect(emptyWordAndExplanation.question?.pronunciationWord).toBeNull();
+		expect(emptyWordAndExplanation.explanation).toBeNull();
 	});
 });

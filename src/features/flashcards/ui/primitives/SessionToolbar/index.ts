@@ -1,1 +1,1 @@
-export { SessionToolbar } from "./SessionToolbar";
+export { autoPronunciationControl, SessionToolbar } from "./SessionToolbar";

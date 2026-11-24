@@ -282,6 +282,7 @@ function resolveActivePage(
 					context.answerPresentation.snapshot.activity.kind === "transitioning"
 				}
 				cardMotion={context.answerPresentation.snapshot.cardMotion}
+				cardPresentation={context.answerPresentation.snapshot.cardPresentation}
 				onClose={() => void context.shell.exit(session.reference)}
 			/>
 		));

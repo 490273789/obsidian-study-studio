@@ -1,8 +1,14 @@
 import React from "react";
 import { MarkdownContent, PronounceableMarkdown } from "../primitives/Markdown";
 import { useFlashcardI18n } from "../../strings/context";
-import type { CardPresentationBlock } from "./cardPresentation";
+import type { TranslationKey } from "../../strings";
 import { useCardPresentationDependencies } from "./context";
+
+export interface CardPresentationBlock {
+	readonly label: TranslationKey;
+	readonly content: string;
+	readonly pronunciationWord: string | null;
+}
 
 interface CardPanelProps {
 	block: CardPresentationBlock;

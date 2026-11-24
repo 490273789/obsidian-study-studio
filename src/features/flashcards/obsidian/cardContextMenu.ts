@@ -1,7 +1,6 @@
-import { useCallback } from "react";
 import { Menu, Notice } from "obsidian";
-import { useFlashcardI18n } from "../../strings/context";
-import { copyTextToClipboard } from "../../../../core/shared/clipboard";
+import { copyTextToClipboard } from "../../../core/shared/clipboard";
+import type { TranslationKey } from "../strings";
 
 /**
  * Extracts card text while stripping the label badge text (e.g., "问题", "答案", "解释").
@@ -33,8 +32,6 @@ export function extractCleanCardText(cardElement: HTMLElement): string {
 	}
 	return fullText;
 }
-
-import type { TranslationKey } from "../../strings";
 
 interface CardContextMenuContext {
 	t: (key: TranslationKey) => string;
@@ -140,19 +137,4 @@ export function handleCardContextMenu(
 	}
 
 	menu.showAtMouseEvent(event.nativeEvent);
-}
-
-/**
- * Provides a context menu for flashcard stack items, allowing users to copy
- * selected text or copy the entire card section to the clipboard.
- */
-export function useCardContextMenu() {
-	const { t } = useFlashcardI18n();
-
-	return useCallback(
-		(event: React.MouseEvent) => {
-			handleCardContextMenu(event, { t });
-		},
-		[t],
-	);
 }

@@ -1,14 +1,15 @@
 import React from "react";
-import type { PresentedCard } from "../answerPresentationTransition";
+import type { CardDirection, FlashCard } from "../../../../core/shared/types";
+import { getDisplayCardContent } from "../../domain/cards/cardDisplay";
 import type { TranslationKey } from "../../strings";
-import { CardAnswerSection, CardQuestionPanel } from "./CardPanels";
-import { CardPresentationStack } from "./CardPresentationStack";
-import { deriveCardPresentation } from "./cardPresentation";
+import type { PresentedCard } from "../answerPresentationTransition";
+import { CardAnswerSection, type CardPresentationBlock, CardQuestionPanel } from "./CardPanels";
+import { useCardPresentationDependencies } from "./context";
 
 interface CardSurfaceProps {
 	/** The encounter resolved by `AnswerPresentationTransition`. */
 	readonly presented: PresentedCard;
-	/** Answer visibility is owned per mode: transition for study/practice, view for challenge/spelling. */
+	/** Answer visibility owned by `AnswerPresentationTransition`. */
 	readonly answerVisible: boolean;
 	readonly pronunciationWord?: string | null;
 	/** Mode-specific feedback, input, or extra panels rendered inside the encounter stack. */
@@ -22,6 +23,7 @@ export const CardSurface: React.FC<CardSurfaceProps> = ({
 	pronunciationWord,
 	children,
 }) => {
+	const { onCardContextMenu } = useCardPresentationDependencies();
 	const spelled = presented.kind === "spelling";
 	const model = deriveCardPresentation({
 		card: presented.card,
@@ -32,7 +34,11 @@ export const CardSurface: React.FC<CardSurfaceProps> = ({
 	});
 
 	return (
-		<CardPresentationStack key={presented.presentationKey}>
+		<div
+			key={presented.presentationKey}
+			className="flashcard-card-stack"
+			onContextMenu={onCardContextMenu}
+		>
 			<CardQuestionPanel block={model.question} sourcePath={presented.card.sourceFile} />
 			{model.answer ? (
 				<CardAnswerSection
@@ -42,9 +48,56 @@ export const CardSurface: React.FC<CardSurfaceProps> = ({
 				/>
 			) : null}
 			{children}
-		</CardPresentationStack>
+		</div>
 	);
 };
+
+function deriveCardPresentation(input: {
+	readonly card: Pick<FlashCard, "front" | "back" | "explanation"> | null;
+	readonly direction: CardDirection;
+	readonly answerVisible: boolean;
+	readonly questionLabel: TranslationKey;
+	readonly pronunciationWord: string | null;
+}): {
+	readonly question: CardPresentationBlock;
+	readonly answer: CardPresentationBlock | null;
+	readonly explanation: CardPresentationBlock | null;
+} {
+	const card = input.card;
+	if (!card) {
+		return {
+			question: { label: input.questionLabel, content: "", pronunciationWord: null },
+			answer: null,
+			explanation: null,
+		};
+	}
+
+	const content = getDisplayCardContent(card, input.direction);
+	const word = input.pronunciationWord ? input.pronunciationWord : null;
+
+	return {
+		question: {
+			label: input.questionLabel,
+			content: content.prompt,
+			pronunciationWord: input.direction === "normal" ? word : null,
+		},
+		answer: input.answerVisible
+			? {
+					label: "common.answer",
+					content: content.answer,
+					pronunciationWord: input.direction === "reversed" ? word : null,
+				}
+			: null,
+		explanation:
+			input.answerVisible && content.explanation
+				? {
+						label: "common.explanation",
+						content: content.explanation,
+						pronunciationWord: null,
+					}
+				: null,
+	};
+}
 
 /** Spelling shows the meaning and spells the word; challenge spelling labels its prompt. */
 function questionLabelFor(presented: PresentedCard): TranslationKey {

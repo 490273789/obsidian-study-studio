@@ -1,14 +1,13 @@
 import React from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { MarkdownContent, PronounceableMarkdown } from "../../primitives/Markdown";
-import type { CardPresentationBlock } from "../cardPresentation";
 import {
 	CardAnswerPanel,
 	CardAnswerSection,
 	CardExplanationPanel,
 	CardQuestionPanel,
+	type CardPresentationBlock,
 } from "../CardPanels";
-import { CardPresentationStack } from "../CardPresentationStack";
 
 const deps = vi.hoisted(() => ({
 	markdownRenderer: vi.fn(),
@@ -21,9 +20,6 @@ vi.mock("../../../strings/context", () => ({
 }));
 vi.mock("../context", () => ({
 	useCardPresentationDependencies: () => deps,
-}));
-vi.mock("../../hooks/useCardContextMenu", () => ({
-	useCardContextMenu: () => "context-menu-handler",
 }));
 
 type BlockElement = React.ReactElement<{ block: CardPresentationBlock }>;
@@ -107,16 +103,5 @@ describe("card presentation panels", () => {
 		const [label, body] = childrenOf(tree.props.children);
 		expect((label as TextElement).props.children).toBe("common.explanation");
 		expect((body as React.ReactElement<{ content: string }>).props.content).toBe("why");
-	});
-
-	it("keeps the card stack wrapper and context menu in the stack primitive", () => {
-		const tree = CardPresentationStack({ children: "card" }) as React.ReactElement<{
-			className: string;
-			onContextMenu: unknown;
-			children: React.ReactNode;
-		}>;
-		expect(tree.props.className).toBe("flashcard-card-stack");
-		expect(tree.props.onContextMenu).toBe("context-menu-handler");
-		expect(tree.props.children).toBe("card");
 	});
 });

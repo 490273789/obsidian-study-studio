@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import {
 	bindCardPresentationShortcuts,
+	bindTransitionCardShortcuts,
 	type CardShortcutIntent,
 	type CardShortcutState,
 } from "../cardPresentationShortcuts";
+import type {
+	AnswerPresentationSnapshot,
+	AnswerPresentationTransition,
+} from "../answerPresentationTransition";
 
 // Native EventTarget supplies cancellation/listener semantics; this small tree
 // supplies only the DOM ownership, selectors and bubbling needed by the binding.
@@ -614,5 +619,211 @@ describe("card presentation shortcuts", () => {
 		expect(test.root.getAttribute("tabindex")).toBe("0");
 		cleanup();
 		expect(test.root.getAttribute("tabindex")).toBe("0");
+	});
+});
+
+describe("bindTransitionCardShortcuts", () => {
+	function setupTransition(initial: AnswerPresentationSnapshot) {
+		let snapshot = initial;
+		const doc = new TestDocument();
+		const root = doc.body.append(new TestElement(doc));
+		const act = vi
+			.fn<AnswerPresentationTransition["act"]>()
+			.mockResolvedValue({ kind: "applied", studyCompleted: false });
+		const pronounce = vi.fn();
+		const transition: AnswerPresentationTransition = {
+			getSnapshot: () => snapshot,
+			subscribe: () => () => {},
+			act,
+			pronounce,
+			setWordLearningDecks: vi.fn(),
+		};
+		const callbacks = {
+			onClose: vi.fn(),
+			onStudyComplete: vi.fn(),
+			onStudyUndone: vi.fn(),
+		};
+		const cleanup = bindTransitionCardShortcuts(
+			root as unknown as HTMLElement,
+			transition,
+			callbacks,
+		);
+		return {
+			root,
+			act,
+			pronounce,
+			callbacks,
+			setSnapshot: (next: AnswerPresentationSnapshot) => {
+				snapshot = next;
+			},
+			cleanup,
+		};
+	}
+
+	function snap(
+		lifecycle: AnswerPresentationSnapshot["lifecycle"],
+		answerVisible: boolean,
+	): AnswerPresentationSnapshot {
+		return {
+			cardMotion: null,
+			lifecycle,
+			presentedCard: null,
+			cardPresentation: {
+				answerVisible,
+				autoPronunciationEnabled: false,
+				pronunciationEnabled: true,
+				pronunciationWord: "hello",
+			},
+			activity: { kind: "idle" },
+			spellingFeedback: null,
+		};
+	}
+
+	it("dispatches study shortcuts directly to transition and callbacks", async () => {
+		const ref = { kind: "active" as const, mode: "study" as const, revision: 1, key: "s" };
+		const studyLifecycle = {
+			kind: "active" as const,
+			mode: "study" as const,
+			revision: 1,
+			reference: ref,
+			originDeck: { id: "d", name: "D" },
+			startTime: 0,
+			currentCard: {
+				identity: "c1",
+				currentDeckId: "d",
+				front: "f",
+				back: "b",
+				sourceFile: "d.md",
+				indexInFile: 0,
+			},
+			progress: { current: 1, completed: 0, total: 2, percent: 0, label: "1/2" },
+			answerEventCount: 0,
+			direction: "normal" as const,
+			canPrevious: true,
+		};
+		const test = setupTransition(snap(studyLifecycle, false));
+
+		test.root.emit("keydown", { code: "Space" });
+		expect(test.act).toHaveBeenLastCalledWith({ kind: "card-reveal", reference: ref });
+
+		test.root.emit("keydown", { code: "KeyR" });
+		expect(test.pronounce).toHaveBeenCalledOnce();
+
+		test.setSnapshot(snap(studyLifecycle, true));
+		test.act.mockResolvedValueOnce({ kind: "applied", studyCompleted: true });
+		test.root.emit("keydown", { code: "Digit3" });
+		expect(test.act).toHaveBeenLastCalledWith({
+			kind: "study-answer",
+			reference: ref,
+			rating: 3,
+		});
+		await Promise.resolve();
+		expect(test.callbacks.onStudyComplete).toHaveBeenCalledOnce();
+
+		test.act.mockResolvedValueOnce({ kind: "applied", studyCompleted: false });
+		test.root.emit("keydown", { code: "KeyZ" });
+		expect(test.act).toHaveBeenLastCalledWith({ kind: "study-previous", reference: ref });
+		await Promise.resolve();
+		expect(test.callbacks.onStudyUndone).toHaveBeenCalledOnce();
+
+		test.root.emit("keydown", { code: "Escape" });
+		expect(test.callbacks.onClose).toHaveBeenCalledOnce();
+		test.cleanup();
+	});
+
+	it("dispatches practice and challenge shortcuts directly to transition", () => {
+		const practiceRef = {
+			kind: "active" as const,
+			mode: "practice" as const,
+			revision: 1,
+			key: "p",
+		};
+		const practiceLifecycle = {
+			kind: "active" as const,
+			mode: "practice" as const,
+			revision: 1,
+			reference: practiceRef,
+			originDeck: { id: "d", name: "D" },
+			startTime: 0,
+			currentCard: {
+				identity: "c1",
+				currentDeckId: "d",
+				front: "f",
+				back: "b",
+				sourceFile: "d.md",
+				indexInFile: 0,
+			},
+			progress: { current: 1, completed: 0, total: 2, percent: 0, label: "1/2" },
+			answerEventCount: 0,
+			direction: "normal" as const,
+			canPrevious: true,
+		};
+		const test = setupTransition(snap(practiceLifecycle, true));
+		test.root.emit("keydown", { code: "KeyO" });
+		expect(test.act).toHaveBeenLastCalledWith({
+			kind: "practice-answer",
+			reference: practiceRef,
+			correct: true,
+		});
+		test.root.emit("keydown", { code: "Backspace" });
+		expect(test.act).toHaveBeenLastCalledWith({
+			kind: "practice-previous",
+			reference: practiceRef,
+		});
+
+		const challengeRef = {
+			kind: "active" as const,
+			mode: "challenge" as const,
+			revision: 2,
+			key: "c",
+		};
+		const challengeBase = {
+			kind: "active" as const,
+			mode: "challenge" as const,
+			revision: 2,
+			reference: challengeRef,
+			originDeck: { id: "d", name: "D" },
+			sourceDeck: { id: "d", name: "D" },
+			startTime: 0,
+			currentCard: practiceLifecycle.currentCard,
+			progress: practiceLifecycle.progress,
+			answerEventCount: 0,
+			questionMode: "normal" as const,
+			phase: "question" as const,
+			feedback: null,
+			removedCardCount: 0,
+			roundProgress: {
+				level: 1,
+				totalLevels: 1,
+				passedInLevel: 0,
+				currentLevelTotal: 1,
+				completedAcrossRound: 0,
+				totalAcrossRound: 1,
+			},
+		};
+		test.setSnapshot(snap(challengeBase, false));
+		test.root.emit("keydown", { code: "Space" });
+		expect(test.act).toHaveBeenLastCalledWith({
+			kind: "card-reveal",
+			reference: challengeRef,
+		});
+
+		test.setSnapshot(snap(challengeBase, true));
+		test.root.emit("keydown", { code: "KeyX" });
+		expect(test.act).toHaveBeenLastCalledWith({
+			kind: "challenge-answer",
+			reference: challengeRef,
+			correct: false,
+		});
+
+		test.setSnapshot(
+			snap({ ...challengeBase, phase: "feedback", feedback: { correct: false } }, true),
+		);
+		test.root.emit("keydown", { code: "Enter" });
+		expect(test.act).toHaveBeenLastCalledWith({
+			kind: "challenge-continue",
+			reference: challengeRef,
+		});
+		test.cleanup();
 	});
 });

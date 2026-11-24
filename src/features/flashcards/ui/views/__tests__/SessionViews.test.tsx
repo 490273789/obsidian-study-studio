@@ -83,22 +83,20 @@ vi.mock("react", async (original) => ({
 	useCallback: (callback: unknown) => callback,
 	useId: () => "spelling-feedback",
 	useEffect: () => {},
+	useLayoutEffect: () => {},
 	useRef: () => ({ current: null }),
 }));
 vi.mock("obsidian", () => ({ Notice: vi.fn() }));
 vi.mock("../../../strings/context", () => ({
 	useFlashcardI18n: () => ({ language: "en", t: (key: string) => key }),
 }));
-vi.mock("../../hooks/useCardContextMenu", () => ({ useCardContextMenu: () => vi.fn() }));
 const presentation = vi.hoisted(() => ({
 	markdownRenderer: vi.fn(),
 	pronunciationRuntime: { stop: vi.fn(), speak: vi.fn() },
+	onCardContextMenu: vi.fn(),
 }));
 vi.mock("../../presentation/context", () => ({
 	useCardPresentationDependencies: () => presentation,
-}));
-vi.mock("../../hooks/useCardPresentationShortcuts", () => ({
-	useCardPresentationShortcuts: () => ({ current: null }),
 }));
 
 beforeEach(() => {
@@ -289,6 +287,7 @@ function fixture() {
 		.mockResolvedValue({ kind: "applied", studyCompleted: false });
 	const transition: AnswerPresentationTransition = {
 		act,
+		pronounce: vi.fn(),
 		getSnapshot: () => {
 			throw new Error("View must use its presented snapshot");
 		},
@@ -772,12 +771,22 @@ describe("spelling retrieval and correction", () => {
 	});
 });
 
-type ChallengeViewProps = Omit<React.ComponentProps<typeof ChallengeView>, "presentedCard"> & {
+type ChallengeViewProps = Omit<
+	React.ComponentProps<typeof ChallengeView>,
+	"presentedCard" | "cardPresentation"
+> & {
 	presentedCard?: PresentedCard;
+	cardPresentation?: React.ComponentProps<typeof ChallengeView>["cardPresentation"];
 };
 function renderChallenge(props: ChallengeViewProps): React.ReactNode {
 	const withCard = {
 		...props,
+		cardPresentation: props.cardPresentation ?? {
+			answerVisible: false,
+			autoPronunciationEnabled: false,
+			pronunciationEnabled: false,
+			pronunciationWord: null,
+		},
 		presentedCard: props.presentedCard ?? presentedCardFor(props.session),
 	};
 	const wrapper = renderMemo(ChallengeView, withCard) as React.ReactElement<
@@ -788,11 +797,12 @@ function renderChallenge(props: ChallengeViewProps): React.ReactNode {
 
 describe("challenge questions and feedback", () => {
 	it("binds the presentation key and requests entry focus only for spelling questions", () => {
-		const { common } = fixture();
+		const { common, cardPresentation } = fixture();
 		for (const questionMode of ["normal", "spelling"] as const) {
 			for (const phase of ["question", "feedback"] as const) {
 				const props = {
 					...common,
+					cardPresentation,
 					session: { ...challenge, questionMode, phase },
 					presentedCard: presentedCardFor(
 						{ ...challenge, questionMode, phase },
@@ -822,9 +832,9 @@ describe("challenge questions and feedback", () => {
 		expect(markdown(tree)).toEqual(["front"]);
 	});
 	it.each(["normal", "reversed"] as const)(
-		"reveals the %s answer locally, then dispatches a result without edit tools",
+		"reveals the %s answer through transition, then dispatches a result without edit tools",
 		async (questionMode) => {
-			const { act, common } = fixture();
+			const { act, common, cardPresentation } = fixture();
 			const props = { ...common, session: { ...challenge, questionMode } };
 			let tree = renderChallenge(props);
 			expect(markdown(tree)).toEqual([questionMode === "normal" ? "front" : "back"]);
@@ -833,8 +843,15 @@ describe("challenge questions and feedback", () => {
 			expect(toolbar.onDelete).toBeUndefined();
 			expect(buttons(tree)).toHaveLength(1);
 			await click(buttons(tree)[0]!);
-			expect(act).not.toHaveBeenCalled();
-			tree = renderChallenge(props);
+			expect(act).toHaveBeenCalledExactlyOnceWith({
+				kind: "card-reveal",
+				reference: challenge.reference,
+			});
+			act.mockClear();
+			tree = renderChallenge({
+				...props,
+				cardPresentation: { ...cardPresentation, answerVisible: true },
+			});
 			expect(markdown(tree)).toEqual([
 				questionMode === "normal" ? "front" : "back",
 				questionMode === "normal" ? "back" : "front",
@@ -853,11 +870,12 @@ describe("challenge questions and feedback", () => {
 		},
 	);
 	it("dispatches challenge wrong answer on clicking wrong button", async () => {
-		const { act, common } = fixture();
-		const props = { ...common, session: challenge };
-		let tree = renderChallenge(props);
-		await click(buttons(tree)[0]!);
-		tree = renderChallenge(props);
+		const { act, common, cardPresentation } = fixture();
+		const tree = renderChallenge({
+			...common,
+			session: challenge,
+			cardPresentation: { ...cardPresentation, answerVisible: true },
+		});
 		const revealedButtons = buttons(tree);
 		expect(revealedButtons).toHaveLength(2);
 		await click(revealedButtons[0]!);

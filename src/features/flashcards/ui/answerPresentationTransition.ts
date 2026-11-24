@@ -1,5 +1,6 @@
 import type {
 	ActiveChallengeReference,
+	ActiveChallengeSnapshot,
 	ActivePracticeReference,
 	ActiveSpellingReference,
 	ActiveStudyReference,
@@ -14,13 +15,17 @@ import type {
 } from "../domain/sessions/sessionLifecycle";
 import type { ChallengeQuestionMode } from "../domain/sessions/challengeSessionEngine";
 import type { CardDirection, StudyRating } from "../../../core/shared/types";
+import { normalizePronunciationText } from "../domain/pronunciation";
 import type { PronunciationOutcome, PronunciationRuntime } from "../domain/pronunciation/types";
 import { extractSpellingWord } from "../domain/cards/spellingWord";
 
 export type AnswerPresentationAction =
 	| {
 			readonly kind: "card-reveal";
-			readonly reference: ActiveStudyReference | ActivePracticeReference;
+			readonly reference:
+				| ActiveStudyReference
+				| ActivePracticeReference
+				| ActiveChallengeReference;
 	  }
 	| {
 			readonly kind: "card-toggle-auto-pronunciation";
@@ -123,6 +128,7 @@ export interface AnswerPresentationTransition {
 	getSnapshot(): AnswerPresentationSnapshot;
 	subscribe(listener: () => void): () => void;
 	act(action: AnswerPresentationAction): Promise<AnswerPresentationOutcome>;
+	pronounce(): void;
 	setWordLearningDecks(decks: Readonly<Record<string, boolean>>): void;
 }
 
@@ -210,6 +216,14 @@ class DefaultAnswerPresentationTransition implements AnswerPresentationTransitio
 		}
 		this.autoPronounceCard();
 		this.publish();
+	}
+
+	pronounce(): void {
+		const word = this.getCardPresentation().pronunciationWord;
+		if (!word || !this.pronunciationRuntime) return;
+		const normalized = normalizePronunciationText(word);
+		if (!normalized) return;
+		void this.pronunciationRuntime.speak(normalized, "manual");
 	}
 
 	subscribe(listener: () => void): () => void {
@@ -403,8 +417,33 @@ class DefaultAnswerPresentationTransition implements AnswerPresentationTransitio
 			{ kind: "card-reveal" | "card-toggle-auto-pronunciation" }
 		>,
 	): AnswerPresentationOutcome {
-		const current = getSessionCard(this.presentedLifecycle);
-		if (!current) return { kind: "rejected", reason: "action-not-available" };
+		if (action.kind === "card-toggle-auto-pronunciation") {
+			const current = getSessionCard(this.presentedLifecycle);
+			if (!current) return { kind: "rejected", reason: "action-not-available" };
+			const reference = this.latestLifecycle.reference;
+			if (
+				action.reference.mode !== current.mode ||
+				action.reference.key !== reference.key ||
+				action.reference.revision !== reference.revision
+			) {
+				return { kind: "rejected", reason: "stale-reference" };
+			}
+			this.autoPronunciationEnabled = !this.autoPronunciationEnabled;
+			this.autoPronunciationAttempted = false;
+			if (!this.autoPronunciationEnabled) this.pronunciationRuntime?.stop();
+			this.autoPronounceCard();
+			this.publish();
+			return { kind: "applied", studyCompleted: false };
+		}
+
+		const current = getRevealableCard(this.presentedLifecycle);
+		if (
+			!current ||
+			(current.mode === "challenge" &&
+				(current.questionMode === "spelling" || current.phase === "feedback"))
+		) {
+			return { kind: "rejected", reason: "action-not-available" };
+		}
 		const reference = this.latestLifecycle.reference;
 		if (
 			action.reference.mode !== current.mode ||
@@ -413,13 +452,7 @@ class DefaultAnswerPresentationTransition implements AnswerPresentationTransitio
 		) {
 			return { kind: "rejected", reason: "stale-reference" };
 		}
-		if (action.kind === "card-reveal") {
-			this.answerVisible = true;
-		} else {
-			this.autoPronunciationEnabled = !this.autoPronunciationEnabled;
-			this.autoPronunciationAttempted = false;
-			if (!this.autoPronunciationEnabled) this.pronunciationRuntime?.stop();
-		}
+		this.answerVisible = true;
 		this.autoPronounceCard();
 		this.publish();
 		return { kind: "applied", studyCompleted: false };
@@ -559,11 +592,20 @@ class DefaultAnswerPresentationTransition implements AnswerPresentationTransitio
 
 	private getCardPresentation(): CardPresentationSnapshot {
 		const current = getSessionCard(this.presentedLifecycle);
+		const revealable = getRevealableCard(this.presentedLifecycle);
+		const challengeFeedback =
+			revealable?.mode === "challenge" && revealable.phase === "feedback";
+		const challengeSpellingQuestion =
+			revealable?.mode === "challenge" &&
+			revealable.questionMode === "spelling" &&
+			revealable.phase === "question";
 		const pronunciationEnabled = Boolean(
 			current && this.wordLearningDecks[current.currentCard.currentDeckId],
 		);
 		return {
-			answerVisible: current !== null && this.answerVisible,
+			answerVisible:
+				challengeFeedback ||
+				(revealable !== null && !challengeSpellingQuestion && this.answerVisible),
 			autoPronunciationEnabled: current !== null && this.autoPronunciationEnabled,
 			pronunciationEnabled,
 			pronunciationWord:
@@ -723,6 +765,15 @@ function getSessionCard(
 		: null;
 }
 
+function getRevealableCard(
+	snapshot: SessionLifecycleSnapshot,
+): ActiveStudySnapshot | ActivePracticeSnapshot | ActiveChallengeSnapshot | null {
+	return snapshot.kind === "active" &&
+		(snapshot.mode === "study" || snapshot.mode === "practice" || snapshot.mode === "challenge")
+		? snapshot
+		: null;
+}
+
 function sameCardScope(
 	previous: SessionLifecycleSnapshot,
 	next: SessionLifecycleSnapshot,
@@ -736,17 +787,31 @@ function sameCardPresentation(
 	previous: SessionLifecycleSnapshot,
 	next: SessionLifecycleSnapshot,
 ): boolean {
-	const a = getSessionCard(previous);
-	const b = getSessionCard(next);
+	const a = getRevealableCard(previous);
+	const b = getRevealableCard(next);
 	if (!a || !b) return a === b;
-	return (
-		sameCardScope(previous, next) &&
-		a.currentCard.identity === b.currentCard.identity &&
-		a.currentCard.front === b.currentCard.front &&
-		a.currentCard.back === b.currentCard.back &&
-		a.direction === b.direction &&
-		a.answerEventCount === b.answerEventCount
-	);
+	if (a.mode !== b.mode || a.reference.key !== b.reference.key) return false;
+	if (a.mode === "challenge" && b.mode === "challenge") {
+		const aAnswerCount = a.answerEventCount - (a.phase === "feedback" ? 1 : 0);
+		const bAnswerCount = b.answerEventCount - (b.phase === "feedback" ? 1 : 0);
+		return (
+			a.currentCard.identity === b.currentCard.identity &&
+			a.currentCard.front === b.currentCard.front &&
+			a.currentCard.back === b.currentCard.back &&
+			a.questionMode === b.questionMode &&
+			aAnswerCount === bAnswerCount
+		);
+	}
+	if (a.mode !== "challenge" && b.mode !== "challenge") {
+		return (
+			a.currentCard.identity === b.currentCard.identity &&
+			a.currentCard.front === b.currentCard.front &&
+			a.currentCard.back === b.currentCard.back &&
+			a.direction === b.direction &&
+			a.answerEventCount === b.answerEventCount
+		);
+	}
+	return false;
 }
 
 function isIncorrectSpellingFeedback(feedback: SpellingLifecycleFeedback): boolean {

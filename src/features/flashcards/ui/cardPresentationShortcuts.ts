@@ -1,4 +1,15 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import type { StudyRating } from "../../../core/shared/types";
+import type {
+	AnswerPresentationSnapshot,
+	AnswerPresentationTransition,
+} from "./answerPresentationTransition";
+
+export interface TransitionShortcutCallbacks {
+	readonly onClose: () => void;
+	readonly onStudyComplete?: () => void;
+	readonly onStudyUndone?: () => void;
+}
 
 export type CardShortcutState = (
 	| {
@@ -187,4 +198,137 @@ function interpret(state: CardShortcutState, code: string): CardShortcutIntent |
 	if (code === "Digit2" || code === "Numpad2" || code === "KeyO" || code === "Space")
 		return { kind: "answer", correct: true };
 	return null;
+}
+
+function shortcutStateFromSnapshot(snapshot: AnswerPresentationSnapshot): CardShortcutState {
+	const busy = snapshot.activity.kind === "transitioning";
+	const { lifecycle, cardPresentation } = snapshot;
+	if (lifecycle.kind !== "active") {
+		return { mode: "study", answerVisible: false, canPrevious: false, busy: true };
+	}
+	if (lifecycle.mode === "study" || lifecycle.mode === "practice") {
+		return {
+			mode: lifecycle.mode,
+			answerVisible: cardPresentation.answerVisible,
+			canPrevious: lifecycle.canPrevious,
+			busy,
+		};
+	}
+	if (lifecycle.mode === "challenge") {
+		return {
+			mode: "challenge",
+			phase: lifecycle.phase,
+			questionMode: lifecycle.questionMode,
+			answerVisible: cardPresentation.answerVisible,
+			busy,
+		};
+	}
+	return { mode: "study", answerVisible: false, canPrevious: false, busy: true };
+}
+
+/**
+ * Binds card shortcuts directly to `AnswerPresentationTransition` semantic
+ * actions so session views do not duplicate shortcut-to-transition switches.
+ */
+export function bindTransitionCardShortcuts(
+	root: HTMLElement,
+	transition: AnswerPresentationTransition,
+	callbacks: TransitionShortcutCallbacks,
+): () => void {
+	return bindCardPresentationShortcuts(
+		root,
+		() => shortcutStateFromSnapshot(transition.getSnapshot()),
+		(intent) => {
+			if (intent.kind === "close") {
+				callbacks.onClose();
+				return;
+			}
+			if (intent.kind === "pronounce") {
+				transition.pronounce();
+				return;
+			}
+			const { lifecycle } = transition.getSnapshot();
+			if (lifecycle.kind !== "active" || lifecycle.mode === "spelling") return;
+
+			if (intent.kind === "reveal") {
+				void transition.act({ kind: "card-reveal", reference: lifecycle.reference });
+				return;
+			}
+			if (intent.kind === "rate" && lifecycle.mode === "study") {
+				void transition
+					.act({
+						kind: "study-answer",
+						reference: lifecycle.reference,
+						rating: intent.rating,
+					})
+					.then((outcome) => {
+						if (outcome.kind === "applied" && outcome.studyCompleted) {
+							callbacks.onStudyComplete?.();
+						}
+					});
+				return;
+			}
+			if (intent.kind === "answer") {
+				if (lifecycle.mode === "practice") {
+					void transition.act({
+						kind: "practice-answer",
+						reference: lifecycle.reference,
+						correct: intent.correct,
+					});
+				} else if (lifecycle.mode === "challenge" && lifecycle.phase === "question") {
+					void transition.act({
+						kind: "challenge-answer",
+						reference: lifecycle.reference,
+						correct: intent.correct,
+					});
+				}
+				return;
+			}
+			if (intent.kind === "previous") {
+				if (lifecycle.mode === "study") {
+					void transition
+						.act({ kind: "study-previous", reference: lifecycle.reference })
+						.then((outcome) => {
+							if (outcome.kind === "applied") {
+								callbacks.onStudyUndone?.();
+							}
+						});
+				} else if (lifecycle.mode === "practice") {
+					void transition.act({
+						kind: "practice-previous",
+						reference: lifecycle.reference,
+					});
+				}
+				return;
+			}
+			if (
+				intent.kind === "continue" &&
+				lifecycle.mode === "challenge" &&
+				lifecycle.phase === "feedback"
+			) {
+				void transition.act({ kind: "challenge-continue", reference: lifecycle.reference });
+			}
+		},
+	);
+}
+
+/** React ref callback binding `bindTransitionCardShortcuts` to the mounted root. */
+export function useCardPresentationShortcuts(
+	transition: AnswerPresentationTransition,
+	callbacks: TransitionShortcutCallbacks,
+) {
+	const [root, setRoot] = useState<HTMLDivElement | null>(null);
+	const latest = useRef({ transition, callbacks });
+	useLayoutEffect(() => {
+		latest.current = { transition, callbacks };
+	}, [transition, callbacks]);
+	useLayoutEffect(() => {
+		if (!root) return;
+		return bindTransitionCardShortcuts(root, latest.current.transition, {
+			onClose: () => latest.current.callbacks.onClose(),
+			onStudyComplete: () => latest.current.callbacks.onStudyComplete?.(),
+			onStudyUndone: () => latest.current.callbacks.onStudyUndone?.(),
+		});
+	}, [root, transition]);
+	return setRoot;
 }

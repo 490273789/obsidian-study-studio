@@ -64,10 +64,10 @@ Pure engines and planners under `src/features/flashcards/domain/sessions/` are i
 
 - It serializes input, retains the previously presented lifecycle snapshot while an action commits and feedback/delay settles, and then publishes the next snapshot once.
 - It publishes the single `presentedCard` value (`src/features/flashcards/ui/answerPresentationTransition.ts`): the encounter identity from `GLOSSARY.md` (mode + session key + stable identity + front/back + direction/question mode + per-mode return token) plus a `presentationKey` that adds the interaction phase requiring a remount (challenge feedback). The encounter base excludes explanation and source location, so those edits re-render without starting a new encounter. Spelling keeps correction inside its encounter and starts a new one when a corrected card returns to retrieval; challenge keeps one encounter through feedback. Views never compute their own encounter keys.
-- `src/features/flashcards/ui/presentation/CardSurface.tsx` is the only card assembly: question, answer, explanation, and mode children inside one keyed stack. Study/practice pass transition-owned answer visibility; challenge answer visibility and spelling input/feedback stay in their views.
-- Its `cardPresentation` snapshot owns study/practice answer visibility and automatic pronunciation. Reveal/toggle actions carry the presented revision-bound reference; word-learning deck eligibility is updated through `setWordLearningDecks()`.
+- `src/features/flashcards/ui/presentation/CardSurface.tsx` is the only card assembly: question, answer, explanation, injected card context menu, and mode children inside one keyed stack. Study/practice/non-spelling challenge read transition-owned answer visibility; spelling input/feedback stay in their views.
+- Its `cardPresentation` snapshot owns study/practice/non-spelling challenge answer visibility, automatic pronunciation (study/practice only), and manual `pronounce()`. Reveal/toggle actions carry the presented revision-bound reference; word-learning deck eligibility is updated through `setWordLearningDecks()`.
 - A new encounter (including returning/undoing, consecutive answers on the same identity, or front/back edits) hides the answer and creates one automatic pronunciation opportunity when the word becomes visible. Explanation/source-only changes preserve visibility and do not replay. Autoplay persists across cards, resets on session/mode changes or last unsubscribe, and presentation changes follow the committed snapshot after its delay.
-- Views retain mode-specific controls, inputs, shortcuts, and transactions. Study/practice/spelling/challenge dispatch semantic actions directly through `transition.act(action)`; the transition stays the deep authority for busy rejection, card motion, auto-pronunciation, and terminal-failure reporting, while the show-answer footer is shared through `sessionSurfaceFooter`. `src/features/flashcards/ui/presentation/` owns the shared 卡片呈现 derivation and the `CardSurface` assembly; challenge feedback and spelling input render as surface children, and spelling input submission stays local. Do not reintroduce per-component timer/pending-action state or per-view encounter keys.
+- Views retain mode-specific controls and inputs, dispatching semantic actions directly through `transition.act(action)`; the transition stays the deep authority for busy rejection, card motion, answer visibility, manual/auto pronunciation, and terminal-failure reporting, while the show-answer footer is shared through `sessionSurfaceFooter`. `src/features/flashcards/ui/presentation/CardSurface.tsx` owns the shared 卡片呈现 derivation and stack assembly; challenge feedback and spelling input render as surface children, and spelling input submission stays local. Do not reintroduce per-component timer/pending-action state or per-view encounter keys.
 - Automatic pronunciation remains scoped to study/practice: those modes own the toggle, while challenge and spelling only keep their existing feedback autoplay paths. Do not extend the toggle to other modes without an explicit UI decision.
 
 ## Session persistence
@@ -77,10 +77,11 @@ See the [session persistence rule](../../.claude/rules/session-persistence.md).
 ## Card presentation shortcuts
 
 `src/features/flashcards/ui/cardPresentationShortcuts.ts` owns the study, practice,
-and challenge card shortcut interpretation, event filtering, and focus lifetime.
-`useCardPresentationShortcuts` binds a view's card surface and supplies its latest
-presented state and semantic actions. Answer transactions stay with
-`AnswerPresentationTransition`; challenge answer visibility stays with its view.
+and challenge card shortcut interpretation, event filtering, focus lifetime, and
+`bindTransitionCardShortcuts` / `useCardPresentationShortcuts` dispatch directly to
+`AnswerPresentationTransition` (reading its latest snapshot and calling `act` /
+`pronounce`). Answer transactions and challenge answer visibility stay with
+`AnswerPresentationTransition`.
 
 - Shortcuts belong to the focused card surface in its owning document. Initial
   mounting may focus an unclaimed surface; clicking ordinary card content focuses

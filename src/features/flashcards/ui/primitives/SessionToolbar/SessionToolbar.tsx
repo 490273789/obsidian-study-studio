@@ -3,7 +3,25 @@ import { Pencil, Trash2, Volume2, VolumeX, X } from "lucide-react";
 import { FlashcardButton } from "../../../../../core/ui/primitives/Button";
 import { FlashcardMenu, type FlashcardMenuItem } from "../../../../../core/ui/primitives/Menu";
 import { SessionTimer } from "../../../../../core/ui/primitives/SessionTimer";
+import type { CardPresentationSnapshot } from "../../answerPresentationTransition";
 import { useFlashcardI18n } from "../../../strings/context";
+
+/** Shared toolbar control for the study/practice auto-pronunciation toggle. */
+export function autoPronunciationControl(
+	cardPresentation: CardPresentationSnapshot,
+	onToggle: () => void,
+	enableTitle: string,
+	disableTitle: string,
+) {
+	return cardPresentation.pronunciationEnabled
+		? {
+				enabled: cardPresentation.autoPronunciationEnabled,
+				onToggle,
+				enableTitle,
+				disableTitle,
+			}
+		: undefined;
+}
 
 interface SessionToolbarProps {
 	mode: string;

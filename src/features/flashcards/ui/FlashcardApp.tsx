@@ -13,6 +13,7 @@ import type { DeckHome } from "../domain/decks/deckHome";
 import { type SessionLifecycle } from "../domain/sessions/sessionLifecycle";
 import { CardEditorModal } from "./views/Card";
 import { createTranslator } from "../strings/index";
+import { handleCardContextMenu } from "../obsidian/cardContextMenu";
 import { ConfirmDialog } from "../../../core/ui/primitives/ConfirmDialog";
 import type { CardIdentityContinuity } from "../domain/identity/cardIdentityContinuity";
 import type { PronunciationRuntime } from "../domain/pronunciation";
@@ -175,12 +176,18 @@ export const FlashcardApp: React.FC<FlashcardAppProps> = ({
 		}
 	}, [pageTransition.key]);
 
+	const handleCardMenu = useCallback(
+		(event: React.MouseEvent) => handleCardContextMenu(event, { t }),
+		[t],
+	);
+
 	return (
 		<InputVisibilityProvider host={modalHost}>
 			<ModalProvider host={modalHost}>
 				<CardPresentationProvider
 					markdownRenderer={renderMarkdown}
 					pronunciationRuntime={pronunciationRuntime}
+					onCardContextMenu={handleCardMenu}
 				>
 					<div
 						key={pageTransition.key}

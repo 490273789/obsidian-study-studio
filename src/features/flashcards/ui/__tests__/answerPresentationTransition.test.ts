@@ -1515,4 +1515,96 @@ describe("presented card encounters", () => {
 		expect(test.subject.getSnapshot().presentedCard?.direction).toBe("reversed");
 		test.unsubscribe();
 	});
+
+	it("owns challenge answer visibility across question reveal, feedback, and next encounter", async () => {
+		const initial = activeChallenge("hello", 1, { answerEventCount: 0 });
+		const lifecycle = new ScriptedLifecycle(initial);
+		const speak = vi.fn().mockResolvedValue({ status: "success", source: "local" });
+		const pronunciationRuntime = {
+			speak,
+			stop: vi.fn(),
+		} as unknown as PronunciationRuntime;
+		const transition = createAnswerPresentationTransition({
+			lifecycle,
+			clock: new FakeClock(),
+			pronunciationRuntime,
+			wordLearningDecks: { deck: true },
+		});
+		const unsubscribe = transition.subscribe(() => {});
+
+		expect(transition.getSnapshot().cardPresentation.answerVisible).toBe(false);
+		expect(await transition.act({ kind: "card-reveal", reference: initial.reference })).toEqual(
+			{
+				kind: "applied",
+				studyCompleted: false,
+			},
+		);
+		expect(transition.getSnapshot().cardPresentation.answerVisible).toBe(true);
+		expect(speak).not.toHaveBeenCalled();
+
+		// Feedback phase stays revealed even before a manual reveal.
+		const nextQuestion = activeChallenge("world", 2, {
+			questionMode: "reversed",
+			answerEventCount: 0,
+		});
+		lifecycle.publish(nextQuestion);
+		expect(transition.getSnapshot().cardPresentation.answerVisible).toBe(false);
+		lifecycle.publish({
+			...nextQuestion,
+			revision: 3,
+			phase: "feedback",
+			answerEventCount: 1,
+			feedback: { correct: false },
+		});
+		expect(transition.getSnapshot().cardPresentation.answerVisible).toBe(true);
+
+		// Spelling challenge questions reject card-reveal (they use challenge-reveal).
+		const spellingChallenge = activeChallenge("spell", 4, {
+			questionMode: "spelling",
+			phase: "question",
+			answerEventCount: 1,
+		});
+		lifecycle.publish(spellingChallenge);
+		expect(transition.getSnapshot().cardPresentation.answerVisible).toBe(false);
+		expect(
+			await transition.act({
+				kind: "card-reveal",
+				reference: spellingChallenge.reference,
+			}),
+		).toEqual({ kind: "rejected", reason: "action-not-available" });
+
+		unsubscribe();
+	});
+
+	it("speaks normalized manual pronunciation through transition.pronounce()", () => {
+		const initial = activeStudy("hello", 1, {
+			currentCard: {
+				...card("hello"),
+				front: "## **Hello   world**",
+			},
+		});
+		const lifecycle = new ScriptedLifecycle(initial);
+		const speak = vi.fn().mockResolvedValue({ status: "success", source: "local" });
+		const pronunciationRuntime = {
+			speak,
+			stop: vi.fn(),
+		} as unknown as PronunciationRuntime;
+		const transition = createAnswerPresentationTransition({
+			lifecycle,
+			clock: new FakeClock(),
+			pronunciationRuntime,
+			wordLearningDecks: { deck: true },
+		});
+		const unsubscribe = transition.subscribe(() => {});
+
+		transition.pronounce();
+		expect(speak).toHaveBeenCalledExactlyOnceWith("Hello world", "manual");
+
+		transition.setWordLearningDecks({});
+		speak.mockClear();
+		transition.pronounce();
+		expect(speak).not.toHaveBeenCalled();
+
+		unsubscribe();
+	});
 });

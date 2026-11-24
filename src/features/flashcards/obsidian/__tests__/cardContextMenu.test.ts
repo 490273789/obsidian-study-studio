@@ -35,9 +35,9 @@ vi.mock("obsidian", () => {
 	};
 });
 
-import { extractCleanCardText, handleCardContextMenu } from "../useCardContextMenu";
+import { extractCleanCardText, handleCardContextMenu } from "../cardContextMenu";
 
-describe("useCardContextMenu", () => {
+describe("cardContextMenu", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 	});
