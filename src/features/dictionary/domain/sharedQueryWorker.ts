@@ -10,7 +10,20 @@ export interface QueryResult {
 	readonly suggestions: readonly string[];
 }
 
-export interface WorkerOutput {
+export interface OpenDictionaryWorkerSessionOptions {
+	readonly dictionaryId: string;
+	readonly queryPlan: CompiledPackageQueryPlan;
+	readonly cacheBytes: number;
+	readonly readPackageFile: (path: string) => Promise<Uint8Array>;
+}
+
+export interface SharedDictionaryWorkerSession {
+	lookup(word: string): Promise<QueryResult>;
+	resolveResource(path: string): Promise<CompiledResource | null>;
+	close(): void;
+}
+
+interface WorkerOutput {
 	readonly data?: ArrayBuffer;
 	readonly error?: string;
 	readonly id: number;
@@ -21,14 +34,18 @@ export interface WorkerOutput {
 	readonly dictionaryId?: string;
 }
 
-interface PendingRequest {
+interface SessionRecord {
 	readonly dictionaryId: string;
-	reject(error: Error): void;
-	resolve(value: unknown): void;
+	readonly queryPlan: CompiledPackageQueryPlan;
+	readonly cacheBytes: number;
+	readonly readPackageFile: (path: string) => Promise<Uint8Array>;
+	closed: boolean;
 }
 
-export interface RegisteredDictionaryPackageReader {
-	readPackageFile(path: string): Promise<Uint8Array>;
+interface PendingRequest {
+	readonly session: SessionRecord;
+	reject(error: Error): void;
+	resolve(value: unknown): void;
 }
 
 /**
@@ -36,15 +53,11 @@ export interface RegisteredDictionaryPackageReader {
  *
  * Multiplexes multiple local dictionary sessions over a single Web Worker
  * and single WASM engine instance, while lazily instantiating the worker
- * on first demand and terminating it when all dictionaries unregister.
+ * on first demand and terminating it when all dictionary sessions close.
  */
 export class SharedDictionaryQueryWorker {
 	private worker: Worker | null = null;
-	private readonly registrations = new Map<string, RegisteredDictionaryPackageReader>();
-	private readonly opened = new Map<
-		string,
-		{ readonly queryPlan: CompiledPackageQueryPlan; readonly cacheBytes: number }
-	>();
+	private readonly sessions = new Map<string, SessionRecord>();
 	private readonly pending = new Map<number, PendingRequest>();
 	private nextRequestId = 1;
 
@@ -52,8 +65,49 @@ export class SharedDictionaryQueryWorker {
 		return this.worker ? 1 : 0;
 	}
 
-	get registeredDictionaryCount(): number {
-		return this.registrations.size;
+	get activeSessionCount(): number {
+		return this.sessions.size;
+	}
+
+	openSession(options: OpenDictionaryWorkerSessionOptions): SharedDictionaryWorkerSession {
+		const previous = this.sessions.get(options.dictionaryId);
+		if (previous) {
+			this.closeSession(previous, { keepWorker: true });
+		}
+
+		const worker = this.ensureWorker();
+		const session: SessionRecord = {
+			dictionaryId: options.dictionaryId,
+			queryPlan: options.queryPlan,
+			cacheBytes: options.cacheBytes,
+			readPackageFile: options.readPackageFile,
+			closed: false,
+		};
+		this.sessions.set(options.dictionaryId, session);
+		try {
+			worker.postMessage({
+				type: "open",
+				dictionaryId: options.dictionaryId,
+				queryPlan: options.queryPlan,
+				cacheBytes: options.cacheBytes,
+			});
+		} catch (error) {
+			session.closed = true;
+			if (this.sessions.get(options.dictionaryId) === session) {
+				this.sessions.delete(options.dictionaryId);
+			}
+			if (this.sessions.size === 0) {
+				this.stopWorker();
+			}
+			throw error;
+		}
+
+		return {
+			lookup: (word) => this.request<QueryResult>(session, { type: "lookup", word }),
+			resolveResource: (path) =>
+				this.request<CompiledResource | null>(session, { type: "resource", path }),
+			close: () => this.closeSession(session),
+		};
 	}
 
 	private ensureWorker(): Worker {
@@ -69,8 +123,13 @@ export class SharedDictionaryQueryWorker {
 				this.failAll(new DictionaryError("invalid-response", event.message));
 			});
 			try {
-				for (const [dictionaryId, plan] of this.opened) {
-					worker.postMessage({ type: "open", dictionaryId, ...plan });
+				for (const session of this.sessions.values()) {
+					worker.postMessage({
+						type: "open",
+						dictionaryId: session.dictionaryId,
+						queryPlan: session.queryPlan,
+						cacheBytes: session.cacheBytes,
+					});
 				}
 			} catch (error) {
 				this.stopWorker();
@@ -80,62 +139,45 @@ export class SharedDictionaryQueryWorker {
 		return this.worker;
 	}
 
-	register(dictionaryId: string, reader: RegisteredDictionaryPackageReader): void {
-		this.registrations.set(dictionaryId, reader);
-	}
+	private closeSession(session: SessionRecord, options?: { keepWorker?: boolean }): void {
+		if (session.closed) return;
+		session.closed = true;
 
-	unregister(dictionaryId: string): void {
-		this.opened.delete(dictionaryId);
-		if (!this.registrations.has(dictionaryId)) return;
-		this.registrations.delete(dictionaryId);
-
-		if (this.worker) {
-			this.worker.postMessage({ type: "close", dictionaryId });
+		if (this.sessions.get(session.dictionaryId) === session) {
+			this.sessions.delete(session.dictionaryId);
+			try {
+				this.worker?.postMessage({ type: "close", dictionaryId: session.dictionaryId });
+			} catch {
+				// Best-effort worker cleanup; pending requests still reject below.
+			}
 		}
 
 		for (const [id, req] of this.pending) {
-			if (req.dictionaryId === dictionaryId) {
+			if (req.session === session) {
 				this.pending.delete(id);
 				req.reject(new DictionaryError("request", dictionaryText().errors.request));
 			}
 		}
 
-		if (this.registrations.size === 0) this.stopWorker();
+		if (!options?.keepWorker && this.sessions.size === 0) {
+			this.stopWorker();
+		}
 	}
 
-	open(dictionaryId: string, queryPlan: CompiledPackageQueryPlan, cacheBytes: number): void {
-		const worker = this.ensureWorker();
-		worker.postMessage({
-			type: "open",
-			dictionaryId,
-			queryPlan,
-			cacheBytes,
-		});
-		this.opened.set(dictionaryId, { queryPlan, cacheBytes });
-	}
-
-	lookup(dictionaryId: string, word: string): Promise<QueryResult> {
-		return this.request<QueryResult>(dictionaryId, { type: "lookup", word });
-	}
-
-	resolveResource(dictionaryId: string, path: string): Promise<CompiledResource | null> {
-		return this.request<CompiledResource | null>(dictionaryId, { type: "resource", path });
-	}
-
-	async request<T>(dictionaryId: string, value: Record<string, unknown>): Promise<T> {
-		if (!this.registrations.has(dictionaryId)) {
+	private async request<T>(session: SessionRecord, value: Record<string, unknown>): Promise<T> {
+		if (session.closed || this.sessions.get(session.dictionaryId) !== session) {
 			throw new DictionaryError("request", dictionaryText().errors.request);
 		}
 		const worker = this.ensureWorker();
 		const id = this.nextRequestId++;
 		return new Promise<T>((resolve, reject) => {
 			this.pending.set(id, {
-				dictionaryId,
+				session,
 				reject,
 				resolve: (result) => resolve(result as T),
 			});
 			try {
-				worker.postMessage({ ...value, id, dictionaryId });
+				worker.postMessage({ ...value, id, dictionaryId: session.dictionaryId });
 			} catch (error) {
 				this.pending.delete(id);
 				reject(error);
@@ -146,15 +188,18 @@ export class SharedDictionaryQueryWorker {
 	private async handleWorkerMessage(worker: Worker, message: WorkerOutput): Promise<void> {
 		if (message.type === "read" && message.path) {
 			const dictionaryId = message.dictionaryId;
-			const registrationId = dictionaryId ?? this.registrations.keys().next().value;
-			if (registrationId === undefined) return;
-			const registration = this.registrations.get(registrationId);
-			if (!registration) return;
+			const session =
+				dictionaryId !== undefined
+					? this.sessions.get(dictionaryId)
+					: this.sessions.values().next().value;
+			if (!session) return;
 			const isCurrentRead = () =>
-				this.worker === worker && this.registrations.get(registrationId) === registration;
+				this.worker === worker &&
+				!session.closed &&
+				this.sessions.get(session.dictionaryId) === session;
 
 			try {
-				const data = await registration.readPackageFile(message.path);
+				const data = await session.readPackageFile(message.path);
 				if (!isCurrentRead()) return;
 				const transfer = data.buffer.slice(
 					data.byteOffset,
@@ -201,9 +246,11 @@ export class SharedDictionaryQueryWorker {
 	}
 
 	dispose(): void {
+		for (const session of this.sessions.values()) {
+			session.closed = true;
+		}
 		this.failAll(new DictionaryError("request", dictionaryText().errors.request));
-		this.registrations.clear();
-		this.opened.clear();
+		this.sessions.clear();
 		this.stopWorker();
 	}
 
@@ -211,18 +258,5 @@ export class SharedDictionaryQueryWorker {
 		const worker = this.worker;
 		this.worker = null;
 		worker?.terminate();
-	}
-}
-
-let sharedWorkerInstance: SharedDictionaryQueryWorker | null = null;
-
-export function getSharedDictionaryQueryWorker(): SharedDictionaryQueryWorker {
-	return (sharedWorkerInstance ??= new SharedDictionaryQueryWorker());
-}
-
-export function resetSharedDictionaryQueryWorker(): void {
-	if (sharedWorkerInstance) {
-		sharedWorkerInstance.dispose();
-		sharedWorkerInstance = null;
 	}
 }

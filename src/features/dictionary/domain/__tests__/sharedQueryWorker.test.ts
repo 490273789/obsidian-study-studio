@@ -2,7 +2,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 
 const mocks = vi.hoisted(() => {
 	class MockWorker {
-		readonly postMessage = vi.fn();
+		readonly postMessage = vi.fn(
+			(
+				_message: {
+					id?: number;
+					type?: string;
+					dictionaryId?: string;
+					[key: string]: unknown;
+				},
+				_transfer?: unknown,
+			) => {
+				if (mocks.failNextPost) {
+					mocks.failNextPost = false;
+					throw new Error("postMessage failed");
+				}
+			},
+		);
 		readonly terminate = vi.fn();
 		private readonly listeners = new Map<string, ((event: MessageEvent<unknown>) => void)[]>();
 
@@ -26,20 +41,18 @@ const mocks = vi.hoisted(() => {
 	}
 	return {
 		MockWorker,
+		failNextPost: false,
 		workers: [] as MockWorker[],
 	};
 });
 
 vi.mock("../dictionary.worker?worker&inline", () => ({ default: mocks.MockWorker }));
 
-import {
-	SharedDictionaryQueryWorker,
-	resetSharedDictionaryQueryWorker,
-} from "../sharedQueryWorker";
+import { SharedDictionaryQueryWorker } from "../sharedQueryWorker";
 
 beforeEach(() => {
 	mocks.workers.length = 0;
-	resetSharedDictionaryQueryWorker();
+	mocks.failNextPost = false;
 });
 
 afterEach(() => {
@@ -47,35 +60,50 @@ afterEach(() => {
 });
 
 describe("SharedDictionaryQueryWorker", () => {
-	it("lazily creates the worker on first usage, not on instantiation", () => {
+	it("lazily creates the worker when opening a session, not on instantiation", () => {
 		const manager = new SharedDictionaryQueryWorker();
 		expect(mocks.workers).toHaveLength(0);
 		expect(manager.activeWorkerCount).toBe(0);
+		expect(manager.activeSessionCount).toBe(0);
 
-		manager.register("dict1", { readPackageFile: vi.fn() });
-		expect(mocks.workers).toHaveLength(0);
-
-		manager.open("dict1", {} as never, 1024);
+		const session = manager.openSession({
+			dictionaryId: "dict1",
+			queryPlan: {} as never,
+			cacheBytes: 1024,
+			readPackageFile: vi.fn(),
+		});
 		expect(mocks.workers).toHaveLength(1);
 		expect(manager.activeWorkerCount).toBe(1);
+		expect(manager.activeSessionCount).toBe(1);
 		expect(mocks.workers[0]!.postMessage).toHaveBeenCalledWith(
 			expect.objectContaining({ type: "open", dictionaryId: "dict1" }),
 		);
+
+		session.close();
+		expect(manager.activeSessionCount).toBe(0);
+		expect(manager.activeWorkerCount).toBe(0);
 	});
 
 	it("multiplexes multiple dictionaries across a single shared worker", async () => {
 		const manager = new SharedDictionaryQueryWorker();
-		manager.register("dict1", { readPackageFile: vi.fn() });
-		manager.register("dict2", { readPackageFile: vi.fn() });
-
-		manager.open("dict1", {} as never, 1024);
-		manager.open("dict2", {} as never, 2048);
+		const session1 = manager.openSession({
+			dictionaryId: "dict1",
+			queryPlan: {} as never,
+			cacheBytes: 1024,
+			readPackageFile: vi.fn(),
+		});
+		const session2 = manager.openSession({
+			dictionaryId: "dict2",
+			queryPlan: {} as never,
+			cacheBytes: 2048,
+			readPackageFile: vi.fn(),
+		});
 
 		expect(mocks.workers).toHaveLength(1);
 		const worker = mocks.workers[0]!;
 
-		const lookup1 = manager.lookup("dict1", "apple");
-		const lookup2 = manager.lookup("dict2", "banana");
+		const lookup1 = session1.lookup("apple");
+		const lookup2 = session2.lookup("banana");
 
 		expect(worker.postMessage).toHaveBeenCalledWith(
 			expect.objectContaining({ type: "lookup", dictionaryId: "dict1", word: "apple" }),
@@ -104,29 +132,39 @@ describe("SharedDictionaryQueryWorker", () => {
 
 		expect(res1.definitions[0]?.definition).toBe("fruit");
 		expect(res2.definitions[0]?.definition).toBe("yellow");
+		manager.dispose();
 	});
 
-	it("unregisters a single dictionary without killing worker if others remain", async () => {
+	it("closes a single dictionary session without killing the worker if others remain", async () => {
 		const manager = new SharedDictionaryQueryWorker();
-		manager.register("dict1", { readPackageFile: vi.fn() });
-		manager.register("dict2", { readPackageFile: vi.fn() });
-		manager.open("dict1", {} as never, 1024);
-		manager.open("dict2", {} as never, 2048);
+		const session1 = manager.openSession({
+			dictionaryId: "dict1",
+			queryPlan: {} as never,
+			cacheBytes: 1024,
+			readPackageFile: vi.fn(),
+		});
+		const session2 = manager.openSession({
+			dictionaryId: "dict2",
+			queryPlan: {} as never,
+			cacheBytes: 2048,
+			readPackageFile: vi.fn(),
+		});
 
 		const worker = mocks.workers[0]!;
-		const pending1 = manager.lookup("dict1", "apple");
+		const pending1 = session1.lookup("apple");
 
-		manager.unregister("dict1");
+		session1.close();
 
 		expect(worker.postMessage).toHaveBeenCalledWith({ type: "close", dictionaryId: "dict1" });
 		expect(worker.terminate).not.toHaveBeenCalled();
-		expect(manager.registeredDictionaryCount).toBe(1);
+		expect(manager.activeSessionCount).toBe(1);
 		expect(manager.activeWorkerCount).toBe(1);
 
 		await expect(pending1).rejects.toMatchObject({ code: "request" });
+		await expect(session1.lookup("pear")).rejects.toMatchObject({ code: "request" });
 
 		// dict2 can still lookup
-		const lookup2 = manager.lookup("dict2", "orange");
+		const lookup2 = session2.lookup("orange");
 		const call2 = worker.postMessage.mock.calls.find(
 			([m]) => m.type === "lookup" && m.dictionaryId === "dict2",
 		)![0];
@@ -137,23 +175,31 @@ describe("SharedDictionaryQueryWorker", () => {
 		});
 		const res2 = await lookup2;
 		expect(res2.suggestions).toEqual(["orange"]);
+		manager.dispose();
 	});
 
-	it("terminates the worker when all dictionaries unregister and respawns on new demand", async () => {
+	it("terminates the worker when all sessions close and respawns on new demand", () => {
 		const manager = new SharedDictionaryQueryWorker();
-		manager.register("dict1", { readPackageFile: vi.fn() });
-		manager.open("dict1", {} as never, 1024);
+		const session1 = manager.openSession({
+			dictionaryId: "dict1",
+			queryPlan: {} as never,
+			cacheBytes: 1024,
+			readPackageFile: vi.fn(),
+		});
 
 		expect(mocks.workers).toHaveLength(1);
 		const firstWorker = mocks.workers[0]!;
 
-		manager.unregister("dict1");
+		session1.close();
 		expect(firstWorker.terminate).toHaveBeenCalledOnce();
 		expect(manager.activeWorkerCount).toBe(0);
 
-		// Now re-register and re-open
-		manager.register("dict3", { readPackageFile: vi.fn() });
-		manager.open("dict3", {} as never, 4096);
+		const session3 = manager.openSession({
+			dictionaryId: "dict3",
+			queryPlan: {} as never,
+			cacheBytes: 4096,
+			readPackageFile: vi.fn(),
+		});
 
 		expect(mocks.workers).toHaveLength(2);
 		expect(manager.activeWorkerCount).toBe(1);
@@ -161,16 +207,77 @@ describe("SharedDictionaryQueryWorker", () => {
 		expect(secondWorker.postMessage).toHaveBeenCalledWith(
 			expect.objectContaining({ type: "open", dictionaryId: "dict3" }),
 		);
+		session3.close();
 	});
 
-	it("routes package read requests from worker to the correct registered dictionary", async () => {
+	it("rolls back session registration and stops an idle worker when posting open fails", () => {
+		const manager = new SharedDictionaryQueryWorker();
+		mocks.failNextPost = true;
+
+		expect(() =>
+			manager.openSession({
+				dictionaryId: "dict1",
+				queryPlan: {} as never,
+				cacheBytes: 1024,
+				readPackageFile: vi.fn(),
+			}),
+		).toThrow("postMessage failed");
+		expect(manager.activeSessionCount).toBe(0);
+		expect(manager.activeWorkerCount).toBe(0);
+		expect(mocks.workers[0]!.terminate).toHaveBeenCalledOnce();
+	});
+
+	it("ignores a stale close on an already replaced session", async () => {
+		const manager = new SharedDictionaryQueryWorker();
+		const first = manager.openSession({
+			dictionaryId: "dict1",
+			queryPlan: {} as never,
+			cacheBytes: 1024,
+			readPackageFile: vi.fn(),
+		});
+		const replacement = manager.openSession({
+			dictionaryId: "dict1",
+			queryPlan: {} as never,
+			cacheBytes: 2048,
+			readPackageFile: vi.fn(),
+		});
+		const worker = mocks.workers[0]!;
+		worker.postMessage.mockClear();
+
+		first.close();
+
+		expect(worker.postMessage).not.toHaveBeenCalled();
+		expect(worker.terminate).not.toHaveBeenCalled();
+		expect(manager.activeSessionCount).toBe(1);
+
+		const lookup = replacement.lookup("lime");
+		const request = worker.postMessage.mock.calls[0]![0];
+		worker.emit({
+			id: request.id,
+			type: "lookup-result",
+			result: { definitions: [], suggestions: ["lime"] },
+		});
+		await expect(lookup).resolves.toMatchObject({ suggestions: ["lime"] });
+		manager.dispose();
+	});
+
+	it("routes package read requests from worker to the active dictionary session", async () => {
 		const manager = new SharedDictionaryQueryWorker();
 		const readFile1 = vi.fn(async () => new Uint8Array([1, 2, 3]));
 		const readFile2 = vi.fn(async () => new Uint8Array([4, 5, 6]));
 
-		manager.register("dict1", { readPackageFile: readFile1 });
-		manager.register("dict2", { readPackageFile: readFile2 });
-		manager.open("dict1", {} as never, 1024);
+		manager.openSession({
+			dictionaryId: "dict1",
+			queryPlan: {} as never,
+			cacheBytes: 1024,
+			readPackageFile: readFile1,
+		});
+		manager.openSession({
+			dictionaryId: "dict2",
+			queryPlan: {} as never,
+			cacheBytes: 2048,
+			readPackageFile: readFile2,
+		});
 
 		const worker = mocks.workers[0]!;
 
@@ -190,15 +297,20 @@ describe("SharedDictionaryQueryWorker", () => {
 				expect.any(Array),
 			),
 		);
+		manager.dispose();
 	});
 
 	it("handles worker error events by rejecting all pending requests", async () => {
 		const manager = new SharedDictionaryQueryWorker();
-		manager.register("dict1", { readPackageFile: vi.fn() });
-		manager.open("dict1", {} as never, 1024);
+		const session = manager.openSession({
+			dictionaryId: "dict1",
+			queryPlan: {} as never,
+			cacheBytes: 1024,
+			readPackageFile: vi.fn(),
+		});
 
 		const worker = mocks.workers[0]!;
-		const pending = manager.lookup("dict1", "apple");
+		const pending = session.lookup("apple");
 
 		worker.emitError("WASM out of memory");
 
@@ -206,24 +318,33 @@ describe("SharedDictionaryQueryWorker", () => {
 			code: "invalid-response",
 			message: "WASM out of memory",
 		});
+		manager.dispose();
 	});
 
 	it("reopens active dictionary sessions on first demand after the worker crashes", async () => {
 		const manager = new SharedDictionaryQueryWorker();
 		const plan = {} as never;
-		manager.register("kept", { readPackageFile: vi.fn() });
-		manager.register("removed", { readPackageFile: vi.fn() });
-		manager.open("kept", plan, 1024);
-		manager.open("removed", plan, 2048);
+		const kept = manager.openSession({
+			dictionaryId: "kept",
+			queryPlan: plan,
+			cacheBytes: 1024,
+			readPackageFile: vi.fn(),
+		});
+		const removed = manager.openSession({
+			dictionaryId: "removed",
+			queryPlan: plan,
+			cacheBytes: 2048,
+			readPackageFile: vi.fn(),
+		});
 
 		const crashed = mocks.workers[0]!;
 		crashed.emitError("Worker crashed");
 		expect(crashed.terminate).toHaveBeenCalledOnce();
 		expect(manager.activeWorkerCount).toBe(0);
-		manager.unregister("removed");
+		removed.close();
 		expect(mocks.workers).toHaveLength(1);
 
-		const lookup = manager.lookup("kept", "pear");
+		const lookup = kept.lookup("pear");
 		const recovered = mocks.workers[1]!;
 		expect(recovered.postMessage.mock.calls).toEqual([
 			[{ type: "open", dictionaryId: "kept", queryPlan: plan, cacheBytes: 1024 }],
@@ -240,18 +361,31 @@ describe("SharedDictionaryQueryWorker", () => {
 		manager.dispose();
 	});
 
-	it("drops the result of an old read after the dictionary is re-registered", async () => {
+	it("drops the result of an old read after the dictionary session is replaced", async () => {
 		const manager = new SharedDictionaryQueryWorker();
 		let resolveRead!: (data: Uint8Array) => void;
 		const pending = new Promise<Uint8Array>((resolve) => (resolveRead = resolve));
-		manager.register("dict1", { readPackageFile: () => pending });
-		manager.register("dict2", { readPackageFile: vi.fn() });
-		manager.open("dict1", {} as never, 1024);
+		const first = manager.openSession({
+			dictionaryId: "dict1",
+			queryPlan: {} as never,
+			cacheBytes: 1024,
+			readPackageFile: () => pending,
+		});
+		manager.openSession({
+			dictionaryId: "dict2",
+			queryPlan: {} as never,
+			cacheBytes: 1024,
+			readPackageFile: vi.fn(),
+		});
 		const worker = mocks.workers[0]!;
 		worker.emit({ type: "read", dictionaryId: "dict1", id: 77, path: "package.bin" });
-		manager.unregister("dict1");
-		manager.register("dict1", { readPackageFile: vi.fn() });
-		manager.open("dict1", {} as never, 1024);
+		first.close();
+		manager.openSession({
+			dictionaryId: "dict1",
+			queryPlan: {} as never,
+			cacheBytes: 1024,
+			readPackageFile: vi.fn(),
+		});
 		resolveRead(new Uint8Array([1]));
 		await pending;
 
@@ -259,5 +393,6 @@ describe("SharedDictionaryQueryWorker", () => {
 			expect.objectContaining({ id: 77, type: "read-result" }),
 			expect.any(Array),
 		);
+		manager.dispose();
 	});
 });

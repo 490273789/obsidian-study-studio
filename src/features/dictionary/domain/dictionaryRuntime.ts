@@ -5,6 +5,7 @@ import type { Language } from "../../../core/shared/types";
 import { AiDictionarySource } from "./ai";
 import { CambridgeDictionarySource } from "./cambridge";
 import { CompiledDictionarySource } from "./compiled-source";
+import { SharedDictionaryQueryWorker } from "./sharedQueryWorker";
 import { createDictionaryQuerySession, type DictionaryQuerySession } from "./querySession";
 import { createFavoriteDraftGenerator, type FavoriteDraftGenerator } from "./favorite-ai";
 import { FavoriteBatchController } from "./favorite-batch";
@@ -56,6 +57,7 @@ export class DictionaryRuntime {
 	private readonly favoriteStore: DictionaryFavoriteStore;
 	private readonly favoriteGenerator: FavoriteDraftGenerator;
 	private readonly localSources = new Map<string, CompiledDictionarySource>();
+	private readonly queryWorker = new SharedDictionaryQueryWorker();
 	private disposed = false;
 	private readonly unsubscribeFavoriteAi: () => void;
 
@@ -209,6 +211,7 @@ export class DictionaryRuntime {
 		if (this.disposed) return;
 		this.disposed = true;
 		this.closeLocalSources();
+		this.queryWorker.dispose();
 		this.administration.cancelActiveOperations();
 		this.query.dispose();
 		this.unsubscribeFavoriteAi();
@@ -272,6 +275,7 @@ export class DictionaryRuntime {
 			this.options.app.vault.adapter,
 			`${this.dictionaryRoot}/${metadata.id}`,
 			this.options.net,
+			this.queryWorker,
 		);
 		this.localSources.set(metadata.id, source);
 		return source;

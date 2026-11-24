@@ -13,9 +13,9 @@ import { CompiledDictionaryResources } from "./compiled-resources";
 import { prepareDictionarySandboxDocument } from "./sandbox-document";
 import type { DictionarySandboxStorageMutation } from "./sandbox-document/protocol";
 import { LocalDictionarySandboxStorage } from "./sandbox-storage";
-import {
-	getSharedDictionaryQueryWorker,
-	type SharedDictionaryQueryWorker,
+import type {
+	SharedDictionaryQueryWorker,
+	SharedDictionaryWorkerSession,
 } from "./sharedQueryWorker";
 import {
 	DictionaryError,
@@ -36,6 +36,7 @@ export class CompiledDictionarySource implements DictionarySource {
 	private readonly sandboxStorage: LocalDictionarySandboxStorage;
 	private closed = false;
 	private packageReader: CompiledPackageReader | null = null;
+	private workerSession: SharedDictionaryWorkerSession | null = null;
 	private opening: Promise<void> | null = null;
 	private script = "";
 	private stylesheet = "";
@@ -45,7 +46,7 @@ export class CompiledDictionarySource implements DictionarySource {
 		private readonly adapter: DataAdapter,
 		private readonly dictionaryRoot: string,
 		net: Pick<OutboundPort, "requestHostPinned">,
-		private readonly workerClient: SharedDictionaryQueryWorker = getSharedDictionaryQueryWorker(),
+		private readonly workerClient: SharedDictionaryQueryWorker,
 	) {
 		this.id = metadata.id;
 		this.label = metadata.name;
@@ -53,7 +54,7 @@ export class CompiledDictionarySource implements DictionarySource {
 		this.packageCacheBytes = (totalBudget * 3) / 8;
 		this.sandboxStorage = new LocalDictionarySandboxStorage(adapter, dictionaryRoot);
 		this.resources = new CompiledDictionaryResources({
-			read: (path) => this.workerClient.resolveResource(this.id, path),
+			read: (path) => this.resolveWorkerResource(path),
 			canReadRemote: () =>
 				this.packageReader?.remoteResourceKind === EUDIC_IMAGE_RESOURCE_KIND,
 			remote: new EudicImageResourceLoader(net),
@@ -64,7 +65,8 @@ export class CompiledDictionarySource implements DictionarySource {
 	close(): void {
 		if (this.closed) return;
 		this.closed = true;
-		this.workerClient.unregister(this.id);
+		this.workerSession?.close();
+		this.workerSession = null;
 		this.resources.close();
 		this.packageReader?.close();
 		this.packageReader = null;
@@ -73,12 +75,16 @@ export class CompiledDictionarySource implements DictionarySource {
 
 	async lookup(query: DictionaryQuery): Promise<DictionaryResult> {
 		await this.open();
+		const session = this.workerSession;
+		if (this.closed || !session) {
+			throw new DictionaryError("request", dictionaryText().errors.request);
+		}
 		const storage = {
 			update: (mutation: DictionarySandboxStorageMutation) =>
 				this.sandboxStorage.update(mutation),
 			values: await this.sandboxStorage.snapshot(),
 		};
-		const content = await this.workerClient.lookup(this.id, query.text);
+		const content = await session.lookup(query.text);
 		const visible = content.definitions.slice(0, MAX_VISIBLE_DEFINITIONS);
 		const sections: DictionarySection[] = await Promise.all(
 			visible.map(async ({ definition, keyText }): Promise<DictionarySection> => ({
@@ -183,23 +189,36 @@ export class CompiledDictionarySource implements DictionarySource {
 			reader.close();
 			throw new DictionaryError("request", dictionaryText().errors.request);
 		}
+		let session: SharedDictionaryWorkerSession;
 		try {
-			this.workerClient.open(this.id, reader.queryPlan, this.packageCacheBytes);
+			session = this.workerClient.openSession({
+				dictionaryId: this.id,
+				queryPlan: reader.queryPlan,
+				cacheBytes: this.packageCacheBytes,
+				readPackageFile: (path) => this.readPackageFile(reader, path),
+			});
 		} catch (error) {
 			reader.close();
 			throw error;
 		}
 		this.packageReader = reader;
+		this.workerSession = session;
 		this.script = reader.script;
 		this.stylesheet = reader.stylesheet;
-		this.workerClient.register(this.id, {
-			readPackageFile: (path) => this.readPackageFile(path),
-		});
 	}
 
-	private async readPackageFile(path: string): Promise<Uint8Array> {
-		const reader = this.packageReader;
-		if (!reader) throw packageCorrupt();
+	private resolveWorkerResource(path: string) {
+		if (this.closed || !this.workerSession) {
+			return Promise.reject(new DictionaryError("request", dictionaryText().errors.request));
+		}
+		return this.workerSession.resolveResource(path);
+	}
+
+	private async readPackageFile(
+		reader: CompiledPackageReader,
+		path: string,
+	): Promise<Uint8Array> {
+		if (this.closed) throw packageCorrupt();
 		try {
 			return await reader.readFile(path);
 		} catch {

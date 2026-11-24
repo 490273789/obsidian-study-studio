@@ -61,10 +61,7 @@ vi.mock("../sandbox-storage", () => ({
 }));
 
 import { CompiledDictionarySource } from "../compiled-source";
-import {
-	resetSharedDictionaryQueryWorker,
-	SharedDictionaryQueryWorker,
-} from "../sharedQueryWorker";
+import { SharedDictionaryQueryWorker } from "../sharedQueryWorker";
 
 const metadata: LocalDictionarySettings = {
 	compiled: {
@@ -95,7 +92,9 @@ function reader(overrides: Partial<CompiledPackageReader> = {}): CompiledPackage
 	};
 }
 
-function source(workerClient?: SharedDictionaryQueryWorker): CompiledDictionarySource {
+function source(
+	workerClient: SharedDictionaryQueryWorker = new SharedDictionaryQueryWorker(),
+): CompiledDictionarySource {
 	return new CompiledDictionarySource(
 		metadata,
 		{} as never,
@@ -124,7 +123,6 @@ async function waitForPost(type: string) {
 }
 
 beforeEach(() => {
-	resetSharedDictionaryQueryWorker();
 	mocks.workers.length = 0;
 	mocks.openCompiledPackage.mockReset();
 	mocks.prepareDictionarySandboxDocument.mockReset();
@@ -186,19 +184,20 @@ describe("CompiledDictionarySource", () => {
 		expect(mocks.workers).toHaveLength(0);
 	});
 
-	it("closes the package reader when posting the worker open message fails", async () => {
+	it("closes the package reader when opening the worker session fails", async () => {
 		const close = vi.fn();
 		const packageReader = reader({ close });
 		mocks.openCompiledPackage.mockResolvedValueOnce(packageReader);
 		const client = new SharedDictionaryQueryWorker();
-		vi.spyOn(client, "open").mockImplementationOnce(() => {
+		vi.spyOn(client, "openSession").mockImplementationOnce(() => {
 			throw new Error("Worker failed to start");
 		});
 		const dictionary = source(client);
 
 		await expect(dictionary.lookup({ text: "word" })).rejects.toThrow("Worker failed to start");
 		expect(close).toHaveBeenCalledOnce();
-		expect(client.registeredDictionaryCount).toBe(0);
+		expect(client.activeSessionCount).toBe(0);
+		expect(client.activeWorkerCount).toBe(0);
 		dictionary.close();
 	});
 

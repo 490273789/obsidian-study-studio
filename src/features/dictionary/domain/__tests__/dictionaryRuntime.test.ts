@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { DictionaryRuntime } from "../dictionaryRuntime";
+import { SharedDictionaryQueryWorker } from "../sharedQueryWorker";
 import { DEFAULT_DICTIONARY_SETTINGS } from "../configuration";
 import { createMemoryDictionaryFavoriteStore, formatDictionaryFavorite } from "../favorite-file";
 import type { DictionarySettingsStore } from "../types";
 
+vi.mock("../dictionary.worker?worker&inline", () => ({ default: class {} }));
 vi.mock("../compiled-source", () => ({ CompiledDictionarySource: class {} }));
 vi.mock("../importer", () => ({ LocalDictionaryImporter: class {} }));
 vi.mock("../local-administration", () => ({
@@ -180,7 +182,9 @@ describe("dictionary selection settings", () => {
 		await expect(batch.openTarget()).resolves.toBe(true);
 		await expect(runtime.categories.runExclusive(async () => true)).resolves.toBe(true);
 
+		const disposeWorker = vi.spyOn(SharedDictionaryQueryWorker.prototype, "dispose");
 		batch.dispose();
 		runtime.dispose();
+		expect(disposeWorker).toHaveBeenCalledOnce();
 	});
 });
