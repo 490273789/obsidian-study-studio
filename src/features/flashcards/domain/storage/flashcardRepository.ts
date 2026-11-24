@@ -37,13 +37,11 @@ import {
 	type SessionWriteSet,
 } from "./sessionCommitFormat";
 import { CardCodec } from "./cardCodec";
-import {
-	realSessionJournalTimer,
-	type SessionJournalEntry,
-	type SessionJournalStore,
-	type SessionJournalTimer,
+import type {
+	SessionJournalEntry,
+	SessionJournalStore,
+	SessionJournalTimer,
 } from "./sessionJournal";
-import { SessionJournalCoordinator } from "./sessionJournalCoordinator";
 import {
 	equalLearningValue,
 	LearningDocumentStore,
@@ -113,7 +111,6 @@ export class FlashcardRepository
 	implements DeckHomeRepository, SessionPersistencePort, FlashcardLearningActivityPort
 {
 	private readonly deckIndex: DeckSourceIndex;
-	private readonly journals: SessionJournalCoordinator;
 	private readonly documents: LearningDocumentStore;
 
 	private scheduler: FSRSScheduler;
@@ -141,26 +138,27 @@ export class FlashcardRepository
 		});
 		this.documents = new LearningDocumentStore({
 			authority: options.authority,
+			codec: this.codec,
 			onAuthorityChange: (change) => this.handleAuthorityChange(change),
 			onConflict: () => this.restoreAuthority(false),
-		});
-		this.journals = new SessionJournalCoordinator({
-			merge: (watermark) => this.mergeJournalDocument(watermark),
-			apply: (entries, includeSpellingAttempts) =>
+			getDecksMap: () => this.deckIndex.getDecksMap(),
+			applyJournalEntries: (entries, includeSpellingAttempts) =>
 				this.applyJournalEntriesToMemory(entries, includeSpellingAttempts),
-			serializeFsrsCard: (card) => this.codec.fsrsCard(card),
-			requestMerge: () => {
-				void this.flushJournal().catch((error: unknown) => {
-					console.warn(
-						"Failed to merge the local session journal into data.json:",
-						error,
-					);
-				});
-			},
+			buildJournalMergeDocument: (watermark) =>
+				this.buildLearningState(
+					this.deckIndex.getDecksMap(),
+					this.studyHistory,
+					this.spellingProgress,
+					this.continuity,
+					this.dailyLearningActivity,
+					this.challengeProgress,
+					this.documents.getCommittedCardStates(),
+					watermark,
+				),
 			journal: options.sessionJournal ?? null,
-			flushThreshold: options.journalFlushThreshold,
-			idleFlushMilliseconds: options.journalIdleFlushMilliseconds,
-			timer: options.journalTimer ?? realSessionJournalTimer,
+			journalFlushThreshold: options.journalFlushThreshold,
+			journalIdleFlushMilliseconds: options.journalIdleFlushMilliseconds,
+			journalTimer: options.journalTimer,
 		});
 
 		this.settings = options.initialSettings
@@ -189,7 +187,7 @@ export class FlashcardRepository
 				this.dataLoaded = true;
 				// Answers written before a crash are durable in the local journal but
 				// may be missing from data.json; merge them before anything publishes.
-				await this.journals.tryMerge();
+				await this.documents.tryMergeJournal();
 				this.publishRevision();
 			})
 			.finally(() => {
@@ -219,7 +217,7 @@ export class FlashcardRepository
 				this.deckIndex.refreshDerivedState();
 				// The cache was hydrated from the last merged learning document;
 				// reapply journal card states that have not been merged yet.
-				this.journals.applyPending(false);
+				this.documents.reapplyPendingJournal(false);
 			}
 			this.deckIndexLoaded = true;
 			if (cache) this.publishRevision();
@@ -363,13 +361,17 @@ export class FlashcardRepository
 	}
 
 	private async commitLearningWriteSet(records: LearningRecordWriteSet): Promise<void> {
+		const writeSet: SessionWriteSet = {
+			cardUpdates: [],
+			spellingAttempts: [],
+			...records,
+		};
 		await this.documents.enqueueOperation(async () => {
-			await this.flushJournalBeforeWrite();
-			await this.commitWriteSetAsDocument({
-				cardUpdates: [],
-				spellingAttempts: [],
-				...records,
-			});
+			await this.documents.commit(
+				() => this.buildWriteSetCandidate(writeSet, this.documents.getJournalWatermark()),
+				{ mergePendingJournal: true },
+			);
+			this.publishRevision();
 		});
 	}
 
@@ -402,12 +404,24 @@ export class FlashcardRepository
 		try {
 			let receipt!: SessionPersistenceReceipt;
 			await this.documents.enqueueOperation(async () => {
-				if (this.journals.hasStore && isPureJournalWriteSet(writeSet)) {
-					receipt = await this.applyJournalWriteSet(writeSet);
+				if (this.documents.hasJournal && isPureJournalWriteSet(writeSet)) {
+					await this.documents.commitJournalTransition(
+						writeSet,
+						(journalSeq) => this.buildWriteSetCandidate(writeSet, journalSeq),
+						() => {
+							receipt = { challengeProgressRevision: this.challengeProgressRevision };
+							this.publishRevision();
+						},
+					);
 					return;
 				}
-				await this.flushJournalBeforeWrite();
-				receipt = await this.commitWriteSetAsDocument(writeSet);
+				await this.documents.commit(
+					() =>
+						this.buildWriteSetCandidate(writeSet, this.documents.getJournalWatermark()),
+					{ mergePendingJournal: true },
+				);
+				receipt = { challengeProgressRevision: this.challengeProgressRevision };
+				this.publishRevision();
 			});
 			return { kind: "applied", receipt };
 		} catch (error) {
@@ -422,153 +436,95 @@ export class FlashcardRepository
 		}
 	}
 
-	/**
-	 * Appends one pure answer to the local journal and installs it in memory only;
-	 * `data.json` is written later by the journal merge. A failed append falls back
-	 * to the full document commit so a confirmed answer is never lost.
-	 */
-	private async applyJournalWriteSet(
+	/** Builds a full-document candidate for non-pure commits and journal fallbacks. */
+	private buildWriteSetCandidate(
 		transition: SessionWriteSet,
-	): Promise<SessionPersistenceReceipt> {
-		const result = await this.journals.append(transition);
-		if (result.kind === "unavailable") return this.commitWriteSetAsDocument(transition);
-		if (result.kind === "settle-failed") {
-			// The on-disk journal state is unknown (a restore read failed or an
-			// interrupted truncation left merged lines). Settle it before allocating
-			// new sequence numbers so entries cannot collide.
-			console.warn(
-				"Failed to settle the local session journal; committing the full document instead:",
-				result.error,
+		journalSeq: number,
+	): AuthorityCandidate {
+		if (
+			transition.expectedChallengeProgress !== undefined &&
+			JSON.stringify(this.challengeProgress) !==
+				JSON.stringify(transition.expectedChallengeProgress)
+		) {
+			throw new FlashcardPersistenceError(
+				"invariant-violated",
+				"Challenge progress changed; reopen the challenge to continue.",
+				true,
 			);
-			return this.commitWriteSetAsDocument(transition);
 		}
-		if (result.kind === "append-failed") {
-			// Durability must not depend on the journal being writable.
-			console.warn(
-				"Failed to append to the local session journal; committing the full document instead:",
-				result.error,
+		const nextDecks = this.deckIndex.cloneDecksForTransition(transition);
+		const committedCards = this.documents.getCommittedCardStates();
+		let nextCards = committedCards;
+		const nextSpellingProgress = cloneSpellingProgress(this.spellingProgress);
+		const nextChallengeProgress =
+			transition.challengeProgress === undefined
+				? this.challengeProgress
+					? cloneChallengeProgress(this.challengeProgress)
+					: null
+				: cloneChallengeProgress(transition.challengeProgress);
+		const updatedDeckIds = new Set<string>();
+		const occurredAt =
+			transition.learningActivity?.occurredAt ?? transition.historyEntries[0]?.occurredAt;
+		const now = occurredAt === undefined ? new Date() : new Date(occurredAt);
+		for (const update of transition.cardUpdates) {
+			const location = this.deckIndex.findCardLocation(
+				update.deckId,
+				update.cardId,
+				nextDecks,
 			);
-			return this.commitWriteSetAsDocument(transition, this.journals.lastWritten);
-		}
-		const receipt: SessionPersistenceReceipt = {
-			challengeProgressRevision: this.challengeProgressRevision,
-		};
-		this.publishRevision();
-		if (this.journals.reachedFlushThreshold()) {
-			try {
-				await this.journals.mergeNow();
-			} catch (error) {
-				// The answer is already durable in the journal. A failed merge keeps it
-				// there for a later attempt instead of failing a confirmed commit.
-				console.warn("Failed to merge the session journal into data.json:", error);
-			}
-		}
-		return receipt;
-	}
-
-	/** Full-document path for non-pure commits and the journal append fallback. */
-	private async commitWriteSetAsDocument(
-		transition: SessionWriteSet,
-		adoptJournalSeq?: number,
-	): Promise<SessionPersistenceReceipt> {
-		let receipt!: SessionPersistenceReceipt;
-		let updatedDeckIds = new Set<string>();
-		const requestedJournalSeq =
-			adoptJournalSeq === undefined ? this.journals.watermark : adoptJournalSeq;
-		await this.commitAuthority(() => {
-			if (
-				transition.expectedChallengeProgress !== undefined &&
-				JSON.stringify(this.challengeProgress) !==
-					JSON.stringify(transition.expectedChallengeProgress)
-			) {
-				throw new FlashcardPersistenceError(
-					"invariant-violated",
-					"Challenge progress changed; reopen the challenge to continue.",
-					true,
-				);
-			}
-			const nextDecks = this.deckIndex.cloneDecksForTransition(transition);
-			const committedCards = this.getCommittedCardStates();
-			let nextCards = committedCards;
-			const nextSpellingProgress = cloneSpellingProgress(this.spellingProgress);
-			const nextChallengeProgress =
-				transition.challengeProgress === undefined
-					? this.challengeProgress
-						? cloneChallengeProgress(this.challengeProgress)
-						: null
-					: cloneChallengeProgress(transition.challengeProgress);
-			updatedDeckIds = new Set<string>();
-			const occurredAt =
-				transition.learningActivity?.occurredAt ?? transition.historyEntries[0]?.occurredAt;
-			const now = occurredAt === undefined ? new Date() : new Date(occurredAt);
-			for (const update of transition.cardUpdates) {
-				const location = this.deckIndex.findCardLocation(
-					update.deckId,
-					update.cardId,
-					nextDecks,
-				);
-				if (!location) continue;
-				updatedDeckIds.add(location.deckId);
-				const updatedCard = {
-					...location.deck.cards[location.cardIndex]!,
-					fsrsCard: update.fsrsCard,
-				};
-				location.deck.cards[location.cardIndex] = updatedCard;
-				if (nextCards) {
-					// Copy on the first actual update; unchanged transitions share the record.
-					if (nextCards === committedCards) nextCards = { ...committedCards };
-					nextCards[updatedCard.id] = this.getPersistedCardLearningState(updatedCard);
-				}
-			}
-			for (const deckId of transition.incrementStudyCountFor) {
-				const deck = nextDecks.get(deckId);
-				if (!deck) continue;
-				deck.studyCount++;
-				deck.lastStudied = now.toISOString();
-			}
-			for (const attempt of transition.spellingAttempts) {
-				applySpellingAttempt(
-					nextSpellingProgress,
-					attempt.cardId,
-					attempt.correct,
-					attempt.attemptedAt,
-				);
-			}
-			const nextHistory = appendStudyHistory(
-				this.studyHistory,
-				transition.historyEntries,
-				now,
-			);
-			const nextActivity = transition.learningActivity
-				? this.dailyLearningActivity.record(transition.learningActivity)
-				: this.dailyLearningActivity;
-			return {
-				learning: this.buildLearningState(
-					nextDecks,
-					nextHistory,
-					nextSpellingProgress,
-					this.continuity,
-					nextActivity,
-					nextChallengeProgress,
-					nextCards,
-					Math.max(requestedJournalSeq, this.journals.watermark),
-				),
-				install: () => {
-					this.deckIndex.setDecks(nextDecks);
-					this.studyHistory = nextHistory;
-					this.spellingProgress = nextSpellingProgress;
-					this.dailyLearningActivity = nextActivity;
-					this.installChallengeProgress(nextChallengeProgress);
-					for (const deckId of updatedDeckIds) {
-						this.deckIndex.refreshDeckDueTimes(deckId, nextDecks);
-					}
-				},
+			if (!location) continue;
+			updatedDeckIds.add(location.deckId);
+			const updatedCard = {
+				...location.deck.cards[location.cardIndex]!,
+				fsrsCard: update.fsrsCard,
 			};
-		});
-		if (adoptJournalSeq !== undefined) await this.journals.adoptFromDocument(adoptJournalSeq);
-		receipt = { challengeProgressRevision: this.challengeProgressRevision };
-		this.publishRevision();
-		return receipt;
+			location.deck.cards[location.cardIndex] = updatedCard;
+			if (nextCards) {
+				// Copy on the first actual update; unchanged transitions share the record.
+				if (nextCards === committedCards) nextCards = { ...committedCards };
+				nextCards[updatedCard.id] = this.getPersistedCardLearningState(updatedCard);
+			}
+		}
+		for (const deckId of transition.incrementStudyCountFor) {
+			const deck = nextDecks.get(deckId);
+			if (!deck) continue;
+			deck.studyCount++;
+			deck.lastStudied = now.toISOString();
+		}
+		for (const attempt of transition.spellingAttempts) {
+			applySpellingAttempt(
+				nextSpellingProgress,
+				attempt.cardId,
+				attempt.correct,
+				attempt.attemptedAt,
+			);
+		}
+		const nextHistory = appendStudyHistory(this.studyHistory, transition.historyEntries, now);
+		const nextActivity = transition.learningActivity
+			? this.dailyLearningActivity.record(transition.learningActivity)
+			: this.dailyLearningActivity;
+		return {
+			learning: this.buildLearningState(
+				nextDecks,
+				nextHistory,
+				nextSpellingProgress,
+				this.continuity,
+				nextActivity,
+				nextChallengeProgress,
+				nextCards,
+				Math.max(journalSeq, this.documents.getJournalWatermark()),
+			),
+			install: () => {
+				this.deckIndex.setDecks(nextDecks);
+				this.studyHistory = nextHistory;
+				this.spellingProgress = nextSpellingProgress;
+				this.dailyLearningActivity = nextActivity;
+				this.installChallengeProgress(nextChallengeProgress);
+				for (const deckId of updatedDeckIds) {
+					this.deckIndex.refreshDeckDueTimes(deckId, nextDecks);
+				}
+			},
+		};
 	}
 
 	createContinuityStateStore(): ContinuityStateStore {
@@ -587,68 +543,76 @@ export class FlashcardRepository
 			commit: async (state: CardIdentityContinuityState): Promise<void> => {
 				await this.loadDeckIndex();
 				await this.documents.enqueueOperation(async () => {
-					// A pending journal already changed card states in memory; merge it
-					// first so this full-document build and later replays stay consistent.
-					await this.flushJournalBeforeWrite();
 					const change = state.change;
 					let cacheDecks: ReadonlyMap<string, Deck> | null = null;
 					let cacheTags: readonly string[] = [];
-					await this.commitAuthority(() => {
-						const previousDecks = this.deckIndex.getDecksMap();
-						const nextDecks = this.rebaseContinuityDecks(state, previousDecks);
-						if (change?.unreadablePaths?.length) {
-							retainUnindexedLearning(
-								nextDecks,
-								previousDecks,
-								state.continuity.sources,
-							);
-						}
-						const nextAvailableTags = [
-							...(state.availableTags ?? this.deckIndex.getAvailableTags()),
-						];
-						const nextSpellingProgress = cloneSpellingProgress(this.spellingProgress);
-						this.pruneSpellingProgress(previousDecks, nextDecks, nextSpellingProgress);
-						const nextContinuity = cloneContinuityState(state.continuity);
-						const previousTags = this.deckIndex.getAvailableTags();
-						const hadTagsSnapshot = this.deckIndex.hasAvailableTagsSnapshot();
-						const decksChanged =
-							Boolean(
-								change?.changedDeckIds.length || change?.removedDeckIds.length,
-							) || !sameDeckObjects(previousDecks, nextDecks);
-						// Unchanged decks mean the persisted card baseline still applies, so
-						// the learning document does not need a full card-record rebuild.
-						const committedCards = decksChanged
-							? undefined
-							: this.getCommittedCardStates();
-						return {
-							learning: this.buildLearningState(
-								nextDecks,
-								this.studyHistory,
-								nextSpellingProgress,
-								nextContinuity,
-								this.dailyLearningActivity,
-								this.challengeProgress,
-								committedCards,
-							),
-							install: () => {
-								const tagsChanged = change
-									? change.tagsChanged
-									: !hadTagsSnapshot ||
-										!stringArrayEquals(previousTags, nextAvailableTags);
-								this.deckIndex.installSynchronizedDecks(
+					// Merge any pending journal first so this full-document build and later
+					// replays stay consistent.
+					await this.documents.commit(
+						() => {
+							const previousDecks = this.deckIndex.getDecksMap();
+							const nextDecks = this.rebaseContinuityDecks(state, previousDecks);
+							if (change?.unreadablePaths?.length) {
+								retainUnindexedLearning(
 									nextDecks,
-									nextAvailableTags,
-									decksChanged,
+									previousDecks,
+									state.continuity.sources,
 								);
-								this.spellingProgress = nextSpellingProgress;
-								this.continuity = nextContinuity;
-								if (decksChanged || tagsChanged) {
-									cacheDecks = nextDecks;
-								}
-								cacheTags = nextAvailableTags;
-							},
-						};
-					}, true);
+							}
+							const nextAvailableTags = [
+								...(state.availableTags ?? this.deckIndex.getAvailableTags()),
+							];
+							const nextSpellingProgress = cloneSpellingProgress(
+								this.spellingProgress,
+							);
+							this.pruneSpellingProgress(
+								previousDecks,
+								nextDecks,
+								nextSpellingProgress,
+							);
+							const nextContinuity = cloneContinuityState(state.continuity);
+							const previousTags = this.deckIndex.getAvailableTags();
+							const hadTagsSnapshot = this.deckIndex.hasAvailableTagsSnapshot();
+							const decksChanged =
+								Boolean(
+									change?.changedDeckIds.length || change?.removedDeckIds.length,
+								) || !sameDeckObjects(previousDecks, nextDecks);
+							// Unchanged decks mean the persisted card baseline still applies, so
+							// the learning document does not need a full card-record rebuild.
+							const committedCards = decksChanged
+								? undefined
+								: this.documents.getCommittedCardStates();
+							return {
+								learning: this.buildLearningState(
+									nextDecks,
+									this.studyHistory,
+									nextSpellingProgress,
+									nextContinuity,
+									this.dailyLearningActivity,
+									this.challengeProgress,
+									committedCards,
+								),
+								install: () => {
+									const tagsChanged = change
+										? change.tagsChanged
+										: !hadTagsSnapshot ||
+											!stringArrayEquals(previousTags, nextAvailableTags);
+									this.deckIndex.installSynchronizedDecks(
+										nextDecks,
+										nextAvailableTags,
+										decksChanged,
+									);
+									this.spellingProgress = nextSpellingProgress;
+									this.continuity = nextContinuity;
+									if (decksChanged || tagsChanged) {
+										cacheDecks = nextDecks;
+									}
+									cacheTags = nextAvailableTags;
+								},
+							};
+						},
+						{ skipUnchanged: true, mergePendingJournal: true },
+					);
 					this.publishRevision();
 					if (cacheDecks) this.deckIndex.scheduleCacheWrite(cacheDecks, cacheTags);
 				});
@@ -721,12 +685,6 @@ export class FlashcardRepository
 
 	dispose(): void {
 		this.disposed = true;
-		this.journals.cancelIdleMerge();
-		if (this.journals.pendingCount > 0) {
-			// A confirmed answer must not stay only in memory: merge it best-effort.
-			void this.flushJournalOnDispose();
-		}
-		this.journals.dispose();
 		this.documents.dispose();
 		this.deckIndex.dispose();
 	}
@@ -737,7 +695,7 @@ export class FlashcardRepository
 			// A settings-only commit leaves the learning partition untouched. Apply the
 			// new slice and scheduler without re-deserializing every card and deck.
 			return this.documents.enqueueOperation(async () => {
-				await this.journals.tryMerge();
+				await this.documents.tryMergeJournal();
 				const settings = await this.documents.readSettings();
 				this.settings = structuredClone(settings);
 				this.scheduler = new FSRSScheduler(this.settings);
@@ -749,7 +707,7 @@ export class FlashcardRepository
 		return this.documents.enqueueOperation(async () => {
 			// Merge locally confirmed answers before adopting an externally changed
 			// document. A conflict here replays the journal on the restored state.
-			await this.journals.tryMerge();
+			await this.documents.tryMergeJournal();
 			await this.restoreAuthority(false);
 			this.dataLoaded = true;
 			this.publishRevision();
@@ -782,7 +740,7 @@ export class FlashcardRepository
 			);
 			try {
 				await this.documents.commitLegacy(learning);
-				this.documents.recordBaseline(learning, this.deckIndex.getDecksMap());
+				this.documents.recordBaseline(learning);
 			} catch (error) {
 				throw new FlashcardPersistenceError(
 					"migration-failed",
@@ -791,7 +749,7 @@ export class FlashcardRepository
 					{ cause: error },
 				);
 			}
-			await this.journals.replay();
+			await this.documents.replayJournal();
 			this.deckIndex.scheduleCacheWrite(
 				this.deckIndex.getDecksMap(),
 				this.deckIndex.getAvailableTags(),
@@ -803,14 +761,14 @@ export class FlashcardRepository
 		await this.restoreLearningState(learning);
 		// Reapply answers that were durable in the journal but never merged into the
 		// restored document (crash, interrupted merge, or external Sync reload).
-		await this.journals.replay();
+		await this.documents.replayJournal();
 		this.documents.adoptPersistedLearning(snapshot.content.learning);
 		if (!initial && !this.dataLoaded) return;
 	}
 
 	private async restoreLearningState(learning: LearningStateDocument): Promise<void> {
 		this.documents.clearBaseline();
-		this.journals.reset(normalizeJournalSeq(learning.journalSeq));
+		this.documents.resetJournal(normalizeJournalSeq(learning.journalSeq));
 		this.deckIndexLoaded = false;
 		this.codec.reset();
 		this.deckIndex.clear();
@@ -828,7 +786,7 @@ export class FlashcardRepository
 	}
 
 	private restoreLegacyDocument(legacy: LegacyFlashcardDocument): void {
-		this.journals.reset(0);
+		this.documents.resetJournal(0);
 		const decodedDecks = Object.entries(legacy.decks).map(([id, deck]) => [
 			id,
 			this.codec.decodeDeck(deck),
@@ -847,43 +805,6 @@ export class FlashcardRepository
 			true,
 		);
 		this.deckIndexLoaded = true;
-	}
-
-	private async commitAuthority(
-		build: () => AuthorityCandidate,
-		skipUnchanged = false,
-	): Promise<void> {
-		await this.documents.commit(build, {
-			skipUnchanged,
-			baselineDecks: () => this.deckIndex.getDecksMap(),
-		});
-	}
-
-	/** Merges every journal entry above the persisted sequence into data.json. */
-	private async flushJournal(): Promise<void> {
-		if (!this.journals.hasStore) return;
-		await this.documents.enqueueOperation(() => this.journals.mergeNow());
-	}
-
-	private async flushJournalBeforeWrite(): Promise<void> {
-		await this.journals.mergeBeforeWrite();
-	}
-
-	/** Builds and durably commits the merged learning document for the journal merge. */
-	private async mergeJournalDocument(watermark: number): Promise<void> {
-		await this.commitAuthority(() => ({
-			learning: this.buildLearningState(
-				this.deckIndex.getDecksMap(),
-				this.studyHistory,
-				this.spellingProgress,
-				this.continuity,
-				this.dailyLearningActivity,
-				this.challengeProgress,
-				this.getCommittedCardStates(),
-				watermark,
-			),
-			install: () => {},
-		}));
 	}
 
 	private applyJournalEntriesToMemory(
@@ -942,24 +863,6 @@ export class FlashcardRepository
 		}
 	}
 
-	private async flushJournalOnDispose(): Promise<void> {
-		try {
-			await this.documents.waitForOperations();
-			await this.journals.mergeNow();
-		} catch (error) {
-			console.warn("Failed to merge the local session journal during disposal:", error);
-		}
-	}
-
-	private getCommittedCardStates(): Record<string, PersistedCardLearningState> | undefined {
-		// A pending journal already advanced card states in memory, so the persisted
-		// baseline no longer describes this deck snapshot.
-		return this.documents.getCommittedCardStates(
-			this.deckIndex.getDecksMap(),
-			this.journals.pendingCount > 0,
-		);
-	}
-
 	private buildLearningState(
 		decks: ReadonlyMap<string, Deck>,
 		studyHistory: StudyHistoryEntry[],
@@ -968,7 +871,7 @@ export class FlashcardRepository
 		dailyLearningActivity: DailyLearningActivity = this.dailyLearningActivity,
 		challengeProgress: ChallengeProgress | null = this.challengeProgress,
 		committedCards?: Record<string, PersistedCardLearningState>,
-		journalSeq: number = this.journals.watermark,
+		journalSeq: number = this.documents.getJournalWatermark(),
 	): LearningStateDocument {
 		const cards: Record<string, PersistedCardLearningState> = committedCards ?? {};
 		const persistedDecks: Record<string, PersistedDeckLearningState> = {};

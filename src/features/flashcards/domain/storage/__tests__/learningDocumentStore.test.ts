@@ -1,3 +1,4 @@
+import { createEmptyCard } from "ts-fsrs";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { DEFAULT_SETTINGS } from "../../../../../core/host/settingsSlices";
 import type { Deck } from "../../../../../core/shared/types";
@@ -7,15 +8,18 @@ import {
 	LearningDocumentStore,
 } from "../learningDocumentStore";
 import type { LearningStateDocument } from "../persistenceTypes";
+import type { SessionWriteSet } from "../sessionCommitFormat";
+import type { SessionJournalEntry, SessionJournalStore } from "../sessionJournal";
 import { MemoryFlashcardAuthority } from "./memoryFlashcardAuthority";
 
-function emptyLearning(): LearningStateDocument {
+function emptyLearning(journalSeq?: number): LearningStateDocument {
 	return {
 		cards: {},
 		decks: {},
 		studyHistory: [],
 		spellingProgress: {},
 		continuity: { sources: {}, issues: [], journal: null },
+		...(journalSeq && journalSeq > 0 ? { journalSeq } : {}),
 	};
 }
 
@@ -36,8 +40,45 @@ function decks(): Map<string, Deck> {
 	]);
 }
 
-function fixture() {
+function transition(): SessionWriteSet {
+	return {
+		cardUpdates: [
+			{ deckId: "deck", cardId: "a", fsrsCard: createEmptyCard() },
+			{ deckId: "deck", cardId: "b", fsrsCard: createEmptyCard() },
+		],
+		spellingAttempts: [{ cardId: "a", correct: true, attemptedAt: 5 }],
+		incrementStudyCountFor: [],
+		historyEntries: [],
+	};
+}
+
+function fixture(options: { withJournal?: boolean; flushThreshold?: number } = {}) {
 	const authority = new MemoryFlashcardAuthority(DEFAULT_SETTINGS);
+	let deckMap = decks();
+	const file: SessionJournalEntry[] = [];
+	const calls: string[] = [];
+	const applied: { entries: SessionJournalEntry[]; includeSpelling: boolean }[] = [];
+	const merges: number[] = [];
+	let failMerge = false;
+	const journal = {
+		load: vi.fn(async () => [...file]),
+		append: vi.fn(async (entries: readonly SessionJournalEntry[]) => {
+			calls.push("journal:append");
+			file.push(...entries);
+		}),
+		clear: vi.fn(async () => {
+			calls.push("journal:clear");
+			file.length = 0;
+		}),
+	} satisfies SessionJournalStore;
+	let timerCallback: (() => void) | null = null;
+	const timer = {
+		setTimeout: vi.fn((callback: () => void) => {
+			timerCallback = callback;
+			return 1;
+		}),
+		clearTimeout: vi.fn(),
+	};
 	let store!: LearningDocumentStore;
 	const onConflict = vi.fn(async () => {
 		await store.read();
@@ -46,8 +87,41 @@ function fixture() {
 		authority,
 		onAuthorityChange: () => {},
 		onConflict,
+		getDecksMap: () => deckMap,
+		applyJournalEntries: (entries, includeSpelling) => {
+			calls.push("apply");
+			applied.push({ entries: [...entries], includeSpelling });
+		},
+		buildJournalMergeDocument: (watermark) => {
+			if (failMerge) throw new Error("merge failed");
+			calls.push(`merge:${watermark}`);
+			merges.push(watermark);
+			return emptyLearning(watermark);
+		},
+		journal: options.withJournal ? journal : null,
+		journalFlushThreshold: options.flushThreshold,
+		journalIdleFlushMilliseconds: 1_000,
+		journalTimer: timer,
 	});
-	return { authority, store, onConflict };
+	return {
+		authority,
+		store,
+		deckMap,
+		setDecksMap: (next: Map<string, Deck>) => {
+			deckMap = next;
+		},
+		onConflict,
+		journal,
+		file,
+		calls,
+		applied,
+		merges,
+		timer,
+		setFailMerge: (value: boolean) => {
+			failMerge = value;
+		},
+		fireTimer: () => timerCallback?.(),
+	};
 }
 
 function candidate(learning: LearningStateDocument) {
@@ -57,18 +131,16 @@ function candidate(learning: LearningStateDocument) {
 
 describe("LearningDocumentStore", () => {
 	it("commits a candidate and records the deck baseline it describes", async () => {
-		const { authority, store } = fixture();
+		const { authority, store, deckMap } = fixture();
 		const learning = emptyLearning();
-		const deckMap = decks();
 		const { build, install } = candidate(learning);
 
-		await store.commit(build, { baselineDecks: () => deckMap });
+		await store.commit(build);
 
 		expect(install).toHaveBeenCalledOnce();
 		expect(await authority.read()).toMatchObject({ version: 1 });
-		expect(store.getCommittedCardStates(deckMap, false)).toBe(learning.cards);
-		expect(store.getCommittedCardStates(new Map(), false)).toBeUndefined();
-		expect(store.getCommittedCardStates(deckMap, true)).toBeUndefined();
+		expect(store.getCommittedCardStates(deckMap)).toBe(learning.cards);
+		expect(store.getCommittedCardStates(new Map())).toBeUndefined();
 	});
 
 	it("retries a version conflict through the owner and installs on success", async () => {
@@ -76,7 +148,7 @@ describe("LearningDocumentStore", () => {
 		authority.conflictNextCommit = true;
 		const { build, install } = candidate(emptyLearning());
 
-		await store.commit(build, { baselineDecks: () => decks() });
+		await store.commit(build);
 
 		expect(onConflict).toHaveBeenCalledOnce();
 		expect(install).toHaveBeenCalledOnce();
@@ -84,18 +156,17 @@ describe("LearningDocumentStore", () => {
 	});
 
 	it("installs an unchanged document without another authority commit", async () => {
-		const { authority, store } = fixture();
+		const { authority, store, deckMap } = fixture();
 		const learning = emptyLearning();
-		const deckMap = decks();
 		store.recordBaseline(learning, deckMap);
 		const commit = vi.spyOn(authority, "commit");
 		const { build, install } = candidate(learning);
 
-		await store.commit(build, { skipUnchanged: true, baselineDecks: () => deckMap });
+		await store.commit(build, { skipUnchanged: true });
 
 		expect(commit).not.toHaveBeenCalled();
 		expect(install).toHaveBeenCalledOnce();
-		expect(store.getCommittedCardStates(deckMap, false)).toBe(learning.cards);
+		expect(store.getCommittedCardStates(deckMap)).toBe(learning.cards);
 	});
 
 	it("publishes revisions and dedupes unchanged source changes", () => {
@@ -132,6 +203,146 @@ describe("LearningDocumentStore", () => {
 		store.dispose();
 		await expect(store.enqueueOperation(async () => {})).rejects.toMatchObject({
 			message: "Flashcard persistence is disposed",
+		});
+	});
+
+	describe("session journal durability", () => {
+		it("makes appends durable before applying in memory and invalidates baseline", async () => {
+			const f = fixture({ withJournal: true });
+			const baseline = emptyLearning();
+			f.store.recordBaseline(baseline, f.deckMap);
+
+			await f.store.commitJournalTransition(transition(), (seq) =>
+				candidate(emptyLearning(seq)).build(),
+			);
+
+			expect(f.calls).toEqual(["journal:append", "apply"]);
+			expect(f.file.map((entry) => entry.seq)).toEqual([1, 2, 3]);
+			expect(f.store.getJournalWatermark()).toBe(0);
+			expect(f.store.getLastWrittenJournalSeq()).toBe(3);
+			expect(f.store.getPendingJournalCount()).toBe(3);
+			expect(f.store.hasUnmergedJournal()).toBe(true);
+			expect(f.store.getCommittedCardStates(f.deckMap)).toBeUndefined();
+		});
+
+		it("merges entries above the watermark and adopts the highest written sequence", async () => {
+			const f = fixture({ withJournal: true });
+			await f.store.commitJournalTransition(transition(), (seq) =>
+				candidate(emptyLearning(seq)).build(),
+			);
+
+			await f.store.mergeJournalNow();
+
+			expect(f.merges).toEqual([3]);
+			expect(f.store.getJournalWatermark()).toBe(3);
+			expect(f.store.getPendingJournalCount()).toBe(0);
+			expect(f.store.hasUnmergedJournal()).toBe(false);
+			expect(f.journal.clear).toHaveBeenCalledOnce();
+
+			await f.store.mergeJournalNow();
+			expect(f.merges).toEqual([3]);
+		});
+
+		it("drops journal lines already merged when replaying after a restore", async () => {
+			const f = fixture({ withJournal: true });
+			const cardUpdate = {
+				due: "2026-10-13T00:00:00.000Z",
+				stability: 1,
+				difficulty: 1,
+				elapsed_days: 0,
+				scheduled_days: 1,
+				reps: 1,
+				lapses: 0,
+				state: 2 as const,
+				last_review: null,
+				learning_steps: 0,
+			};
+			f.file.push(
+				{
+					seq: 1,
+					at: 1,
+					kind: "card-update",
+					cardUpdate: { deckId: "deck", cardId: "a", fsrsCard: cardUpdate },
+				},
+				{
+					seq: 2,
+					at: 2,
+					kind: "card-update",
+					cardUpdate: { deckId: "deck", cardId: "b", fsrsCard: cardUpdate },
+				},
+			);
+			f.store.resetJournal(1);
+
+			await f.store.replayJournal();
+
+			expect(f.applied).toHaveLength(1);
+			expect(f.applied[0]!.entries.map((entry) => entry.seq)).toEqual([2]);
+			expect(f.store.getPendingJournalCount()).toBe(1);
+			expect(f.store.getJournalWatermark()).toBe(1);
+
+			f.store.resetJournal(2);
+			await f.store.replayJournal();
+
+			expect(f.journal.clear).toHaveBeenCalled();
+			expect(f.store.getPendingJournalCount()).toBe(0);
+		});
+
+		it("keeps pending state when a merge fails so it can be retried", async () => {
+			const f = fixture({ withJournal: true });
+			await f.store.commitJournalTransition(transition(), (seq) =>
+				candidate(emptyLearning(seq)).build(),
+			);
+			f.setFailMerge(true);
+
+			expect(await f.store.tryMergeJournal()).toBe(false);
+			expect(f.store.getPendingJournalCount()).toBe(3);
+			expect(f.store.getJournalWatermark()).toBe(0);
+			expect(f.store.hasUnmergedJournal()).toBe(true);
+
+			f.setFailMerge(false);
+			expect(await f.store.tryMergeJournal()).toBe(true);
+			expect(f.store.getPendingJournalCount()).toBe(0);
+			expect(f.store.getJournalWatermark()).toBe(3);
+		});
+
+		it("settles a dirty journal file before allocating new sequences", async () => {
+			const f = fixture({ withJournal: true });
+			f.journal.load.mockRejectedValueOnce(new Error("unreadable journal"));
+			await f.store.replayJournal();
+			expect(f.store.hasUnmergedJournal()).toBe(true);
+			expect(f.store.getPendingJournalCount()).toBe(0);
+
+			await f.store.commitJournalTransition(transition(), (seq) =>
+				candidate(emptyLearning(seq)).build(),
+			);
+
+			expect(f.calls).toEqual(["journal:clear", "journal:append", "apply"]);
+			expect(f.file.map((entry) => entry.seq)).toEqual([1, 2, 3]);
+		});
+
+		it("merges an idle journal through the injected timer", async () => {
+			const f = fixture({ withJournal: true });
+			await f.store.commitJournalTransition(transition(), (seq) =>
+				candidate(emptyLearning(seq)).build(),
+			);
+
+			expect(f.timer.setTimeout).toHaveBeenCalledOnce();
+			f.fireTimer();
+			await f.store.waitForOperations();
+
+			expect(f.merges).toEqual([3]);
+			expect(f.store.getPendingJournalCount()).toBe(0);
+		});
+
+		it("flushes automatically once pending entries reach the configured threshold", async () => {
+			const f = fixture({ withJournal: true, flushThreshold: 2 });
+			await f.store.commitJournalTransition(transition(), (seq) =>
+				candidate(emptyLearning(seq)).build(),
+			);
+
+			expect(f.merges).toEqual([3]);
+			expect(f.store.getPendingJournalCount()).toBe(0);
+			expect(f.store.getJournalWatermark()).toBe(3);
 		});
 	});
 

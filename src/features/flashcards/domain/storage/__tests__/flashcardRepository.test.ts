@@ -164,7 +164,7 @@ describe("FlashcardRepository", () => {
 		).toMatchObject({ kind: "failed", retryable: false });
 		expect(repo.getSpellingProgress()).toBe(committed);
 
-		vi.spyOn(repo as any, "flushJournalBeforeWrite").mockRejectedValueOnce(
+		vi.spyOn((repo as any).documents, "commit").mockRejectedValueOnce(
 			new Error("unexpected boom"),
 		);
 		expect(
