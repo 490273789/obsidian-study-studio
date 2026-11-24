@@ -108,6 +108,9 @@ export default defineConfig(({ mode }) => {
 	const isProduction = mode === "production";
 
 	return {
+		staged: {
+			"*": "vp check --fix",
+		},
 		lint: {
 			env: {
 				browser: true,
