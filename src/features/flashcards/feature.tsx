@@ -1,10 +1,8 @@
 import { Notice, Platform, type Plugin } from "obsidian";
 import { Layers } from "lucide-react";
 import { createTranslator, flashcardTranslator } from "./strings/index";
-import type { Language, PronunciationSettings, StudySettings } from "../../core/shared/types";
-import type { OwnedSettings } from "../../core/host/settingsSlices";
 import type { CardSourceMutation } from "../../core/shared/cardSourceMutation";
-import { buildSettingsViewModel, type SettingsViewModelActions } from "./settings/viewModel";
+import { createFlashcardSettingsSection, FLASHCARD_SECTION_ID } from "./obsidian/settingsSection";
 import type { OutboundPort } from "../../core/net";
 import type { WorkbenchStore } from "../../core/storage/workbenchStore";
 import { createDeckIndexCacheStore } from "../../core/storage/deckIndexCache";
@@ -36,10 +34,7 @@ import { WorkbenchFlashcardAuthority } from "./obsidian/workbenchFlashcardAuthor
 import { FlashcardApp } from "./ui/FlashcardApp";
 import { createReactItemView } from "../../core/host/reactItemView";
 import { defineFeatureLifetime } from "../../core/host/featureLifetime";
-import type { WorkbenchHost, WorkbenchSettingsSection } from "../../core/host/workbench";
-
-/** Settings section id this feature contributes. */
-const FLASHCARD_SECTION_ID = "flashcards";
+import type { WorkbenchHost } from "../../core/host/workbench";
 
 /** Obsidian view type of the 闪卡 workbench view. */
 const VIEW_TYPE_FLASHCARD = "flashcard-view";
@@ -72,22 +67,10 @@ type FlashcardWorkbenchHost = WorkbenchHost<"flashcards">;
  * instead of the shared store's generic document interface.
  */
 export function createFlashcardFeature(deps: FlashcardFeatureDeps) {
-	let repository: FlashcardPersistence | null = null;
 	let services: FlashcardServices | null = null;
 	let exportNotice: Notice | null = null;
-	let pronunciationUnsubscribe: (() => void) | null = null;
-	// Tag discovery state belongs to the settings section's presentation.
-	let availableTags: string[] = [];
-	let isLoadingTags = false;
-	let hasLoadedTags = false;
-	let tagScanFailed = false;
 
 	const t = (host: FlashcardWorkbenchHost) => createTranslator(host.settings.read().language);
-
-	const activeRepository = (): FlashcardPersistence => {
-		if (!repository) throw new Error("Flashcard feature is not running");
-		return repository;
-	};
 
 	const activeServices = (): FlashcardServices => {
 		if (!services) throw new Error("Flashcard feature is not running");
@@ -310,214 +293,6 @@ export function createFlashcardFeature(deps: FlashcardFeatureDeps) {
 		}
 	};
 
-	// ------------------------------------------------------------------
-	// Flashcards settings section
-	// ------------------------------------------------------------------
-
-	const writeSettings = async (
-		host: FlashcardWorkbenchHost,
-		patch: Partial<OwnedSettings<"flashcards">>,
-		refreshSection: boolean,
-	): Promise<void> => {
-		await host.settings.update(patch);
-		if (refreshSection) host.settingsTab.refresh(FLASHCARD_SECTION_ID);
-	};
-
-	const ensureAvailableTagsLoaded = (): void => {
-		if (hasLoadedTags || isLoadingTags) return;
-		// Opening settings must stay cheap. A full vault scan is reserved for the
-		// explicit refresh action; otherwise large vaults make the first render wait.
-		const repo = activeRepository();
-		if (!repo.tags.hasSnapshot()) return;
-		availableTags = repo.tags.read();
-		hasLoadedTags = true;
-	};
-
-	const cleanMissingConfiguredTags = (
-		host: FlashcardWorkbenchHost,
-		nextAvailableTags: string[],
-	): { flashcardTags: string[]; removedCount: number } => {
-		const availableTagSet = new Set(nextAvailableTags.map((tag) => tag.trim().toLowerCase()));
-		const originalTags = host.settings.read().flashcardTags;
-		const flashcardTags = originalTags.filter((tag) => {
-			const normalizedTag = tag.trim();
-			return normalizedTag.length === 0 || availableTagSet.has(normalizedTag.toLowerCase());
-		});
-		return { flashcardTags, removedCount: originalTags.length - flashcardTags.length };
-	};
-
-	const refreshAvailableTags = async (
-		host: FlashcardWorkbenchHost,
-		options: { cleanConfiguredTags: boolean },
-	): Promise<void> => {
-		if (isLoadingTags) return;
-		const strings = t(host);
-		isLoadingTags = true;
-		tagScanFailed = false;
-		host.settingsTab.refresh(FLASHCARD_SECTION_ID);
-
-		try {
-			const outcome = await activeServices().cardIdentityContinuity.synchronize();
-			if (outcome.kind === "failed") {
-				tagScanFailed = true;
-				new Notice(strings("settings.tagsRefreshFailed"));
-				return;
-			}
-			availableTags = activeRepository().tags.read();
-			hasLoadedTags = true;
-			if (outcome.change.unreadablePaths?.length) {
-				tagScanFailed = true;
-				const message = describeSynchronizationOutcome(
-					outcome,
-					activeServices().cardIdentityContinuity.inspect(),
-					host.settings.read().language,
-				);
-				if (message) new Notice(message, 12000);
-				return;
-			}
-
-			let removedCount = 0;
-			if (options.cleanConfiguredTags) {
-				const cleaned = cleanMissingConfiguredTags(host, availableTags);
-				removedCount = cleaned.removedCount;
-				await host.settings.update({ flashcardTags: cleaned.flashcardTags });
-			}
-
-			new Notice(
-				options.cleanConfiguredTags
-					? strings("settings.tagsRefreshedAndCleaned", {
-							count: String(removedCount),
-						})
-					: strings("settings.tagsRefreshed"),
-			);
-		} catch (error) {
-			tagScanFailed = true;
-			console.error("Failed to refresh flashcard tags:", error);
-			new Notice(strings("settings.tagsRefreshFailed"));
-		} finally {
-			isLoadingTags = false;
-			host.settingsTab.refresh(FLASHCARD_SECTION_ID);
-		}
-	};
-
-	const configurePronunciation = async (
-		host: FlashcardWorkbenchHost,
-		patch: Partial<PronunciationSettings>,
-	): Promise<void> => {
-		const outcome = await activeServices().pronunciationRuntime.configure(patch);
-		if (outcome.status === "applied") return;
-		const strings = t(host);
-		new Notice(
-			outcome.status === "busy"
-				? strings("settings.pronunciationBusy")
-				: strings("settings.pronunciationSaveFailed"),
-		);
-	};
-
-	let tagsCollapsed: boolean | null = null;
-
-	const createSettingsActions = (host: FlashcardWorkbenchHost): SettingsViewModelActions => {
-		const patchTags = (mutate: (tags: string[]) => void) => {
-			const flashcardTags = [...host.settings.read().flashcardTags];
-			mutate(flashcardTags);
-			return writeSettings(host, { flashcardTags }, true);
-		};
-		const patchStudy = (patch: Partial<StudySettings>) => writeSettings(host, patch, false);
-
-		return {
-			refreshTags: (options) => refreshAvailableTags(host, options),
-			updateFlashcardTag: (index, value) =>
-				patchTags((tags) => {
-					tags[index] = value;
-				}),
-			addFlashcardTag: () => {
-				tagsCollapsed = false;
-				return patchTags((tags) => tags.push(""));
-			},
-			removeFlashcardTag: (index) =>
-				patchTags((tags) => {
-					tags.splice(index, 1);
-				}),
-			addDiscoveredTag: (tag) => {
-				tagsCollapsed = false;
-				return patchTags((tags) => tags.push(tag));
-			},
-			toggleTagsCollapsed: () => {
-				const current = tagsCollapsed ?? host.settings.read().flashcardTags.length > 3;
-				tagsCollapsed = !current;
-				host.settingsTab.refresh(FLASHCARD_SECTION_ID);
-			},
-			setLanguage: async (language) => {
-				await host.settings.setLanguage(language);
-				host.settingsTab.refresh();
-			},
-			setDailyNewCards: (value) => patchStudy({ dailyNewCards: value }),
-			setDailyReviewCards: (value) => patchStudy({ dailyReviewCards: value }),
-			setStudyOrder: (value) => patchStudy({ studyOrder: value }),
-			setRequestRetention: (value) =>
-				writeSettings(
-					host,
-					{
-						fsrsParameters: {
-							...host.settings.read().fsrsParameters,
-							requestRetention: value,
-						},
-					},
-					false,
-				),
-			setMaximumInterval: (value) =>
-				writeSettings(
-					host,
-					{
-						fsrsParameters: {
-							...host.settings.read().fsrsParameters,
-							maximumInterval: value,
-						},
-					},
-					false,
-				),
-			setPronunciationAutoPlay: (value) =>
-				configurePronunciation(host, { spellingAutoPlay: value }),
-			setPronunciationAccent: (value) => configurePronunciation(host, { accent: value }),
-			setPronunciationRate: (value) => configurePronunciation(host, { rate: value }),
-		};
-	};
-
-	const section = (host: FlashcardWorkbenchHost): WorkbenchSettingsSection => ({
-		id: FLASHCARD_SECTION_ID,
-		category: "learning",
-		order: 0,
-		label: (language: Language) => createTranslator(language)("settings.tabFlashcards"),
-		presentation: (language) => {
-			ensureAvailableTagsLoaded();
-			const flashcardTags = host.settings.read().flashcardTags;
-			const isTagsCollapsed = tagsCollapsed ?? flashcardTags.length > 3;
-			return buildSettingsViewModel(
-				{
-					settings: host.settings.read(),
-					availableTags,
-					isLoadingTags,
-					hasLoadedTags,
-					tagScanFailed,
-					language,
-					pronunciation: activeServices().pronunciationRuntime.getSnapshot(),
-					tagsCollapsed: isTagsCollapsed,
-				},
-				createSettingsActions(host),
-			);
-		},
-		activate: () => {
-			const { pronunciationRuntime } = activeServices();
-			pronunciationUnsubscribe ??= pronunciationRuntime.subscribe(() =>
-				host.settingsTab.refresh(FLASHCARD_SECTION_ID),
-			);
-		},
-		hide: () => {
-			pronunciationUnsubscribe?.();
-			pronunciationUnsubscribe = null;
-		},
-	});
-
 	const module = defineFeatureLifetime({
 		id: "flashcards",
 		start: (host, lifetime) => {
@@ -588,7 +363,6 @@ export function createFlashcardFeature(deps: FlashcardFeatureDeps) {
 					report: (event) => reportDeckHomeEvent(host, event),
 				}),
 			);
-			repository = repo;
 			services = {
 				sessionLifecycle: sessionLifecycleWiring.lifecycle,
 				cardIdentityContinuity,
@@ -596,12 +370,9 @@ export function createFlashcardFeature(deps: FlashcardFeatureDeps) {
 				pronunciationRuntime,
 			};
 			lifetime.defer(() => {
-				pronunciationUnsubscribe?.();
-				pronunciationUnsubscribe = null;
 				exportNotice?.hide();
 				exportNotice = null;
 				services = null;
-				repository = null;
 			});
 
 			host.registerView(
@@ -649,7 +420,14 @@ export function createFlashcardFeature(deps: FlashcardFeatureDeps) {
 					void host.activateView(VIEW_TYPE_FLASHCARD);
 				},
 			});
-			host.settingsSection(section(host));
+			const settingsSection = createFlashcardSettingsSection({
+				host,
+				tags: repo.tags,
+				continuity: cardIdentityContinuity,
+				pronunciation: pronunciationRuntime,
+			});
+			lifetime.defer(() => settingsSection.hide?.());
+			host.settingsSection(settingsSection);
 
 			return () => {
 				const strings = t(host);

@@ -1,18 +1,19 @@
 import { Notice, Platform } from "obsidian";
 import { defineFeatureLifetime } from "../host/featureLifetime";
 import type { WorkbenchHost, WorkbenchModule, WorkbenchSettingsSection } from "../host/workbench";
+import { defineSettings } from "../settings/presentation";
 import { SelectionHelper } from "./domain/selectionHelper";
 import { orderSelectionDictionaries } from "./domain/dictionaryOrder";
 import type {
 	SelectionAction,
 	SelectionDictionarySource,
+	SelectionHelperModifier,
 	SelectionHelperSettings,
 	SelectionSlotDefinition,
 } from "./domain/types";
 import { SelectionListener } from "./obsidian/selectionListener";
 import { WebviewSelectionAdapter, type WebviewSelectionStatus } from "./obsidian/webviewSelection";
-import { buildSelectionHelperSettingsViewModel } from "./settings/viewModel";
-import { parseOpenMainShortcut } from "./settings/openMainShortcut";
+import { DEFAULT_OPEN_MAIN_SHORTCUT, parseOpenMainShortcut } from "./settings/openMainShortcut";
 import { selectionHelperStrings } from "./strings/selectionPopup";
 
 const SELECTION_HELPER_SECTION_ID = "selectionPopup";
@@ -60,61 +61,142 @@ export function createSelectionHelperModule(
 		order: 4,
 		label: (language) => selectionHelperStrings(language).settingsHeading,
 		presentation: (language) => {
+			const settings = host.settings.read().selectionPopup;
 			const sources = deps.dictionarySources?.() ?? [];
-			return buildSelectionHelperSettingsViewModel(
-				host.settings.read().selectionPopup,
-				sources.map(({ id, label }) => ({ id, label })),
-				{
-					moveDictionary: async (fromIndex, toIndex) => {
-						const current = host.settings.read().selectionPopup;
-						const dictionaryOrder = orderSelectionDictionaries(
-							sources,
-							current.dictionaryOrder ?? [],
-						).map((source) => source.id);
-						const [moved] = dictionaryOrder.splice(fromIndex, 1);
-						if (!moved) return;
-						dictionaryOrder.splice(toIndex, 0, moved);
-						// Keep preferences for dictionaries that are temporarily unavailable.
-						const available = new Set(dictionaryOrder);
-						await save(host, {
-							dictionaryOrder: [
-								...dictionaryOrder,
-								...(current.dictionaryOrder ?? []).filter(
-									(id) => !available.has(id),
-								),
+			const strings = selectionHelperStrings(language);
+			const status = webStatus();
+
+			const setOpenMainShortcut = async (value: string) => {
+				const shortcut = parseOpenMainShortcut(value);
+				if (!shortcut) {
+					new Notice(strings.shortcutInvalid);
+					host.settingsTab.refresh(SELECTION_HELPER_SECTION_ID);
+					return;
+				}
+				await save(host, { openMainShortcut: shortcut });
+			};
+
+			const toggleDictionary = async (id: string, enabled: boolean) => {
+				const base = resolveSelectedDictionaries(
+					host.settings.read().selectionPopup.selectedDictionaries,
+					sources,
+				);
+				const selectedDictionaries = enabled
+					? Array.from(new Set([...base, id]))
+					: base.filter((item) => item !== id);
+				await save(host, { selectedDictionaries });
+			};
+
+			const moveDictionary = async (fromIndex: number, toIndex: number) => {
+				const current = host.settings.read().selectionPopup;
+				const dictionaryOrder = orderSelectionDictionaries(
+					sources,
+					current.dictionaryOrder ?? [],
+				).map((source) => source.id);
+				const [moved] = dictionaryOrder.splice(fromIndex, 1);
+				if (!moved) return;
+				dictionaryOrder.splice(toIndex, 0, moved);
+				// Keep preferences for dictionaries that are temporarily unavailable.
+				const available = new Set(dictionaryOrder);
+				await save(host, {
+					dictionaryOrder: [
+						...dictionaryOrder,
+						...(current.dictionaryOrder ?? []).filter((id) => !available.has(id)),
+					],
+				});
+			};
+
+			return defineSettings("selection-helper", (page) => {
+				page.group("general", strings.settingsHeading, (group) => {
+					group.toggle(
+						"enabled",
+						{ name: strings.enablePopup, description: strings.enablePopupDesc },
+						{
+							value: settings.enabled,
+							disabled: saving,
+							onChange: (enabled) => save(host, { enabled }),
+						},
+					);
+					group.select(
+						"modifier",
+						{ name: strings.modifier, description: strings.modifierDesc },
+						{
+							value: settings.modifier,
+							disabled: saving,
+							options: [
+								{ value: "none", label: strings.modifierNone },
+								{ value: "alt", label: strings.modifierAlt },
+								{ value: "shift", label: strings.modifierShift },
+								{ value: "ctrl", label: strings.modifierCtrl },
 							],
-						});
-					},
-					setEnabled: async (enabled) => {
-						await save(host, { enabled });
-					},
-					setModifier: async (modifier) => {
-						await save(host, { modifier });
-					},
-					setOpenMainShortcut: async (value) => {
-						const shortcut = parseOpenMainShortcut(value);
-						if (!shortcut) {
-							new Notice(selectionHelperStrings(language).shortcutInvalid);
-							host.settingsTab.refresh(SELECTION_HELPER_SECTION_ID);
-							return;
-						}
-						await save(host, { openMainShortcut: shortcut });
-					},
-					toggleDictionary: async (id, enabled) => {
-						const current =
-							host.settings.read().selectionPopup.selectedDictionaries ?? [];
-						const base =
-							current.length > 0 ? current : sources.map((source) => source.id);
-						const selectedDictionaries = enabled
-							? Array.from(new Set([...base, id]))
-							: base.filter((item) => item !== id);
-						await save(host, { selectedDictionaries });
-					},
-				},
-				language,
-				webStatus(),
-				saving,
-			);
+							onChange: (value) =>
+								save(host, { modifier: value as SelectionHelperModifier }),
+						},
+					);
+					group.row(
+						"open-main-shortcut",
+						{
+							name: strings.openMainShortcut,
+							description: strings.openMainShortcutDesc,
+						},
+						(row) => {
+							row.keybinding("binding", {
+								value: settings.openMainShortcut,
+								disabled: saving,
+								emptyLabel: DEFAULT_OPEN_MAIN_SHORTCUT,
+								recordingLabel: strings.shortcutRecording,
+								conflictMessage: strings.shortcutInvalid,
+								unavailableValues: [],
+								onChange: setOpenMainShortcut,
+							});
+							row.button("reset", {
+								label: strings.shortcutReset,
+								disabled:
+									saving ||
+									settings.openMainShortcut === DEFAULT_OPEN_MAIN_SHORTCUT,
+								onPress: () => setOpenMainShortcut(DEFAULT_OPEN_MAIN_SHORTCUT),
+							});
+						},
+					);
+
+					group.row("web-compatibility", {
+						name: strings.webCompatibility,
+						description: strings.webStatus[status],
+					});
+
+					if (sources.length === 0) return;
+					const selectedSet = new Set(
+						resolveSelectedDictionaries(settings.selectedDictionaries, sources),
+					);
+					group.reorderable(
+						"dictionary-selection",
+						{
+							name: strings.dictSelectionHeading,
+							description: strings.dictSelectionDesc,
+						},
+						{
+							allowDrag: true,
+							disabled: saving,
+							items: orderSelectionDictionaries(
+								sources,
+								settings.dictionaryOrder ?? [],
+							).map((dictionary) => ({
+								id: dictionary.id,
+								label: dictionary.label,
+								kindLabel: "",
+								enabled: selectedSet.has(dictionary.id),
+								onToggle: (enabled) => toggleDictionary(dictionary.id, enabled),
+							})),
+							onMove: moveDictionary,
+							tooltips: {
+								drag: strings.dictDrag,
+								moveUp: strings.dictMoveUp,
+								moveDown: strings.dictMoveDown,
+							},
+						},
+					);
+				});
+			});
 		},
 	});
 
@@ -252,6 +334,15 @@ export function createSelectionHelperModule(
 		},
 	});
 	return module;
+}
+
+function resolveSelectedDictionaries(
+	configured: readonly string[] | undefined,
+	sources: readonly { id: string }[],
+): string[] {
+	return configured && configured.length > 0
+		? [...configured]
+		: sources.map((source) => source.id);
 }
 
 async function commitSelectionSettings(

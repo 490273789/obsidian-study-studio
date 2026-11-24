@@ -4,6 +4,7 @@ import { AI_ENGINE_SECTION_ID } from "../../core/host/sectionIds";
 import { defineFeatureLifetime } from "../../core/host/featureLifetime";
 import { createReactItemView } from "../../core/host/reactItemView";
 import type { WorkbenchModule } from "../../core/host/workbench";
+import { defineSettings } from "../../core/settings/presentation";
 import type { WorkbenchStore } from "../../core/storage/workbenchStore";
 import type { OutboundPort } from "../../core/net/types";
 import { FlashcardButton } from "../../core/ui/primitives/Button";
@@ -17,7 +18,7 @@ import { createAudioPracticeRepository } from "./obsidian/repositoryAdapter";
 import { createAudioPracticeCatalog, createAudioPracticeFiles } from "./obsidian/vaultFiles";
 import { AudioPracticeView } from "./ui/AudioPracticeView";
 import { audioPracticeStrings } from "./strings/audioPractice";
-import { audioPracticeSettingsPresentation } from "./settings/viewModel";
+import { audioSettingsCopy } from "./settings/copy";
 import type { AudioPracticeSettings } from "./settings/slice";
 
 export const AUDIO_PRACTICE_VIEW = "study-studio-audio-practice";
@@ -143,21 +144,60 @@ export function createAudioPracticeFeature(deps: {
 				category: "learning",
 				order: 5,
 				label: (language) => audioPracticeStrings(language).title,
-				presentation: (language) =>
-					audioPracticeSettingsPresentation(
-						readSettings().audioPractice,
-						asrEngines(),
-						async (patch: Partial<AudioPracticeSettings>) => {
-							await host.settings.update({
-								audioPractice: {
-									...readSettings().audioPractice,
-									...patch,
+				presentation: (language) => {
+					const settings = readSettings().audioPractice;
+					const engines = asrEngines();
+					const copy = audioSettingsCopy(language);
+					const updateSettings = async (
+						patch: Partial<AudioPracticeSettings>,
+					): Promise<void> => {
+						await host.settings.update({
+							audioPractice: {
+								...readSettings().audioPractice,
+								...patch,
+							},
+						});
+					};
+					// Listening practice only selects an ASR engine; credentials, models,
+					// and Base URLs stay in the shared AI engine section (ADR-0016).
+					return defineSettings("audio-practice", (page) => {
+						page.group("general", copy.title, (group) => {
+							group.toggle(
+								"enabled",
+								{ name: copy.enabled },
+								{
+									value: settings.enabled,
+									onChange: (enabled) => updateSettings({ enabled }),
 								},
-							});
-						},
-						openAiSettings,
-						language,
-					),
+							);
+							group.select(
+								"engine",
+								{ name: copy.engineLabel, description: copy.engineHint },
+								{
+									value: settings.transcriptionEngineId,
+									options: [
+										{ value: "", label: copy.defaultEngine },
+										...engines.map((engine) => ({
+											value: engine.id,
+											label: engine.name,
+										})),
+									],
+									missingValueLabel: `${copy.missingEngine}: ${settings.transcriptionEngineId}`,
+									onChange: (transcriptionEngineId) =>
+										updateSettings({ transcriptionEngineId }),
+								},
+							);
+							group.button(
+								"open-ai-settings",
+								{ name: copy.manageHeading, description: copy.manageHint },
+								{
+									label: copy.openAiSettings,
+									onPress: () => openAiSettings(),
+								},
+							);
+						});
+					});
+				},
 				activate: () => {
 					if (unsubscribeAiSettings) return;
 					unsubscribeAiSettings = deps.ai.subscribe(() =>

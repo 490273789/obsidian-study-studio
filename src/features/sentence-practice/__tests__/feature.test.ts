@@ -182,4 +182,57 @@ describe("Sentence Practice workbench feature", () => {
 		section.hide?.();
 		feature.stop();
 	});
+
+	it("persists enabled toggle and default practice preferences, and keeps stale engine ids visible", async () => {
+		const fake = createFakeWorkbenchHost("sentencePractice", {
+			sentencePractice: {
+				...DEFAULT_SETTINGS.sentencePractice,
+				enabled: true,
+				engineId: "deleted-llm",
+			},
+		});
+		const feature = createSentencePracticeFeature({ ai: createAi() });
+		feature.render(fake.host);
+
+		const section = fake.sections.get("sentence-practice")!;
+		const presentation = section.presentation("zh");
+
+		const generalRows = presentation.snapshot.groups[0]!.rows;
+		const engineControl = generalRows.find((row) => row.key === "engine")!.controls[0]!;
+		if (engineControl.kind !== "select") throw new Error("Expected engine select");
+		expect(engineControl.value).toBe("deleted-llm");
+		expect(engineControl.options[0]).toEqual({
+			value: "deleted-llm",
+			label: `${sentencePracticeStrings("zh").settings.missingEngine}: deleted-llm`,
+		});
+
+		const enabledToggle = generalRows.find((row) => row.key === "enabled")!.controls[0]!;
+		if (enabledToggle.kind !== "toggle") throw new Error("Expected enabled toggle");
+		await presentation.invoke({ action: enabledToggle.action, value: false });
+		expect(fake.host.settings.read().sentencePractice.enabled).toBe(false);
+
+		const defaultsRows = presentation.snapshot.groups[2]!.rows;
+		const difficultySelect = defaultsRows.find((row) => row.key === "default-difficulty")!
+			.controls[0]!;
+		const countInput = defaultsRows.find((row) => row.key === "default-question-count")!
+			.controls[0]!;
+		if (difficultySelect.kind !== "select" || countInput.kind !== "integer") {
+			throw new Error("Expected default preference controls");
+		}
+		await presentation.invoke({ action: difficultySelect.action, value: "3" });
+		expect(fake.host.settings.read().sentencePractice.defaultDifficulty).toBe(3);
+
+		expect(await presentation.invoke({ action: countInput.action, value: "0" })).toMatchObject({
+			status: "failed",
+		});
+		expect(await presentation.invoke({ action: countInput.action, value: "11" })).toMatchObject(
+			{
+				status: "failed",
+			},
+		);
+		await presentation.invoke({ action: countInput.action, value: "8" });
+		expect(fake.host.settings.read().sentencePractice.defaultQuestionCount).toBe(8);
+
+		feature.stop();
+	});
 });

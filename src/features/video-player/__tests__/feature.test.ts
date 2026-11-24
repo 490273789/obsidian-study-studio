@@ -200,7 +200,100 @@ describe("video player feature", () => {
 		feature.render(fake.host);
 
 		const presentation = fake.sections.get(VIDEO_PLAYER_SECTION_ID)!.presentation("zh");
-		expect(presentation.snapshot.groups.map((group) => group.key)).not.toContain("shadowing");
+		expect(presentation.snapshot.groups.map((group) => group.key)).toEqual([
+			"general",
+			"keyboard",
+			"local-data",
+		]);
+		const keyboardRows =
+			presentation.snapshot.groups.find((group) => group.key === "keyboard")?.rows ?? [];
+		expect(keyboardRows.map((row) => row.key)).toEqual([
+			"scope",
+			"togglePlayback",
+			"seekBackward",
+			"seekForward",
+		]);
+		expect(keyboardRows[0]?.description).toBe(videoPlayerStrings("zh").shortcutDescription);
+		expect(keyboardRows[1]?.description).toBeUndefined();
+		feature.stop();
+	});
+
+	it("persists ASR engine selection, keeps deleted ids visible, and validates shadowing & shortcut inputs", async () => {
+		const app = {
+			workspace: { getLeavesOfType: () => [] },
+			vault: { adapter: {} },
+			loadLocalStorage: vi.fn(() => null),
+			saveLocalStorage: vi.fn(),
+		};
+		const fake = createFakeWorkbenchHost(
+			"videoPlayer",
+			{
+				...DEFAULT_SETTINGS,
+				videoPlayer: {
+					...DEFAULT_SETTINGS.videoPlayer,
+					shadowTranscriptionEngineId: "engine-deleted",
+				},
+			},
+			app,
+		);
+		const { ai } = createFakeAi();
+		const feature = createVideoPlayerFeature({ ai, shadowing: shadowingServices });
+		feature.render(fake.host);
+
+		const t = videoPlayerStrings("zh");
+		const section = fake.sections.get(VIDEO_PLAYER_SECTION_ID)!;
+		const presentation = section.presentation("zh");
+		const rows = presentation.snapshot.groups.flatMap((group) => group.rows);
+
+		const engineSelect = rows.find((row) => row.key === "transcription-engine")?.controls[0];
+		if (engineSelect?.kind !== "select") throw new Error("Expected ASR engine select");
+		expect(engineSelect.value).toBe("engine-deleted");
+		expect(engineSelect.options[0]).toEqual({
+			value: "engine-deleted",
+			label: t.shadowProviderMissing,
+		});
+		const optionValues = engineSelect.options.map((option) => option.value);
+		expect(optionValues).not.toContain("bailian");
+		expect(optionValues).not.toContain("openai-compatible");
+
+		await presentation.invoke({ action: engineSelect.action, value: "engine-a" });
+		expect(fake.host.settings.read().videoPlayer.shadowTranscriptionEngineId).toBe("engine-a");
+
+		const seekBackward = rows.find((row) => row.key === "seekBackward")?.controls[0];
+		if (seekBackward?.kind !== "keybinding") throw new Error("Expected keybinding control");
+		await presentation.invoke({
+			action: seekBackward.action,
+			value: DEFAULT_SETTINGS.videoPlayer.shortcuts.togglePlayback,
+		});
+		expect(Notice).toHaveBeenCalledWith(t.shortcutConflict);
+		expect(fake.host.settings.read().videoPlayer.shortcuts.seekBackward).toBe(
+			DEFAULT_SETTINGS.videoPlayer.shortcuts.seekBackward,
+		);
+
+		const vaultFolder = rows.find((row) => row.key === "vault-folder")?.controls[0];
+		if (vaultFolder?.kind !== "text") throw new Error("Expected vault-folder text input");
+		await presentation.invoke({ action: vaultFolder.action, value: "../outside" });
+		expect(Notice).toHaveBeenCalledWith("练习资料目录必须是资料库内的有效相对路径。");
+		expect(fake.host.settings.read().videoPlayer.shadowVaultFolder).toBe(
+			DEFAULT_SETTINGS.videoPlayer.shadowVaultFolder,
+		);
+
+		const ffmpegPath = rows.find((row) => row.key === "ffmpeg-path")?.controls[0];
+		if (ffmpegPath?.kind !== "text") throw new Error("Expected ffmpeg-path text input");
+		await presentation.invoke({
+			action: ffmpegPath.action,
+			value: "  /usr/local/bin/ffmpeg  ",
+		});
+		expect(app.saveLocalStorage).toHaveBeenCalledWith(
+			"study-studio.shadowing.ffmpeg-path.v1",
+			"/usr/local/bin/ffmpeg",
+		);
+
+		const clearData = rows.find((row) => row.key === "clear")?.controls[0];
+		if (clearData?.kind !== "button") throw new Error("Expected clear-local-data button");
+		await presentation.invoke({ action: clearData.action, value: undefined });
+		expect(Notice).toHaveBeenCalledWith(t.cleared);
+
 		feature.stop();
 	});
 });

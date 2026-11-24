@@ -1,12 +1,22 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { Notice } from "obsidian";
 import { DEFAULT_SETTINGS } from "../../host/settingsSlices";
 import { createFakeWorkbenchHost } from "../../host/__tests__/fakeWorkbenchHost";
 import type { SelectionDictionarySource } from "../domain/types";
 import { createSelectionHelperModule } from "../module";
 
-vi.mock("obsidian", () => ({ Platform: { isDesktopApp: true } }));
+const platformState = vi.hoisted(() => ({ isDesktopApp: true }));
+
+vi.mock("obsidian", () => ({
+	Notice: vi.fn(),
+	Platform: platformState,
+}));
 
 describe("selection helper workbench module", () => {
+	beforeEach(() => {
+		platformState.isDesktopApp = true;
+		vi.mocked(Notice).mockClear();
+	});
 	it.each([false, true])(
 		"locks dictionary edits while sorting persists and unlocks after settlement (failure: %s)",
 		async (failure) => {
@@ -126,6 +136,89 @@ describe("selection helper workbench module", () => {
 		if (reset?.kind !== "button") throw new Error("Expected reset button");
 		await refreshed.invoke({ action: reset.action, value: undefined });
 		expect(fake.host.settings.read().selectionPopup.openMainShortcut).toBe("Ctrl+Enter");
+		module.stop();
+	});
+
+	it("preserves saved dictionary order, appends new ones, and keeps selection independent", () => {
+		const sources: SelectionDictionarySource[] = ["a", "b", "new"].map((id) => ({
+			id,
+			label: id,
+			kind: "dictionary" as const,
+		}));
+		const module = createSelectionHelperModule({
+			dictionarySources: () => sources,
+			slots: { dictionary: { render: () => null } },
+		});
+		const fake = createFakeWorkbenchHost("selectionHelper", {
+			...DEFAULT_SETTINGS,
+			selectionPopup: {
+				...DEFAULT_SETTINGS.selectionPopup,
+				selectedDictionaries: ["a"],
+				dictionaryOrder: ["b", "missing", "a", "b"],
+			},
+		});
+		module.render(fake.host);
+
+		const presentation = fake.sections.get("selectionPopup")!.presentation("zh");
+		const group = presentation.snapshot.groups[0]!;
+		expect(group.rows.map((row) => row.name)).toEqual([
+			"启用划词快捷浮窗",
+			"触发修饰键",
+			"在词典主标签打开的快捷键",
+			"网页划词兼容状态",
+			"划词展示字典",
+		]);
+		const list = group.rows[4]!.controls[0];
+		if (list?.kind !== "reorderable") throw new Error("Expected reorderable list");
+		expect(list.allowDrag).toBe(true);
+		expect(list.items.map(({ id, enabled }) => ({ id, enabled }))).toEqual([
+			{ id: "b", enabled: false },
+			{ id: "a", enabled: true },
+			{ id: "new", enabled: false },
+		]);
+		module.stop();
+	});
+
+	it("persists enabled/modifier settings, rejects invalid shortcuts, and reports platform web status", async () => {
+		const module = createSelectionHelperModule({
+			dictionarySources: () => [],
+			slots: { dictionary: { render: () => null } },
+		});
+		const fake = createFakeWorkbenchHost("selectionHelper", DEFAULT_SETTINGS);
+		module.render(fake.host);
+
+		const section = fake.sections.get("selectionPopup")!;
+		const desktopPres = section.presentation("zh");
+		const rows = desktopPres.snapshot.groups[0]!.rows;
+		expect(rows).toHaveLength(4);
+		expect(JSON.stringify(rows[3])).toContain("粘贴到翻译页面");
+
+		const enabled = rows[0]!.controls[0]!;
+		const modifier = rows[1]!.controls[0]!;
+		const shortcut = rows[2]!.controls[0]!;
+		if (
+			enabled.kind !== "toggle" ||
+			modifier.kind !== "select" ||
+			shortcut.kind !== "keybinding"
+		) {
+			throw new Error("Expected general selection controls");
+		}
+		await desktopPres.invoke({ action: enabled.action, value: false });
+		await desktopPres.invoke({ action: modifier.action, value: "alt" });
+		expect(fake.host.settings.read().selectionPopup).toMatchObject({
+			enabled: false,
+			modifier: "alt",
+		});
+
+		fake.settingsTab.refresh.mockClear();
+		await desktopPres.invoke({ action: shortcut.action, value: "InvalidKey" });
+		expect(Notice).toHaveBeenCalledOnce();
+		expect(fake.settingsTab.refresh).toHaveBeenCalledWith("selectionPopup");
+		expect(fake.host.settings.read().selectionPopup.openMainShortcut).toBe("Ctrl+Enter");
+
+		platformState.isDesktopApp = false;
+		const mobileRows = section.presentation("zh").snapshot.groups[0]!.rows;
+		expect(JSON.stringify(mobileRows[3])).toContain("粘贴到翻译页面");
 		module.stop();
 	});
 });

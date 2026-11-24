@@ -232,4 +232,56 @@ describe("audio practice feature", () => {
 
 		feature.stop();
 	});
+
+	it("keeps a stale engine selection visible and toggles enabled without credential fields", async () => {
+		const { feature, app } = createFeature();
+		const fake = createFakeWorkbenchHost(
+			"audioPractice",
+			{
+				...DEFAULT_SETTINGS,
+				audioPractice: {
+					enabled: true,
+					transcriptionEngineId: "deleted-engine",
+				},
+			},
+			app,
+		);
+		feature.render(fake.host);
+
+		const section = fake.sections.get("audio-practice")!;
+		const zhPresentation = section.presentation("zh");
+		const zhRows = zhPresentation.snapshot.groups.flatMap((group) => group.rows);
+		const engine = zhRows.find((row) => row.key === "engine")?.controls[0];
+		if (engine?.kind !== "select") throw new Error("Expected an engine select");
+		expect(engine.value).toBe("deleted-engine");
+		expect(engine.options[0]).toEqual({
+			value: "deleted-engine",
+			label: "已不可用的引擎: deleted-engine",
+		});
+
+		const toggle = zhRows.find((row) => row.key === "enabled")?.controls[0];
+		if (toggle?.kind !== "toggle") throw new Error("Expected the enabled toggle");
+		expect(await zhPresentation.invoke({ action: toggle.action, value: false })).toEqual({
+			status: "applied",
+		});
+		expect(fake.host.settings.read().audioPractice).toEqual({
+			enabled: false,
+			transcriptionEngineId: "deleted-engine",
+		});
+
+		for (const language of ["zh", "en"] as const) {
+			const pres = section.presentation(language);
+			for (const row of pres.snapshot.groups.flatMap((group) => group.rows)) {
+				for (const control of row.controls) {
+					expect(["button", "toggle", "select"]).toContain(control.kind);
+				}
+			}
+		}
+
+		const enRows = section.presentation("en").snapshot.groups.flatMap((group) => group.rows);
+		const enButton = enRows.find((row) => row.key === "open-ai-settings")?.controls[0];
+		expect(enButton).toMatchObject({ kind: "button", label: "Open AI engine settings" });
+
+		feature.stop();
+	});
 });
