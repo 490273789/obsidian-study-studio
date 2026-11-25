@@ -414,6 +414,43 @@ describe("PracticeViewInteraction", () => {
 		interaction.dispose();
 	});
 
+	it("clears elapsedMs when switching directly to an already-completed material or replaying a short cue", () => {
+		let now = 1_000;
+		const { runtime, emit } = createStubRuntime({
+			currentCueId: "cue-1",
+			duration: 5,
+		});
+		const interaction = new PracticeViewInteraction({ runtime, now: () => now });
+
+		emit({ playing: true });
+		now = 6_000;
+		emit({ currentCueId: "cue-2", currentTime: 5, playing: false });
+		expect(interaction.getSnapshot().completion).not.toBeNull();
+		expect(interaction.getSnapshot().elapsedMs).toBe(5_000);
+
+		// Switching directly to a short material whose currentTime already meets its completion threshold
+		// must recompute elapsedMs from the reset clock instead of retaining 5_000ms.
+		emit({
+			currentMaterialId: "mat-short",
+			cues: [{ id: "short-1", start: 0, end: 0.2, text: "Hi" }],
+			currentCueId: "short-1",
+			currentTime: 0,
+			duration: 0.2,
+			playing: false,
+		});
+		expect(interaction.getSnapshot().completion).toEqual({ reached: 1, total: 1, marked: 0 });
+		expect(interaction.getSnapshot().elapsedMs).toBe(0);
+
+		// Replaying a <= 0.25s cue after accumulating playing time also resets elapsedMs to 0.
+		emit({ playing: true });
+		now = 8_000;
+		emit({ playing: false });
+		interaction.replay();
+		expect(interaction.getSnapshot().completion).toEqual({ reached: 1, total: 1, marked: 0 });
+		expect(interaction.getSnapshot().elapsedMs).toBe(0);
+		interaction.dispose();
+	});
+
 	it("releases runtime subscription on dispose", () => {
 		const { runtime, listeners } = createStubRuntime();
 		const interaction = new PracticeViewInteraction({ runtime });

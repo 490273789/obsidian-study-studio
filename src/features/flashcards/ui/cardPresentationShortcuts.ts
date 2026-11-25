@@ -203,16 +203,8 @@ function interpret(state: CardShortcutState, code: string): CardShortcutIntent |
 function shortcutStateFromSnapshot(snapshot: AnswerPresentationSnapshot): CardShortcutState {
 	const busy = snapshot.activity.kind === "transitioning";
 	const { lifecycle, cardPresentation } = snapshot;
-	if (lifecycle.kind !== "active") {
+	if (lifecycle.kind !== "active" || lifecycle.mode === "spelling") {
 		return { mode: "study", answerVisible: false, canPrevious: false, busy: true };
-	}
-	if (lifecycle.mode === "study" || lifecycle.mode === "practice") {
-		return {
-			mode: lifecycle.mode,
-			answerVisible: cardPresentation.answerVisible,
-			canPrevious: lifecycle.canPrevious,
-			busy,
-		};
 	}
 	if (lifecycle.mode === "challenge") {
 		return {
@@ -223,8 +215,85 @@ function shortcutStateFromSnapshot(snapshot: AnswerPresentationSnapshot): CardSh
 			busy,
 		};
 	}
-	return { mode: "study", answerVisible: false, canPrevious: false, busy: true };
+	return {
+		mode: lifecycle.mode,
+		answerVisible: cardPresentation.answerVisible,
+		canPrevious: lifecycle.canPrevious,
+		busy,
+	};
 }
+
+type InteractiveLifecycle = Extract<
+	AnswerPresentationSnapshot["lifecycle"] & { kind: "active" },
+	{ mode: "study" | "practice" | "challenge" }
+>;
+
+const MODE_SHORTCUT_DISPATCH: {
+	readonly [K in InteractiveLifecycle["mode"]]: (
+		lifecycle: Extract<InteractiveLifecycle, { mode: K }>,
+		intent: Exclude<CardShortcutIntent, { kind: "close" | "pronounce" | "reveal" }>,
+		transition: AnswerPresentationTransition,
+		callbacks: TransitionShortcutCallbacks,
+	) => void;
+} = {
+	study: (lifecycle, intent, transition, callbacks) => {
+		if (intent.kind === "rate") {
+			void transition
+				.act({
+					kind: "study-answer",
+					reference: lifecycle.reference,
+					rating: intent.rating,
+				})
+				.then((outcome) => {
+					if (outcome.kind === "applied" && outcome.studyCompleted) {
+						callbacks.onStudyComplete?.();
+					}
+				});
+			return;
+		}
+		if (intent.kind === "previous") {
+			void transition
+				.act({ kind: "study-previous", reference: lifecycle.reference })
+				.then((outcome) => {
+					if (outcome.kind === "applied") {
+						callbacks.onStudyUndone?.();
+					}
+				});
+		}
+	},
+	practice: (lifecycle, intent, transition) => {
+		if (intent.kind === "answer") {
+			void transition.act({
+				kind: "practice-answer",
+				reference: lifecycle.reference,
+				correct: intent.correct,
+			});
+			return;
+		}
+		if (intent.kind === "previous") {
+			void transition.act({
+				kind: "practice-previous",
+				reference: lifecycle.reference,
+			});
+		}
+	},
+	challenge: (lifecycle, intent, transition) => {
+		if (intent.kind === "answer" && lifecycle.phase === "question") {
+			void transition.act({
+				kind: "challenge-answer",
+				reference: lifecycle.reference,
+				correct: intent.correct,
+			});
+			return;
+		}
+		if (intent.kind === "continue" && lifecycle.phase === "feedback") {
+			void transition.act({
+				kind: "challenge-continue",
+				reference: lifecycle.reference,
+			});
+		}
+	},
+};
 
 /**
  * Binds card shortcuts directly to `AnswerPresentationTransition` semantic
@@ -254,60 +323,13 @@ export function bindTransitionCardShortcuts(
 				void transition.act({ kind: "card-reveal", reference: lifecycle.reference });
 				return;
 			}
-			if (intent.kind === "rate" && lifecycle.mode === "study") {
-				void transition
-					.act({
-						kind: "study-answer",
-						reference: lifecycle.reference,
-						rating: intent.rating,
-					})
-					.then((outcome) => {
-						if (outcome.kind === "applied" && outcome.studyCompleted) {
-							callbacks.onStudyComplete?.();
-						}
-					});
-				return;
-			}
-			if (intent.kind === "answer") {
-				if (lifecycle.mode === "practice") {
-					void transition.act({
-						kind: "practice-answer",
-						reference: lifecycle.reference,
-						correct: intent.correct,
-					});
-				} else if (lifecycle.mode === "challenge" && lifecycle.phase === "question") {
-					void transition.act({
-						kind: "challenge-answer",
-						reference: lifecycle.reference,
-						correct: intent.correct,
-					});
-				}
-				return;
-			}
-			if (intent.kind === "previous") {
-				if (lifecycle.mode === "study") {
-					void transition
-						.act({ kind: "study-previous", reference: lifecycle.reference })
-						.then((outcome) => {
-							if (outcome.kind === "applied") {
-								callbacks.onStudyUndone?.();
-							}
-						});
-				} else if (lifecycle.mode === "practice") {
-					void transition.act({
-						kind: "practice-previous",
-						reference: lifecycle.reference,
-					});
-				}
-				return;
-			}
-			if (
-				intent.kind === "continue" &&
-				lifecycle.mode === "challenge" &&
-				lifecycle.phase === "feedback"
-			) {
-				void transition.act({ kind: "challenge-continue", reference: lifecycle.reference });
-			}
+			const handler = MODE_SHORTCUT_DISPATCH[lifecycle.mode] as (
+				lifecycle: InteractiveLifecycle,
+				intent: Exclude<CardShortcutIntent, { kind: "close" | "pronounce" | "reveal" }>,
+				transition: AnswerPresentationTransition,
+				callbacks: TransitionShortcutCallbacks,
+			) => void;
+			handler(lifecycle, intent, transition, callbacks);
 		},
 	);
 }

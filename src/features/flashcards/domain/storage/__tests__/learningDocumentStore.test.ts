@@ -219,8 +219,6 @@ describe("LearningDocumentStore", () => {
 			expect(f.calls).toEqual(["journal:append", "apply"]);
 			expect(f.file.map((entry) => entry.seq)).toEqual([1, 2, 3]);
 			expect(f.store.getJournalWatermark()).toBe(0);
-			expect(f.store.getLastWrittenJournalSeq()).toBe(3);
-			expect(f.store.getPendingJournalCount()).toBe(3);
 			expect(f.store.hasUnmergedJournal()).toBe(true);
 			expect(f.store.getCommittedCardStates(f.deckMap)).toBeUndefined();
 		});
@@ -235,7 +233,6 @@ describe("LearningDocumentStore", () => {
 
 			expect(f.merges).toEqual([3]);
 			expect(f.store.getJournalWatermark()).toBe(3);
-			expect(f.store.getPendingJournalCount()).toBe(0);
 			expect(f.store.hasUnmergedJournal()).toBe(false);
 			expect(f.journal.clear).toHaveBeenCalledOnce();
 
@@ -277,14 +274,15 @@ describe("LearningDocumentStore", () => {
 
 			expect(f.applied).toHaveLength(1);
 			expect(f.applied[0]!.entries.map((entry) => entry.seq)).toEqual([2]);
-			expect(f.store.getPendingJournalCount()).toBe(1);
+			expect(f.store.hasUnmergedJournal()).toBe(true);
+			expect(f.store.getCommittedCardStates(f.deckMap)).toBeUndefined();
 			expect(f.store.getJournalWatermark()).toBe(1);
 
 			f.store.resetJournal(2);
 			await f.store.replayJournal();
 
 			expect(f.journal.clear).toHaveBeenCalled();
-			expect(f.store.getPendingJournalCount()).toBe(0);
+			expect(f.store.hasUnmergedJournal()).toBe(false);
 		});
 
 		it("keeps pending state when a merge fails so it can be retried", async () => {
@@ -295,13 +293,12 @@ describe("LearningDocumentStore", () => {
 			f.setFailMerge(true);
 
 			expect(await f.store.tryMergeJournal()).toBe(false);
-			expect(f.store.getPendingJournalCount()).toBe(3);
 			expect(f.store.getJournalWatermark()).toBe(0);
 			expect(f.store.hasUnmergedJournal()).toBe(true);
 
 			f.setFailMerge(false);
 			expect(await f.store.tryMergeJournal()).toBe(true);
-			expect(f.store.getPendingJournalCount()).toBe(0);
+			expect(f.store.hasUnmergedJournal()).toBe(false);
 			expect(f.store.getJournalWatermark()).toBe(3);
 		});
 
@@ -310,7 +307,6 @@ describe("LearningDocumentStore", () => {
 			f.journal.load.mockRejectedValueOnce(new Error("unreadable journal"));
 			await f.store.replayJournal();
 			expect(f.store.hasUnmergedJournal()).toBe(true);
-			expect(f.store.getPendingJournalCount()).toBe(0);
 
 			await f.store.commitJournalTransition(transition(), (seq) =>
 				candidate(emptyLearning(seq)).build(),
@@ -328,10 +324,9 @@ describe("LearningDocumentStore", () => {
 
 			expect(f.timer.setTimeout).toHaveBeenCalledOnce();
 			f.fireTimer();
-			await f.store.waitForOperations();
+			await vi.waitFor(() => expect(f.merges).toEqual([3]));
 
-			expect(f.merges).toEqual([3]);
-			expect(f.store.getPendingJournalCount()).toBe(0);
+			expect(f.store.hasUnmergedJournal()).toBe(false);
 		});
 
 		it("flushes automatically once pending entries reach the configured threshold", async () => {
@@ -341,7 +336,7 @@ describe("LearningDocumentStore", () => {
 			);
 
 			expect(f.merges).toEqual([3]);
-			expect(f.store.getPendingJournalCount()).toBe(0);
+			expect(f.store.hasUnmergedJournal()).toBe(false);
 			expect(f.store.getJournalWatermark()).toBe(3);
 		});
 	});

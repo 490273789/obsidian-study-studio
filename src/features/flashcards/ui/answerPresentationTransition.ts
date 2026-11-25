@@ -411,6 +411,18 @@ class DefaultAnswerPresentationTransition implements AnswerPresentationTransitio
 		this.publish();
 	}
 
+	private isCurrentCardReference(
+		reference: ActiveStudyReference | ActivePracticeReference | ActiveChallengeReference,
+		mode: "study" | "practice" | "challenge",
+	): boolean {
+		const currentReference = this.latestLifecycle.reference;
+		return (
+			reference.mode === mode &&
+			reference.key === currentReference.key &&
+			reference.revision === currentReference.revision
+		);
+	}
+
 	private applyCardAction(
 		action: Extract<
 			AnswerPresentationAction,
@@ -420,12 +432,7 @@ class DefaultAnswerPresentationTransition implements AnswerPresentationTransitio
 		if (action.kind === "card-toggle-auto-pronunciation") {
 			const current = getSessionCard(this.presentedLifecycle);
 			if (!current) return { kind: "rejected", reason: "action-not-available" };
-			const reference = this.latestLifecycle.reference;
-			if (
-				action.reference.mode !== current.mode ||
-				action.reference.key !== reference.key ||
-				action.reference.revision !== reference.revision
-			) {
+			if (!this.isCurrentCardReference(action.reference, current.mode)) {
 				return { kind: "rejected", reason: "stale-reference" };
 			}
 			this.autoPronunciationEnabled = !this.autoPronunciationEnabled;
@@ -444,12 +451,7 @@ class DefaultAnswerPresentationTransition implements AnswerPresentationTransitio
 		) {
 			return { kind: "rejected", reason: "action-not-available" };
 		}
-		const reference = this.latestLifecycle.reference;
-		if (
-			action.reference.mode !== current.mode ||
-			action.reference.key !== reference.key ||
-			action.reference.revision !== reference.revision
-		) {
+		if (!this.isCurrentCardReference(action.reference, current.mode)) {
 			return { kind: "rejected", reason: "stale-reference" };
 		}
 		this.answerVisible = true;

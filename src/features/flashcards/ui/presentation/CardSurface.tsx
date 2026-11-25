@@ -53,7 +53,7 @@ export const CardSurface: React.FC<CardSurfaceProps> = ({
 };
 
 function deriveCardPresentation(input: {
-	readonly card: Pick<FlashCard, "front" | "back" | "explanation"> | null;
+	readonly card: Pick<FlashCard, "front" | "back" | "explanation">;
 	readonly direction: CardDirection;
 	readonly answerVisible: boolean;
 	readonly questionLabel: TranslationKey;
@@ -63,16 +63,7 @@ function deriveCardPresentation(input: {
 	readonly answer: CardPresentationBlock | null;
 	readonly explanation: CardPresentationBlock | null;
 } {
-	const card = input.card;
-	if (!card) {
-		return {
-			question: { label: input.questionLabel, content: "", pronunciationWord: null },
-			answer: null,
-			explanation: null,
-		};
-	}
-
-	const content = getDisplayCardContent(card, input.direction);
+	const content = getDisplayCardContent(input.card, input.direction);
 	const word = input.pronunciationWord ? input.pronunciationWord : null;
 
 	return {

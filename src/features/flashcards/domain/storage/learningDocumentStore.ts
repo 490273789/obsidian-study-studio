@@ -163,15 +163,6 @@ export class LearningDocumentStore {
 		return this.watermarkSeq;
 	}
 
-	/** Highest journal sequence written in this process (pending entries included). */
-	getLastWrittenJournalSeq(): number {
-		return this.lastWrittenSeq;
-	}
-
-	getPendingJournalCount(): number {
-		return this.pendingJournal.length;
-	}
-
 	hasUnmergedJournal(): boolean {
 		return this.pendingJournal.length > 0 || this.journalFileDirty;
 	}
@@ -268,9 +259,7 @@ export class LearningDocumentStore {
 			console.warn("Failed to read the local session journal:", error);
 			return;
 		}
-		const pending = entries
-			.filter((entry) => entry.seq > this.watermarkSeq)
-			.sort((left, right) => left.seq - right.seq);
+		const pending = this.filterPendingJournalEntries(entries);
 		this.lastWrittenSeq = entries.reduce(
 			(maximum, entry) => Math.max(maximum, entry.seq),
 			this.watermarkSeq,
@@ -292,9 +281,7 @@ export class LearningDocumentStore {
 		if (!journal) return;
 		this.cancelIdleMerge();
 		const entries = await journal.load();
-		const pending = entries
-			.filter((entry) => entry.seq > this.watermarkSeq)
-			.sort((left, right) => left.seq - right.seq);
+		const pending = this.filterPendingJournalEntries(entries);
 		if (pending.length === 0) {
 			if (entries.length > 0 || this.journalFileDirty) await this.clearJournalFile();
 			this.pendingJournal = [];
@@ -322,10 +309,7 @@ export class LearningDocumentStore {
 			learning: buildMerge(mergeWatermark),
 			install: () => {},
 		}));
-		this.watermarkSeq = Math.max(this.watermarkSeq, mergeWatermark);
-		this.lastWrittenSeq = Math.max(this.lastWrittenSeq, mergeWatermark);
-		this.pendingJournal = [];
-		await this.clearJournalFile();
+		await this.adoptJournalFromDocument(mergeWatermark);
 	}
 
 	async tryMergeJournal(): Promise<boolean> {
@@ -488,11 +472,6 @@ export class LearningDocumentStore {
 		return pending;
 	}
 
-	/** Resolves once every operation already queued has settled. */
-	waitForOperations(): Promise<void> {
-		return this.operationTail;
-	}
-
 	dispose(): void {
 		if (this.disposed) return;
 		this.disposed = true;
@@ -547,6 +526,14 @@ export class LearningDocumentStore {
 				);
 			}
 		}
+	}
+
+	private filterPendingJournalEntries(
+		entries: readonly SessionJournalEntry[],
+	): SessionJournalEntry[] {
+		return entries
+			.filter((entry) => entry.seq > this.watermarkSeq)
+			.sort((left, right) => left.seq - right.seq);
 	}
 
 	private async adoptJournalFromDocument(watermark: number): Promise<void> {

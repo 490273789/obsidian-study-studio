@@ -94,9 +94,9 @@ src/
 |   |-- flashcards/
 |   |   |-- feature.tsx      # the slice's WorkbenchModule implementation
 |   |   |-- domain/          # cards, decks, history, identity, pronunciation, sessions, wordList
-|   |   |-- settings/        # slice descriptor, settings view model, study metadata
+|   |   |-- settings/        # slice descriptor, study metadata
 |   |   |-- strings/         # dictionary, typed useFlashcardI18n, practice-message defaults
-|   |   |-- obsidian/        # continuity adapters and modals
+|   |   |-- obsidian/        # continuity adapters, settings section, and modals
 |   |   `-- ui/              # FlashcardApp, its views, and its flashcard-only primitives
 |   |-- translation/         # same layers: domain / settings / strings / obsidian / ui
 |   |-- sentence-practice/   # same layers: domain / settings / strings / obsidian / ui

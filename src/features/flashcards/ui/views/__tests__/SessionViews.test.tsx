@@ -13,6 +13,7 @@ import type {
 	AnswerPresentationTransition,
 	PresentedCard,
 } from "../../answerPresentationTransition";
+import { SessionLayout } from "../../primitives/SessionLayout/SessionLayout";
 import { SessionToolbar } from "../../primitives/SessionToolbar";
 import { CardView } from "../Card/CardView";
 import { PracticeView } from "../Practice/PracticeView";
@@ -25,7 +26,11 @@ import {
 	CardQuestionPanel,
 } from "../../presentation/CardPanels";
 
-// Exercise view adapters and slot content in node; effects and DOM renderers are external seams.
+// Exercise view rendering, action dispatch, and shortcut ref attachment in node;
+// `useCardContextMenu` and `useCardPresentationShortcuts` run unmocked (with DOM
+// shortcut dispatch covered by `cardPresentationShortcuts.test.ts`), while only
+// `useSessionInputVisibility` (which requires a mounted DOM `InputVisibilityProvider`)
+// is stubbed here.
 const hooks = vi.hoisted(() => ({
 	cursor: 0,
 	state: [] as unknown[],
@@ -122,6 +127,7 @@ type NodeProps = {
 	id?: string;
 	role?: string;
 	className?: string;
+	ref?: unknown;
 	onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
 };
 function elements(node: React.ReactNode): React.ReactElement<NodeProps>[] {
@@ -383,6 +389,9 @@ describe("study and practice presentation", () => {
 		act.mockResolvedValueOnce({ kind: "applied", studyCompleted: true });
 		await click(buttons(tree)[1]!);
 		expect(onComplete).toHaveBeenCalledOnce();
+		expect(
+			typeof find<React.ComponentProps<typeof SessionLayout>>(tree, SessionLayout).rootRef,
+		).toBe("function");
 	});
 	it("dispatches practice undo, wrong and correct, and keeps edit/delete attached to the current card", async () => {
 		const { act, common, cardPresentation } = fixture();
@@ -391,6 +400,9 @@ describe("study and practice presentation", () => {
 			session: practice,
 			cardPresentation: { ...cardPresentation, answerVisible: true },
 		});
+		expect(
+			typeof find<React.ComponentProps<typeof SessionLayout>>(tree, SessionLayout).rootRef,
+		).toBe("function");
 		expect(markdown(tree)).toEqual(["front", "back", "explanation"]);
 		for (const button of buttons(tree)) await click(button);
 		expect(act.mock.calls.map(([action]) => action)).toEqual([
@@ -876,6 +888,9 @@ describe("challenge questions and feedback", () => {
 			session: challenge,
 			cardPresentation: { ...cardPresentation, answerVisible: true },
 		});
+		expect(
+			typeof find<React.ComponentProps<typeof SessionLayout>>(tree, SessionLayout).rootRef,
+		).toBe("function");
 		const revealedButtons = buttons(tree);
 		expect(revealedButtons).toHaveLength(2);
 		await click(revealedButtons[0]!);

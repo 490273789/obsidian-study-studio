@@ -189,23 +189,11 @@ export class PracticeViewInteraction {
 		this.setClockPlaying(initial.playing);
 		this.viewSnapshot = toPracticeViewSnapshot(initial);
 
-		const derived = deriveVisiblePracticeState(initial);
+		const derived = this.derivePracticeState(initial);
 		this.canPracticeDifficult = derived.canPracticeDifficult;
-		this.completion = computePracticeCompletion({
-			cues: derived.visibleCues,
-			currentCueId: initial.currentCueId,
-			currentTime: initial.currentTime,
-			duration: initial.duration,
-			offset: derived.offset,
-			marked: derived.markedCount,
-		});
+		this.completion = derived.completion;
 		this.elapsedMs = this.completion ? this.readClockElapsedMs() : 0;
-		this.snapshot = Object.freeze({
-			view: this.viewSnapshot,
-			completion: this.completion,
-			elapsedMs: this.elapsedMs,
-			canPracticeDifficult: this.canPracticeDifficult,
-		});
+		this.snapshot = this.freezeSnapshot();
 
 		this.unsubscribeRuntime = options.runtime.subscribe(this.syncFromRuntime);
 	}
@@ -237,9 +225,35 @@ export class PracticeViewInteraction {
 		return this.clockTotal + Math.max(0, this.now() - this.clockRunningSince);
 	}
 
-	private resetClock(): void {
+	private resetSessionState(): void {
 		this.clockTotal = 0;
 		this.clockRunningSince = null;
+		this.completion = null;
+		this.elapsedMs = 0;
+	}
+
+	private derivePracticeState(raw: AudioPracticeSnapshot) {
+		const visible = deriveVisiblePracticeState(raw);
+		return {
+			canPracticeDifficult: visible.canPracticeDifficult,
+			completion: computePracticeCompletion({
+				cues: visible.visibleCues,
+				currentCueId: raw.currentCueId,
+				currentTime: raw.currentTime,
+				duration: raw.duration,
+				offset: visible.offset,
+				marked: visible.markedCount,
+			}),
+		};
+	}
+
+	private freezeSnapshot(): PracticeViewInteractionSnapshot {
+		return Object.freeze({
+			view: this.viewSnapshot,
+			completion: this.completion,
+			elapsedMs: this.elapsedMs,
+			canPracticeDifficult: this.canPracticeDifficult,
+		});
 	}
 
 	private syncFromRuntime = (): void => {
@@ -249,7 +263,7 @@ export class PracticeViewInteraction {
 			nextRaw.currentMaterialId !== this.lastMaterialId ||
 			nextRaw.difficultOnly !== this.lastDifficultOnly
 		) {
-			this.resetClock();
+			this.resetSessionState();
 			this.lastMaterialId = nextRaw.currentMaterialId;
 			this.lastDifficultOnly = nextRaw.difficultOnly;
 		}
@@ -262,69 +276,60 @@ export class PracticeViewInteraction {
 		}
 		this.lastRawSnapshot = nextRaw;
 
-		const derived = deriveVisiblePracticeState(nextRaw);
-		const rawCompletion = computePracticeCompletion({
-			cues: derived.visibleCues,
-			currentCueId: nextRaw.currentCueId,
-			currentTime: nextRaw.currentTime,
-			duration: nextRaw.duration,
-			offset: derived.offset,
-			marked: derived.markedCount,
-		});
-
-		let completionChanged = false;
-		if (rawCompletion === null) {
-			if (this.completion !== null) {
-				completionChanged = true;
-				this.completion = null;
-				this.elapsedMs = 0;
-			}
+		const derived = this.derivePracticeState(nextRaw);
+		if (derived.completion === null) {
+			this.completion = null;
+			this.elapsedMs = 0;
 		} else if (this.completion === null) {
-			completionChanged = true;
-			this.completion = rawCompletion;
+			this.completion = derived.completion;
 			this.elapsedMs = this.readClockElapsedMs();
-		} else if (!sameCompletion(this.completion, rawCompletion)) {
-			completionChanged = true;
-			this.completion = rawCompletion;
+		} else if (!sameCompletion(this.completion, derived.completion)) {
+			this.completion = derived.completion;
 		}
 
+		const completionChanged =
+			!sameCompletion(this.snapshot.completion, this.completion) ||
+			this.snapshot.elapsedMs !== this.elapsedMs;
 		const canPracticeDifficultChanged =
 			derived.canPracticeDifficult !== this.canPracticeDifficult;
 		this.canPracticeDifficult = derived.canPracticeDifficult;
 
 		if (!viewChanged && !completionChanged && !canPracticeDifficultChanged) return;
-		this.snapshot = Object.freeze({
-			view: this.viewSnapshot,
-			completion: this.completion,
-			elapsedMs: this.elapsedMs,
-			canPracticeDifficult: this.canPracticeDifficult,
-		});
+		this.snapshot = this.freezeSnapshot();
 		for (const listener of this.listeners) listener();
 	};
 
-	replay = (): void => {
+	private restartSession(action: () => void): void {
 		if (this.disposed) return;
-		this.resetClock();
-		const { firstVisibleCue } = deriveVisiblePracticeState(this.options.runtime.getSnapshot());
-		if (firstVisibleCue) {
-			this.options.runtime.selectCue(firstVisibleCue.id, true);
-		}
+		this.resetSessionState();
+		action();
 		if (this.options.runtime.getSnapshot().playing) {
 			this.setClockPlaying(true);
 		}
+		this.syncFromRuntime();
+	}
+
+	replay = (): void => {
+		this.restartSession(() => {
+			const { firstVisibleCue } = deriveVisiblePracticeState(
+				this.options.runtime.getSnapshot(),
+			);
+			if (firstVisibleCue) {
+				this.options.runtime.selectCue(firstVisibleCue.id, true);
+			}
+		});
 	};
 
 	practiceDifficult = (): void => {
-		if (this.disposed) return;
-		this.resetClock();
-		const { firstMarkedCue } = deriveVisiblePracticeState(this.options.runtime.getSnapshot());
-		this.options.runtime.setDifficultOnly(true);
-		if (firstMarkedCue) {
-			this.options.runtime.selectCue(firstMarkedCue.id, true);
-		}
-		if (this.options.runtime.getSnapshot().playing) {
-			this.setClockPlaying(true);
-		}
+		this.restartSession(() => {
+			const { firstMarkedCue } = deriveVisiblePracticeState(
+				this.options.runtime.getSnapshot(),
+			);
+			this.options.runtime.setDifficultOnly(true);
+			if (firstMarkedCue) {
+				this.options.runtime.selectCue(firstMarkedCue.id, true);
+			}
+		});
 	};
 
 	handleKeyDown = (event: React.KeyboardEvent | KeyboardEvent): void => {
