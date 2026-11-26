@@ -23,7 +23,7 @@ pnpm run setup-hooks
 ```
 
 - `pnpm run build` runs TypeScript checking and the production Vite bundle. It is the minimum validation after code changes.
-- `pnpm run check` runs Vite Plus format, lint, and type checks (plus independent `tsc`) without fixing files. `pnpm run check:all` adds module-boundary checks, the full Vitest suite, and commit-message tests.
+- `pnpm run check` runs Vite Plus formatting and lint checks, followed by `pnpm run typecheck`. The typecheck script enables the Sass content mapper with `tsc --runExternalCode`. `pnpm run check:all` adds module-boundary checks, the full Vitest suite, and commit-message tests.
 - `pnpm run dev` runs `vp build --watch --mode development` for the Obsidian plugin. Use the pnpm scripts for composed workflows: bare `vp dev` starts a web server, and bare `vp build` or `vp test` omits the extra steps in the corresponding package script.
 - `pnpm run deploy` builds and copies artifacts to the maintainer's configured iCloud vault. It is machine-specific; never run it unless the user explicitly asks to deploy.
 

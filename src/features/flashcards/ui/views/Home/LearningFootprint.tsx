@@ -18,6 +18,7 @@ interface LearningFootprintProps {
 const DAYS_PER_WEEK = 7;
 /** Weeks shown before the learner asks for the full year. */
 const RECENT_WEEKS = 14;
+const HEAT_LEVEL_CLASSES = [undefined, styles.level1, styles.level2, styles.level3, styles.level4];
 
 /**
  * The year grid is ~40% of the first screen and, for a new learner, it is 53
@@ -201,7 +202,7 @@ export const LearningFootprint = React.memo(function LearningFootprint({
 						{[0, 1, 2, 3, 4].map((level) => (
 							<span
 								key={level}
-								className={cls(styles.cell, styles[`level${level}`])}
+								className={cls(styles.cell, HEAT_LEVEL_CLASSES[level])}
 								aria-hidden="true"
 							/>
 						))}
@@ -256,7 +257,7 @@ export const LearningFootprint = React.memo(function LearningFootprint({
 													data-heatmap-day={day.date}
 													className={cls(
 														styles.cell,
-														styles[`level${day.level}`],
+														HEAT_LEVEL_CLASSES[day.level],
 														index === activeIndex && styles.activeCell,
 													)}
 													aria-label={getDayAriaLabel(day, language, t)}

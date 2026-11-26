@@ -51,7 +51,7 @@ const preCommitHookContent = `#!/bin/sh
 
 echo "\x1b[36m🔍 运行提交前代码检查 (format & lint)...\x1b[0m"
 
-# Vite Plus 格式、Lint、类型检查及独立 tsc 校验
+# Vite Plus 格式与 Lint 检查，TypeScript CLI 类型检查
 pnpm run check
 if [ $? -ne 0 ]; then
   echo "\n\x1b[31m❌ 代码检查未通过！请运行 'pnpm run fix' 或修复 Lint / 类型错误后重试。\x1b[0m\n"

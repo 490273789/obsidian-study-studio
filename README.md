@@ -105,7 +105,7 @@ pnpm run build
 pnpm run check:all
 ```
 
-使用旧版 tsserver 的编辑器可通过项目的 `typescript-plugin-css-modules` 配置获得 CSS Modules 补全。项目构建和类型检查使用锁定的 TypeScript 7。
+项目使用锁定的 TypeScript 7.1 Beta 和 `sass-content-mapper` 检查 SCSS Modules 类名，可单独运行 `pnpm run typecheck`。在 VS Code 中启用支持 content mappers 的 TypeScript 7.1 语言服务，并在信任工作区后允许加载 mapper，即可获得类名补全和跳转。
 
 构建、测试、Lint 和格式化配置统一位于 `vite.config.ts`。`pnpm run dev` 监听构建 Obsidian 插件，`pnpm run build` 输出根目录的 `main.js` 和 `styles.css`。直接执行 `vp dev` 会启动 Vite 网页开发服务器；插件开发请使用上述 pnpm 脚本。
 
