@@ -1,8 +1,8 @@
 import { isRecord } from "../../shared/isRecord";
-import type { OutboundPort } from "../../net/types";
+import type { OutboundRequest } from "../../net/types";
 import { buildMultipartBody, createMultipartBoundary } from "./multipart";
-import { mediaFailure, toProviderFailure } from "../failures";
-import { openAiCompatibleAudioUrl, validateTranscriptionConfig } from "./transcriptionConfig";
+import { mediaFailure } from "../failures";
+import { openAiCompatibleAudioUrl } from "./transcriptionConfig";
 import type {
 	AudioChunk,
 	DraftCue,
@@ -113,45 +113,35 @@ export function parseOpenAiCompatibleResponse(text: string): Transcript {
 	return { cues, words };
 }
 
-export function createOpenAiCompatibleProvider(outbound: OutboundPort) {
-	return async (
-		chunk: AudioChunk,
-		config: OpenAiCompatibleTranscriptionConfig,
-		signal: AbortSignal,
-	): Promise<Transcript> => {
-		validateTranscriptionConfig(config);
-		const secret = outbound.readSecret(config.secretId);
-		if (!secret) throw mediaFailure({ kind: "config-invalid", field: "secret" });
-		const boundary = createMultipartBoundary();
-		const body = buildMultipartBody(
-			[
-				{ name: "model", value: config.model.trim() },
-				{ name: "language", value: "en" },
-				{ name: "response_format", value: "verbose_json" },
-				{ name: "timestamp_granularities[]", value: "word" },
-				{ name: "timestamp_granularities[]", value: "segment" },
-			],
-			{ name: "file", filename: "chunk.wav", contentType: "audio/wav", bytes: chunk.wav },
-			boundary,
-		);
-		let response;
-		try {
-			response = await outbound.request({
-				label: "audio-practice-transcription",
-				url: openAiCompatibleAudioUrl(config.baseUrl),
-				method: "POST",
-				headers: {
-					Authorization: `Bearer ${secret}`,
-					"Content-Type": `multipart/form-data; boundary=${boundary}`,
-				},
-				body,
-				signal,
-				timeoutMs: 120000,
-				maxBytes: 8 * 1024 * 1024,
-			});
-		} catch (error) {
-			throw mediaFailure(toProviderFailure(error));
-		}
-		return parseOpenAiCompatibleResponse(response.text);
+export function buildOpenAiCompatibleRequest(
+	chunk: AudioChunk,
+	config: OpenAiCompatibleTranscriptionConfig,
+	secret: string,
+	signal: AbortSignal,
+): OutboundRequest {
+	const boundary = createMultipartBoundary();
+	const body = buildMultipartBody(
+		[
+			{ name: "model", value: config.model.trim() },
+			{ name: "language", value: "en" },
+			{ name: "response_format", value: "verbose_json" },
+			{ name: "timestamp_granularities[]", value: "word" },
+			{ name: "timestamp_granularities[]", value: "segment" },
+		],
+		{ name: "file", filename: "chunk.wav", contentType: "audio/wav", bytes: chunk.wav },
+		boundary,
+	);
+	return {
+		label: "audio-practice-transcription",
+		url: openAiCompatibleAudioUrl(config.baseUrl),
+		method: "POST",
+		headers: {
+			Authorization: `Bearer ${secret}`,
+			"Content-Type": `multipart/form-data; boundary=${boundary}`,
+		},
+		body,
+		signal,
+		timeoutMs: 120000,
+		maxBytes: 8 * 1024 * 1024,
 	};
 }

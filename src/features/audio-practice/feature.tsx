@@ -56,7 +56,6 @@ export function createAudioPracticeFeature(deps: {
 			const transcriptionEngine = new MediaTranscriptionEngine({
 				readRegistry: () => deps.store.getSettings().ai,
 				resolveEngineId: () => readSettings().audioPractice.transcriptionEngineId,
-				readSecret: (id) => deps.net.readSecret(id),
 				outbound: deps.net,
 			});
 

@@ -1,11 +1,9 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { MediaFailureError, type MediaFailure } from "../../failures";
-import { createBailianProvider, parseBailianResponse } from "../bailianProvider";
+import { parseBailianResponse } from "../bailianProvider";
 import { transcriptionConfigFingerprint } from "../transcriptionConfig";
 import type { BailianTranscriptionConfig } from "../../transcriptionTypes";
-import type { OutboundPort } from "../../../net/types";
 
-const chunk = { index: 0, start: 0, end: 2, wav: new ArrayBuffer(2) };
 const config: BailianTranscriptionConfig = {
 	provider: "bailian",
 	workspaceId: "workspace",
@@ -117,29 +115,6 @@ describe("bailian transcription provider", () => {
 			{ text: "Hello", start: 0, end: 1 },
 			{ text: "Hello world.", start: 1, end: 3 },
 		]);
-	});
-
-	it("sends only audio through outbound and pins workspace host and language", async () => {
-		const request = vi.fn().mockResolvedValue({
-			text: JSON.stringify({
-				output: {
-					sentence: {
-						sentence_id: 1,
-						sentence_end: true,
-						begin_time: 0,
-						end_time: 1000,
-						text: "hello",
-						words: [],
-					},
-				},
-			}),
-		});
-		const port = { request, readSecret: () => "private-key" } as unknown as OutboundPort;
-		await createBailianProvider(port)(chunk, config, new AbortController().signal);
-		const spec = request.mock.calls[0]?.[0];
-		expect(spec.url).toContain("workspace.cn-beijing.maas.aliyuncs.com");
-		expect(JSON.parse(spec.body).parameters.language_hints).toEqual(["en"]);
-		expect(JSON.parse(spec.body).input.messages).toHaveLength(1);
 	});
 
 	it("rejects a truncated SSE tail even when an earlier sentence completed", () => {

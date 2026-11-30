@@ -34,7 +34,6 @@ function createVideoShadowingServices(deps: VideoShadowingServicesDeps): VideoSh
 	const transcription = new MediaTranscriptionEngine({
 		readRegistry: () => deps.store.getSettings().ai,
 		resolveEngineId: () => deps.store.getSettings().videoPlayer.shadowTranscriptionEngineId,
-		readSecret: (id) => deps.net.readSecret(id),
 		outbound: deps.net,
 	});
 	const translation = new TranslationExecution({

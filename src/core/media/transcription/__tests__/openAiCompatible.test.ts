@@ -1,12 +1,7 @@
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { MediaFailureError, type MediaFailure } from "../../failures";
-import { TransportError } from "../../../net/types";
-import type { OutboundPort } from "../../../net/types";
 import { buildMultipartBody } from "../multipart";
-import {
-	createOpenAiCompatibleProvider,
-	parseOpenAiCompatibleResponse,
-} from "../openAiCompatibleProvider";
+import { parseOpenAiCompatibleResponse } from "../openAiCompatibleProvider";
 import {
 	openAiCompatibleAudioUrl,
 	transcriptionConfigFingerprint,
@@ -14,12 +9,6 @@ import {
 } from "../transcriptionConfig";
 import type { OpenAiCompatibleTranscriptionConfig } from "../../transcriptionTypes";
 
-const chunk = {
-	index: 0,
-	start: 0,
-	end: 2,
-	wav: new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x80, 0xff]).buffer,
-};
 const config: OpenAiCompatibleTranscriptionConfig = {
 	provider: "openai-compatible",
 	baseUrl: "https://api.example.test/v1",
@@ -117,31 +106,6 @@ describe("OpenAI-compatible transcription", () => {
 		});
 	});
 
-	it("posts a binary multipart body to the standard endpoint", async () => {
-		const request = vi.fn().mockResolvedValue({
-			text: JSON.stringify({
-				text: "Hello world.",
-				words: [{ word: "Hello", start: 0, end: 0.5 }],
-				segments: [{ text: "Hello world.", start: 0, end: 1 }],
-			}),
-		});
-		const port = { request, readSecret: () => "private-key" } as unknown as OutboundPort;
-		await createOpenAiCompatibleProvider(port)(chunk, config, new AbortController().signal);
-		const spec = request.mock.calls[0]?.[0];
-		expect(spec.url).toBe("https://api.example.test/v1/audio/transcriptions");
-		expect(spec.headers.Authorization).toBe("Bearer private-key");
-		expect(spec.headers["Content-Type"]).toMatch(/^multipart\/form-data; boundary=/);
-		expect(spec.body).toBeInstanceOf(ArrayBuffer);
-		const bytes = new Uint8Array(spec.body as ArrayBuffer);
-		expect(contains(bytes, [0x52, 0x49, 0x46, 0x46, 0x80, 0xff])).toBe(true);
-		const text = new TextDecoder().decode(bytes);
-		expect(text).toContain('Content-Disposition: form-data; name="model"');
-		expect(text).toContain("whisper-1");
-		expect(text).toContain("verbose_json");
-		expect(text).toContain('name="file"; filename="chunk.wav"');
-		expect((text.match(/name="timestamp_granularities\[\]"/g) ?? []).length).toBe(2);
-	});
-
 	it("keeps multipart framing intact around the audio bytes", () => {
 		const body = buildMultipartBody(
 			[{ name: "model", value: "whisper-1" }],
@@ -157,28 +121,6 @@ describe("OpenAI-compatible transcription", () => {
 		expect(text).toContain('--B\r\nContent-Disposition: form-data; name="model"');
 		expect(text.endsWith("--B--\r\n")).toBe(true);
 		expect(contains(new Uint8Array(body), [0x80, 0xff, 0x00])).toBe(true);
-	});
-
-	it("fails before any request when the secret is missing", async () => {
-		const request = vi.fn();
-		const port = { request, readSecret: () => null } as unknown as OutboundPort;
-		await expect(
-			createOpenAiCompatibleProvider(port)(chunk, config, new AbortController().signal),
-		).rejects.toMatchObject({
-			failure: { kind: "config-invalid", field: "secret" },
-		});
-		expect(request).not.toHaveBeenCalled();
-	});
-
-	it("maps transport failures without leaking response bodies", async () => {
-		const request = vi
-			.fn()
-			.mockRejectedValue(new TransportError("unauthorized", { responseText: "private-key" }));
-		const port = { request, readSecret: () => "private-key" } as unknown as OutboundPort;
-		const provider = createOpenAiCompatibleProvider(port);
-		await expect(provider(chunk, config, new AbortController().signal)).rejects.toMatchObject({
-			failure: { kind: "provider-failure", code: "unauthorized" },
-		});
 	});
 });
 

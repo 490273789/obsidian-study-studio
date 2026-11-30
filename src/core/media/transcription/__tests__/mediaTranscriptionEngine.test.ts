@@ -1,24 +1,30 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import type { OutboundPort } from "../../../net/types";
+import { TransportError, type OutboundPort } from "../../../net/types";
 import type { AiSettings, AsrEngineConfig } from "../../../ai/types";
 import { MediaTranscriptionEngine } from "../mediaTranscriptionEngine";
 import type { AudioChunk } from "../../transcriptionTypes";
 
+type TranscriptionOutbound = Pick<OutboundPort, "request" | "readSecret">;
+
 function createFakeOutbound() {
-	const request = vi.fn<OutboundPort["request"]>();
-	const readSecret = vi.fn<OutboundPort["readSecret"]>();
-	const requestHostPinned = vi.fn<OutboundPort["requestHostPinned"]>();
-	const outbound: OutboundPort = {
+	const request = vi.fn<TranscriptionOutbound["request"]>();
+	const readSecret = vi.fn<TranscriptionOutbound["readSecret"]>();
+	const outbound: TranscriptionOutbound = {
 		request,
 		readSecret,
-		requestHostPinned,
 	};
 	return {
 		outbound,
 		request,
 		readSecret,
-		requestHostPinned,
 	};
+}
+
+function containsBytes(bytes: Uint8Array, needle: readonly number[]): boolean {
+	for (let start = 0; start <= bytes.length - needle.length; start++) {
+		if (needle.every((value, offset) => bytes[start + offset] === value)) return true;
+	}
+	return false;
 }
 
 const bailian: AsrEngineConfig = {
@@ -62,10 +68,6 @@ function createEngine(
 	const engine = new MediaTranscriptionEngine({
 		readRegistry: () => settings,
 		resolveEngineId: select,
-		readSecret: (id) => {
-			fake.readSecret(id);
-			return readSecret(id);
-		},
 		outbound: fake.outbound,
 	});
 	return { engine, fake };
@@ -97,10 +99,11 @@ describe("MediaTranscriptionEngine", () => {
 	});
 
 	it("fails with config-invalid (engine) when no ASR engine is configured", async () => {
-		const { engine } = createEngine(registry([]));
-		await expect(engine.preflight()).rejects.toMatchObject({
+		const { engine, fake } = createEngine(registry([]));
+		await expect(engine.transcribe({ audio: new ArrayBuffer(16) })).rejects.toMatchObject({
 			failure: { kind: "config-invalid", field: "engine" },
 		});
+		expect(fake.request).not.toHaveBeenCalled();
 	});
 
 	it("honours an explicit engine override and the configured selection", async () => {
@@ -109,24 +112,26 @@ describe("MediaTranscriptionEngine", () => {
 		expect(await engine.getSignature("asr-bailian")).toMatch(/^bailian\|/);
 	});
 
-	describe("preflight", () => {
-		it("fails with config-invalid (secret) when the API key cannot be resolved", async () => {
-			const { engine } = createEngine(
+	describe("transcribe validation and preflight", () => {
+		it("fails before any request when the API key cannot be resolved", async () => {
+			const { engine, fake } = createEngine(
 				registry(),
 				() => "",
 				() => null,
 			);
-			await expect(engine.preflight()).rejects.toMatchObject({
+			await expect(engine.transcribe({ audio: new ArrayBuffer(16) })).rejects.toMatchObject({
 				failure: { kind: "config-invalid", field: "secret" },
 			});
+			expect(fake.request).not.toHaveBeenCalled();
 		});
 
 		it("fails with config-invalid (workspace) when the Bailian workspace id is invalid", async () => {
 			const invalid: AsrEngineConfig = { ...bailian, workspaceId: "invalid space!" };
-			const { engine } = createEngine(registry([invalid]));
-			await expect(engine.preflight()).rejects.toMatchObject({
+			const { engine, fake } = createEngine(registry([invalid]));
+			await expect(engine.transcribe({ audio: new ArrayBuffer(16) })).rejects.toMatchObject({
 				failure: { kind: "config-invalid", field: "workspace" },
 			});
+			expect(fake.request).not.toHaveBeenCalled();
 		});
 
 		it("fails with config-invalid (security) for a non-loopback HTTP Base URL", async () => {
@@ -134,36 +139,115 @@ describe("MediaTranscriptionEngine", () => {
 				...openAi,
 				baseUrl: "http://api.remote.com/v1",
 			};
-			const { engine } = createEngine(registry([invalid]));
-			await expect(engine.preflight()).rejects.toMatchObject({
+			const { engine, fake } = createEngine(registry([invalid]));
+			await expect(engine.transcribe({ audio: new ArrayBuffer(16) })).rejects.toMatchObject({
 				failure: { kind: "config-invalid", field: "security" },
 			});
+			expect(fake.request).not.toHaveBeenCalled();
 		});
 
-		it("fails with config-drift when the expected signature is stale", async () => {
-			const { engine } = createEngine();
-			await expect(
-				engine.preflight({ expectedSignature: "bailian|stale-hash|old-model" }),
-			).rejects.toMatchObject({ failure: { kind: "config-drift" } });
-		});
-
-		it("returns the signature when the engine and credentials are valid", async () => {
-			const { engine } = createEngine();
-			const result = await engine.preflight();
-			expect(result.signature).toMatch(/^bailian\|[a-f0-9]{64}\|fun-asr-flash-2026-06-15$/);
-		});
-	});
-
-	describe("transcribe", () => {
-		it("fails with config-drift before sending requests when the signature does not match", async () => {
+		it("fails with config-drift before sending requests when the expected signature is stale", async () => {
 			const { engine, fake } = createEngine();
 			await expect(
 				engine.transcribe({
 					audio: new ArrayBuffer(16),
-					expectedSignature: "bailian|old-signature|model",
+					expectedSignature: "bailian|stale-hash|old-model",
 				}),
 			).rejects.toMatchObject({ failure: { kind: "config-drift" } });
 			expect(fake.request).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("transcribe execution", () => {
+		it("sends only audio through outbound for Bailian and pins workspace host and language", async () => {
+			const { engine, fake } = createEngine(
+				registry([bailian]),
+				() => "",
+				() => "private-key",
+			);
+			fake.request.mockResolvedValueOnce({
+				status: 200,
+				text: JSON.stringify({
+					output: {
+						sentence: {
+							sentence_id: 1,
+							sentence_end: true,
+							begin_time: 0,
+							end_time: 1000,
+							text: "hello",
+							words: [],
+						},
+					},
+				}),
+			});
+
+			const result = await engine.transcribe({ audio: new ArrayBuffer(4) });
+			expect(result.cues.map((cue) => cue.text)).toEqual(["hello"]);
+			const spec = fake.request.mock.calls[0]?.[0];
+			expect(spec?.url).toContain("llm-test-ws.cn-beijing.maas.aliyuncs.com");
+			expect(spec?.headers?.Authorization).toBe("Bearer private-key");
+			expect(JSON.parse(spec?.body as string).parameters.language_hints).toEqual(["en"]);
+			expect(JSON.parse(spec?.body as string).input.messages).toHaveLength(1);
+		});
+
+		it("posts a binary multipart body to the OpenAI-compatible endpoint", async () => {
+			const { engine, fake } = createEngine(
+				registry([openAi]),
+				() => "",
+				() => "private-key",
+			);
+			fake.request.mockResolvedValueOnce({
+				status: 200,
+				text: JSON.stringify({
+					text: "Hello world.",
+					words: [{ word: "Hello", start: 0, end: 0.5 }],
+					segments: [{ text: "Hello world.", start: 0, end: 1 }],
+				}),
+			});
+
+			const wav = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x80, 0xff]).buffer;
+			const result = await engine.transcribe({
+				audio: { index: 0, start: 0, end: 2, wav },
+			});
+			expect(result.cues.map((cue) => cue.text)).toEqual(["Hello world."]);
+
+			const spec = fake.request.mock.calls[0]?.[0];
+			expect(spec?.url).toBe("https://api.openai.com/v1/audio/transcriptions");
+			expect(spec?.headers?.Authorization).toBe("Bearer private-key");
+			expect(spec?.headers?.["Content-Type"]).toMatch(/^multipart\/form-data; boundary=/);
+			expect(spec?.body).toBeInstanceOf(ArrayBuffer);
+			const bytes = new Uint8Array(spec?.body as ArrayBuffer);
+			expect(containsBytes(bytes, [0x52, 0x49, 0x46, 0x46, 0x80, 0xff])).toBe(true);
+			const text = new TextDecoder().decode(bytes);
+			expect(text).toContain('Content-Disposition: form-data; name="model"');
+			expect(text).toContain("whisper-1");
+			expect(text).toContain("verbose_json");
+			expect(text).toContain('name="file"; filename="chunk.wav"');
+			expect((text.match(/name="timestamp_granularities\[\]"/g) ?? []).length).toBe(2);
+		});
+
+		it("maps transport failures without leaking response bodies", async () => {
+			const { engine, fake } = createEngine(registry([openAi]));
+			fake.request.mockRejectedValueOnce(
+				new TransportError("unauthorized", { responseText: "private-key" }),
+			);
+
+			await expect(engine.transcribe({ audio: new ArrayBuffer(16) })).rejects.toMatchObject({
+				failure: { kind: "provider-failure", code: "unauthorized" },
+			});
+		});
+
+		it("maps TransportError('cancelled') to cancelled and unexpected errors to unknown", async () => {
+			const { engine, fake } = createEngine();
+			fake.request.mockRejectedValueOnce(new TransportError("cancelled"));
+			await expect(engine.transcribe({ audio: new ArrayBuffer(16) })).rejects.toMatchObject({
+				failure: { kind: "cancelled" },
+			});
+
+			fake.request.mockRejectedValueOnce(new Error("raw-secret-leak"));
+			await expect(engine.transcribe({ audio: new ArrayBuffer(16) })).rejects.toMatchObject({
+				failure: { kind: "unknown" },
+			});
 		});
 
 		it("transcribes a chunk, sanitizing dirty cues and extracting words", async () => {

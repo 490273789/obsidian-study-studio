@@ -54,9 +54,3 @@ export interface OpenAiCompatibleTranscriptionConfig {
 }
 
 export type TranscriptionConfig = BailianTranscriptionConfig | OpenAiCompatibleTranscriptionConfig;
-
-export type TranscribeAudio = (
-	chunk: AudioChunk,
-	config: TranscriptionConfig,
-	signal: AbortSignal,
-) => Promise<Transcript>;

@@ -1,5 +1,5 @@
-import type { OutboundPort } from "../../net/types";
-import { mediaFailure, MediaFailureError, toProviderFailure } from "../failures";
+import type { OutboundRequest } from "../../net/types";
+import { mediaFailure, MediaFailureError } from "../failures";
 import type {
 	AudioChunk,
 	BailianTranscriptionConfig,
@@ -198,54 +198,42 @@ function parseResponse(text: string): Transcript {
 	return { cues: ordered.map((item) => item.cue), words: ordered.flatMap((item) => item.words) };
 }
 
-export function createBailianProvider(outbound: OutboundPort) {
-	return async (
-		chunk: AudioChunk,
-		config: BailianTranscriptionConfig,
-		signal: AbortSignal,
-	): Promise<Transcript> => {
-		if (!/^[a-zA-Z0-9-]+$/.test(config.workspaceId.trim()))
-			throw mediaFailure({ kind: "config-invalid", field: "workspace" });
-		if (!config.model.trim()) throw mediaFailure({ kind: "config-invalid", field: "model" });
-		const secret = outbound.readSecret(config.secretId);
-		if (!secret) throw mediaFailure({ kind: "config-invalid", field: "secret" });
-		let response;
-		try {
-			response = await outbound.request({
-				label: "audio-practice-transcription",
-				url: `https://${config.workspaceId.trim()}.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation`,
-				method: "POST",
-				headers: {
-					Authorization: `Bearer ${secret}`,
-					"Content-Type": "application/json",
-					"X-DashScope-SSE": "enable",
-				},
-				body: JSON.stringify({
-					model: config.model.trim(),
-					input: {
-						messages: [
+export function buildBailianRequest(
+	chunk: AudioChunk,
+	config: BailianTranscriptionConfig,
+	secret: string,
+	signal: AbortSignal,
+): OutboundRequest {
+	return {
+		label: "audio-practice-transcription",
+		url: `https://${config.workspaceId.trim()}.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation`,
+		method: "POST",
+		headers: {
+			Authorization: `Bearer ${secret}`,
+			"Content-Type": "application/json",
+			"X-DashScope-SSE": "enable",
+		},
+		body: JSON.stringify({
+			model: config.model.trim(),
+			input: {
+				messages: [
+					{
+						role: "user",
+						content: [
 							{
-								role: "user",
-								content: [
-									{
-										type: "input_audio",
-										input_audio: {
-											data: `data:audio/wav;base64,${base64(chunk.wav)}`,
-										},
-									},
-								],
+								type: "input_audio",
+								input_audio: {
+									data: `data:audio/wav;base64,${base64(chunk.wav)}`,
+								},
 							},
 						],
 					},
-					parameters: { format: "wav", sample_rate: "16000", language_hints: ["en"] },
-				}),
-				signal,
-				timeoutMs: 120000,
-				maxBytes: 8 * 1024 * 1024,
-			});
-		} catch (error) {
-			throw mediaFailure(toProviderFailure(error));
-		}
-		return parseBailianResponse(response.text);
+				],
+			},
+			parameters: { format: "wav", sample_rate: "16000", language_hints: ["en"] },
+		}),
+		signal,
+		timeoutMs: 120000,
+		maxBytes: 8 * 1024 * 1024,
 	};
 }

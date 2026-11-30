@@ -3,24 +3,20 @@ import { TransportError } from "../../net/types";
 import { mediaFailure, MediaFailureError, toProviderFailure } from "../failures";
 import { selectedEngine } from "../../ai/configuration";
 import type { AiSettings, AsrEngineConfig } from "../../ai/types";
-import { createBailianProvider } from "./bailianProvider";
-import { createOpenAiCompatibleProvider } from "./openAiCompatibleProvider";
+import { buildBailianRequest, parseBailianResponse } from "./bailianProvider";
+import {
+	buildOpenAiCompatibleRequest,
+	parseOpenAiCompatibleResponse,
+} from "./openAiCompatibleProvider";
 import { transcriptionConfigFingerprint, validateTranscriptionConfig } from "./transcriptionConfig";
-import type {
-	AudioChunk,
-	DraftCue,
-	TimedWord,
-	TranscriptionConfig,
-	TranscribeAudio,
-} from "../transcriptionTypes";
+import type { AudioChunk, DraftCue, TimedWord, TranscriptionConfig } from "../transcriptionTypes";
 
 export interface MediaTranscriptionEngineDeps {
 	/** The committed AI engine registry; ASR engines are selected from it. */
 	readonly readRegistry: () => AiSettings;
 	/** The use-site selection; an empty id means the default ASR engine. */
 	readonly resolveEngineId: () => string;
-	readonly readSecret: (id: string) => Promise<string | null> | string | null;
-	readonly outbound: OutboundPort;
+	readonly outbound: Pick<OutboundPort, "request" | "readSecret">;
 }
 
 export interface TranscribeMediaInput {
@@ -79,18 +75,9 @@ function sanitizeTranscriptCues(cues: readonly DraftCue[], chunkIndex: number): 
  * practice and video shadowing execute the same ASR engine kind.
  */
 export class MediaTranscriptionEngine {
-	private readonly transcribeProvider: TranscribeAudio;
+	constructor(private readonly deps: MediaTranscriptionEngineDeps) {}
 
-	constructor(private readonly deps: MediaTranscriptionEngineDeps) {
-		const bailian = createBailianProvider(deps.outbound);
-		const openAiCompatible = createOpenAiCompatibleProvider(deps.outbound);
-		this.transcribeProvider = (chunk, config, signal) =>
-			config.provider === "bailian"
-				? bailian(chunk, config, signal)
-				: openAiCompatible(chunk, config, signal);
-	}
-
-	private async resolveConfig(engineIdOverride?: string): Promise<TranscriptionConfig> {
+	private resolveConfig(engineIdOverride?: string): TranscriptionConfig {
 		const selection = (
 			engineIdOverride === undefined ? this.deps.resolveEngineId() : engineIdOverride
 		).trim();
@@ -100,10 +87,10 @@ export class MediaTranscriptionEngine {
 		return this.configFor(engine);
 	}
 
-	private async configFor(engine: AsrEngineConfig): Promise<TranscriptionConfig> {
+	private configFor(engine: AsrEngineConfig): TranscriptionConfig {
 		if (engine.provider === "bailian") {
 			const workspaceId = engine.workspaceSecretId
-				? ((await this.deps.readSecret(engine.workspaceSecretId)) ?? "")
+				? (this.deps.outbound.readSecret(engine.workspaceSecretId) ?? "")
 				: engine.workspaceId;
 			return {
 				provider: "bailian",
@@ -122,24 +109,24 @@ export class MediaTranscriptionEngine {
 
 	/** Pure computation of deterministic configuration fingerprint. */
 	async getSignature(engineId?: string): Promise<string> {
-		const config = await this.resolveConfig(engineId);
+		const config = this.resolveConfig(engineId);
 		return transcriptionConfigFingerprint(config);
 	}
 
 	/** Preflight settings and SecretStorage credentials without media I/O. */
-	async preflight(
+	private async prepare(
 		options: {
 			engineId?: string;
 			expectedSignature?: string;
 			signal?: AbortSignal;
 		} = {},
-	): Promise<{ signature: string; config: TranscriptionConfig }> {
+	): Promise<{ signature: string; config: TranscriptionConfig; secret: string }> {
 		if (options.signal?.aborted) throw mediaFailure({ kind: "cancelled" });
 
-		const config = await this.resolveConfig(options.engineId);
+		const config = this.resolveConfig(options.engineId);
 		validateTranscriptionConfig(config);
 
-		const secret = await this.deps.readSecret(config.secretId);
+		const secret = this.deps.outbound.readSecret(config.secretId);
 		if (!secret || !secret.trim()) {
 			throw mediaFailure({ kind: "config-invalid", field: "secret" });
 		}
@@ -151,14 +138,14 @@ export class MediaTranscriptionEngine {
 			throw mediaFailure({ kind: "config-drift" });
 		}
 
-		return { signature, config };
+		return { signature, config, secret };
 	}
 
 	/** Authority transcription execution. */
 	async transcribe(input: TranscribeMediaInput): Promise<MediaTranscriptionResult> {
 		if (input.signal?.aborted) throw mediaFailure({ kind: "cancelled" });
 
-		const { signature, config } = await this.preflight({
+		const { signature, config, secret } = await this.prepare({
 			engineId: input.engineId,
 			expectedSignature: input.expectedSignature,
 			signal: input.signal,
@@ -170,11 +157,16 @@ export class MediaTranscriptionEngine {
 			const chunk: AudioChunk = chunkInput
 				? input.audio
 				: { index: 0, start: 0, end: 0, wav: input.audio };
-			const transcript = await this.transcribeProvider(
-				chunk,
-				config,
-				input.signal ?? new AbortController().signal,
-			);
+			const signal = input.signal ?? new AbortController().signal;
+			const request =
+				config.provider === "bailian"
+					? buildBailianRequest(chunk, config, secret, signal)
+					: buildOpenAiCompatibleRequest(chunk, config, secret, signal);
+			const response = await this.deps.outbound.request(request);
+			const transcript =
+				config.provider === "bailian"
+					? parseBailianResponse(response.text)
+					: parseOpenAiCompatibleResponse(response.text);
 			const cues = sanitizeTranscriptCues(transcript.cues, chunk.index);
 			const words = [...transcript.words].sort((a, b) => a.start - b.start);
 			const duration = chunkInput
@@ -193,10 +185,7 @@ export class MediaTranscriptionEngine {
 			) {
 				throw mediaFailure({ kind: "cancelled" });
 			}
-			if (error instanceof TransportError) {
-				throw mediaFailure(toProviderFailure(error));
-			}
-			throw error;
+			throw mediaFailure(toProviderFailure(error));
 		}
 	}
 }
