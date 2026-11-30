@@ -19,7 +19,6 @@ import type {
 	ShadowPracticeRecord,
 	ShadowPracticeRecordsPort,
 	ShadowRecorderPort,
-	TakeAudioPlayerPort,
 	VideoPlaybackRate,
 } from "./types";
 
@@ -66,7 +65,6 @@ export interface ShadowingWorkspaceSessionOptions {
 	readonly subtitles: VideoSubtitleJobsPorts;
 	readonly records: ShadowPracticeRecordsPort;
 	readonly recorder: ShadowRecorderPort;
-	readonly audioPlayer?: TakeAudioPlayerPort;
 	readonly now?: () => number;
 	readEnabled(sourceId: string): boolean;
 	writeEnabled(sourceId: string, enabled: boolean): void;
@@ -102,7 +100,6 @@ export class ShadowingWorkspaceSession {
 	private loadToken = 0;
 	private activityToken = 0;
 	private disposed = false;
-	private readonly audioPlayer?: TakeAudioPlayerPort;
 
 	private practicePhase: ShadowingWorkspaceState["practicePhase"] = "idle";
 	private practiceRange: ShadowingRange | null = null;
@@ -125,7 +122,6 @@ export class ShadowingWorkspaceSession {
 		const current = options.runtime.getSnapshot();
 		this.sourceId = current.currentSourceId;
 		this.watchRate = current.playbackRate;
-		this.audioPlayer = options.audioPlayer;
 		this.activateDraftSource(this.sourceId);
 
 		this.snapshot = this.makeSnapshot();
@@ -161,7 +157,6 @@ export class ShadowingWorkspaceSession {
 		} else {
 			this.loadToken++;
 			this.activityToken++;
-			this.audioPlayer?.stop();
 			if (this.practiceRange) {
 				const wasPlaying = this.options.runtime.getSnapshot().playing;
 				this.leavePractice({ seekToEnd: false, publish: false });
@@ -170,6 +165,8 @@ export class ShadowingWorkspaceSession {
 						.play()
 						.catch((error: unknown) => this.showError(error));
 				}
+			} else {
+				this.options.recorder.cancel();
 			}
 			this.setRecords([]);
 			this.error = null;
@@ -188,8 +185,9 @@ export class ShadowingWorkspaceSession {
 		this.activityToken++;
 		if (this.practicePhase !== "idle" && this.practicePhase !== "paused") {
 			this.stopPractice();
+		} else {
+			this.options.recorder.cancel();
 		}
-		this.audioPlayer?.stop();
 	}
 
 	async refreshRecords(sourceId: string): Promise<void> {
@@ -330,7 +328,7 @@ export class ShadowingWorkspaceSession {
 					await this.reloadRecords(range.sourceId);
 				});
 			case "open-record":
-				return this.run(() => this.openRecord(action.record));
+				return this.openRecord(action.record);
 			case "delete-record":
 				return this.run(async () => {
 					if (!this.sourceId) return;
@@ -349,7 +347,6 @@ export class ShadowingWorkspaceSession {
 		this.jobs.dispose();
 		this.leavePractice({ publish: false });
 		this.options.recorder.dispose();
-		this.audioPlayer?.dispose?.();
 		this.activateDraftSource(null);
 		this.draftSources.clear();
 		this.sources.clear();
@@ -491,7 +488,6 @@ export class ShadowingWorkspaceSession {
 		if (current.currentSourceId !== this.sourceId) {
 			this.loadToken++;
 			this.activityToken++;
-			this.audioPlayer?.stop();
 			this.sourceId = current.currentSourceId;
 			this.leavePractice({ publish: false });
 			this.activateDraftSource(this.sourceId);
@@ -558,17 +554,29 @@ export class ShadowingWorkspaceSession {
 	private async openRecord(record: ShadowingRecordRow): Promise<void> {
 		const sourceId = this.sourceId;
 		if (!sourceId) return;
-		const token = ++this.activityToken;
 		const saved = this.records.find((item) => item.id === record.id);
 		if (!saved) return;
 		this.selectPracticeRange(saved.sourceId, saved.start, saved.end, saved.text);
 		this.options.runtime.seekTo(saved.start);
 		if (saved.kind !== "recording") return;
-		const data = await this.options.records.readTake(saved);
-		if (token !== this.activityToken || sourceId !== this.sourceId) return;
-		if (this.audioPlayer) {
-			await this.audioPlayer.play(data, saved.mimeType ?? "audio/webm");
+		const token = ++this.activityToken;
+		this.error = null;
+		this.publish();
+		let data: ArrayBuffer;
+		try {
+			data = await this.options.records.readTake(saved);
+		} catch (error) {
+			if (!this.disposed && token === this.activityToken && sourceId === this.sourceId) {
+				this.showError(error);
+			}
+			return;
 		}
+		if (this.disposed || token !== this.activityToken || sourceId !== this.sourceId) return;
+		const blob = new Blob([data], { type: saved.mimeType ?? "audio/webm" });
+		void this.options.recorder.play(blob).catch((error: unknown) => {
+			if (this.disposed || token !== this.activityToken || sourceId !== this.sourceId) return;
+			this.showError(error);
+		});
 	}
 
 	private selectPracticeRange(sourceId: string, start: number, end: number, text?: string): void {
@@ -630,6 +638,7 @@ export class ShadowingWorkspaceSession {
 
 	private stopPractice({ publish = true }: { publish?: boolean } = {}): void {
 		this.practiceGeneration++;
+		this.activityToken++;
 		if (this.practiceTimer !== null) clearTimeout(this.practiceTimer);
 		this.practiceTimer = null;
 		this.cancelPracticeWait?.();

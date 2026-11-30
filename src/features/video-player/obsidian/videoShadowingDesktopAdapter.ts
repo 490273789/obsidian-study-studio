@@ -14,7 +14,6 @@ import { ObsidianShadowVaultStore } from "./shadowVaultStore";
 import { createShadowRecorder } from "./shadowRecorder";
 import type { VideoPlayerSettings } from "../settings/slice";
 import { ShadowingWorkspaceSession } from "../domain/shadowingWorkspaceSession";
-import { createBrowserTakeAudioPlayer } from "./browserTakeAudioPlayer";
 import type { VideoPlayerRuntime } from "../domain/videoPlayerRuntime";
 
 const SHADOW_ENABLED_KEY = "study-studio.shadowing.enabled-sources.v1";
@@ -73,10 +72,10 @@ export class VideoShadowingDesktopAdapter {
 		if (this.services) {
 			const shadowing = this.services;
 			const recorder: ShadowRecorderPort = {
-				start: () => this.getRecorder().start(),
-				stop: () => this.getRecorder().stop(),
+				start: async () => this.getRecorder().start(),
+				stop: async () => this.getRecorder().stop(),
 				cancel: () => this.activeRecorder?.cancel(),
-				play: (blob) => this.getRecorder().play(blob),
+				play: async (blob) => this.getRecorder().play(blob),
 				dispose: () => {
 					this.activeRecorder?.dispose();
 					this.activeRecorder = null;
@@ -109,7 +108,6 @@ export class VideoShadowingDesktopAdapter {
 				},
 				recorder,
 				records: vaultStore,
-				audioPlayer: createBrowserTakeAudioPlayer(),
 				readEnabled: (sourceId) => this.enabledSources.has(sourceId),
 				writeEnabled: (sourceId, enabled) => {
 					if (enabled) {

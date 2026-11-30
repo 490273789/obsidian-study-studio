@@ -7,7 +7,6 @@ import type {
 	ShadowPracticeRecord,
 	ShadowPracticeRecordsPort,
 	ShadowRecorderPort,
-	TakeAudioPlayerPort,
 	VideoMediaPort,
 } from "../types";
 
@@ -152,14 +151,6 @@ function setup(initialEnabled: readonly string[] = ["one", "two"]) {
 		dispose: vi.fn(),
 	};
 
-	const playAudio = vi.fn(async () => undefined);
-	const stopAudio = vi.fn();
-	const audioPlayer: TakeAudioPlayerPort = {
-		play: playAudio,
-		stop: stopAudio,
-		dispose: vi.fn(),
-	};
-
 	const workspaceSession = new ShadowingWorkspaceSession({
 		runtime,
 		subtitles: {
@@ -173,7 +164,6 @@ function setup(initialEnabled: readonly string[] = ["one", "two"]) {
 		},
 		recorder,
 		records,
-		audioPlayer,
 		readEnabled: (id) => enabled.has(id),
 		writeEnabled,
 	});
@@ -193,9 +183,6 @@ function setup(initialEnabled: readonly string[] = ["one", "two"]) {
 		saveTake,
 		reloadRecords,
 		readTake,
-		audioPlayer,
-		playAudio,
-		stopAudio,
 		documents,
 		record,
 		finishRead(data: ArrayBuffer) {
@@ -263,7 +250,7 @@ describe("ShadowingWorkspaceSession", () => {
 		state.session.dispose();
 	});
 
-	it("plays a saved recording through TakeAudioPlayerPort without DOM audio", async () => {
+	it("plays a saved recording through ShadowRecorderPort as a Blob", async () => {
 		const state = setup();
 		await vi.waitFor(() => expect(state.session.getSnapshot().records).toHaveLength(1));
 
@@ -274,7 +261,13 @@ describe("ShadowingWorkspaceSession", () => {
 		state.finishRead(new ArrayBuffer(8));
 		await openPromise;
 
-		expect(state.playAudio).toHaveBeenCalledWith(expect.any(ArrayBuffer), "audio/webm");
+		await vi.waitFor(() => expect(state.recorder.play).toHaveBeenCalledOnce());
+		const [playedBlob] = (state.recorder.play as ReturnType<typeof vi.fn>).mock.calls[0] as [
+			Blob,
+		];
+		expect(playedBlob).toBeInstanceOf(Blob);
+		expect(playedBlob.size).toBe(8);
+		expect(playedBlob.type).toBe("audio/webm");
 		state.session.dispose();
 	});
 
@@ -290,7 +283,85 @@ describe("ShadowingWorkspaceSession", () => {
 		state.finishRead(new ArrayBuffer(8));
 		await openPromise;
 
-		expect(state.playAudio).not.toHaveBeenCalled();
+		expect(state.recorder.play).not.toHaveBeenCalled();
+		state.session.dispose();
+	});
+
+	it("cancels in-flight saved recording read when starting a loop, recording, or stopping practice", async () => {
+		for (const action of [
+			{ type: "start-loop" } as const,
+			{ type: "record-once" } as const,
+			{ type: "stop-practice" } as const,
+		]) {
+			const state = setup();
+			await vi.waitFor(() => expect(state.session.getSnapshot().records).toHaveLength(1));
+
+			const openPromise = state.session.act({
+				type: "open-record",
+				record: state.session.getSnapshot().records[0]!,
+			});
+			await state.session.act(action);
+			state.finishRead(new ArrayBuffer(8));
+			await openPromise;
+
+			expect(state.recorder.play).not.toHaveBeenCalled();
+			state.session.dispose();
+		}
+	});
+
+	it("cancels playing saved recording on stop-practice and presenter loss without raising taskError", async () => {
+		for (const trigger of ["stop-practice", "presenter-loss"] as const) {
+			const state = setup();
+			await vi.waitFor(() => expect(state.session.getSnapshot().records).toHaveLength(1));
+
+			let rejectPlay!: (error: Error) => void;
+			(state.recorder.play as ReturnType<typeof vi.fn>).mockImplementationOnce(
+				() =>
+					new Promise<void>((_resolve, reject) => {
+						rejectPlay = reject;
+					}),
+			);
+			(state.recorder.cancel as ReturnType<typeof vi.fn>).mockImplementationOnce(() => {
+				rejectPlay?.(new Error("回听已停止"));
+			});
+
+			const openPromise = state.session.act({
+				type: "open-record",
+				record: state.session.getSnapshot().records[0]!,
+			});
+			state.finishRead(new ArrayBuffer(8));
+			await openPromise;
+			await vi.waitFor(() => expect(state.recorder.play).toHaveBeenCalledOnce());
+
+			(state.recorder.cancel as ReturnType<typeof vi.fn>).mockClear();
+			if (trigger === "stop-practice") {
+				await state.session.act({ type: "stop-practice" });
+			} else {
+				await state.session.stopForPresenterLoss();
+			}
+			await Promise.resolve();
+
+			expect(state.recorder.cancel).toHaveBeenCalledOnce();
+			expect(state.session.getSnapshot().taskError).toBeNull();
+			state.session.dispose();
+		}
+	});
+
+	it("surfaces genuine saved recording playback failures in snapshot.taskError", async () => {
+		const state = setup();
+		await vi.waitFor(() => expect(state.session.getSnapshot().records).toHaveLength(1));
+		(state.recorder.play as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+			new Error("录音回听失败"),
+		);
+
+		const openPromise = state.session.act({
+			type: "open-record",
+			record: state.session.getSnapshot().records[0]!,
+		});
+		state.finishRead(new ArrayBuffer(8));
+		await openPromise;
+
+		await vi.waitFor(() => expect(state.session.getSnapshot().taskError).toBe("录音回听失败"));
 		state.session.dispose();
 	});
 
@@ -876,12 +947,12 @@ describe("shadowing playback and recordings", () => {
 	});
 
 	it("stops active practice and audio on presenter relinquishment", async () => {
-		const { session, stopAudio } = setupPractice();
+		const { session, recorder } = setupPractice();
 		await session.act({ type: "start-loop" });
 		expect(session.getSnapshot().practicePhase).toBe("playing");
 		await session.stopForPresenterLoss();
 		expect(session.getSnapshot().practicePhase).toBe("paused");
-		expect(stopAudio).toHaveBeenCalledOnce();
+		expect(recorder.cancel).toHaveBeenCalled();
 		session.dispose();
 	});
 });

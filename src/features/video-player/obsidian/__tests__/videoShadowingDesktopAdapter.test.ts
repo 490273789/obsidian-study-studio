@@ -273,4 +273,78 @@ describe("VideoShadowingDesktopAdapter", () => {
 
 		adapter.dispose();
 	});
+
+	it("binds saved-take playback to the active presenter window and recreates recorder on handoff", async () => {
+		const fakeWindow1 = {
+			require: vi.fn(),
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn(),
+		} as unknown as Window;
+		const fakeWindow2 = {
+			require: vi.fn(),
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn(),
+		} as unknown as Window;
+
+		localStorageData["study-studio.shadowing.enabled-sources.v1"] = ["src-1"];
+		const record = {
+			id: "take-1",
+			sourceId: "src-1",
+			kind: "recording" as const,
+			start: 1,
+			end: 3,
+			text: "hello",
+			createdAt: 1,
+			mimeType: "audio/webm",
+			audioPath: "Study Studio/影子跟读/src-1/take-take-1.webm",
+		};
+		await app.vault.adapter.write(
+			"Study Studio/影子跟读/src-1/practice-records.json",
+			JSON.stringify([record]),
+		);
+		await app.vault.adapter.writeBinary(record.audioPath, new ArrayBuffer(12));
+
+		const services: VideoShadowingServices = {
+			transcribe: vi.fn(),
+			translate: vi.fn(),
+			getSignature: vi.fn().mockResolvedValue("sig"),
+			listTranslationProfiles: vi.fn(() => []),
+		};
+
+		const adapter = new VideoShadowingDesktopAdapter({
+			app,
+			readSettings: () => normalizeVideoPlayerSettings({}),
+			runtime,
+			services,
+			initialWindow: fakeWindow1,
+		});
+
+		await vi.waitFor(() =>
+			expect(adapter.shadowingSession!.getSnapshot().records).toHaveLength(1),
+		);
+
+		await adapter.shadowingSession!.act({
+			type: "open-record",
+			record: adapter.shadowingSession!.getSnapshot().records[0]!,
+		});
+		await vi.waitFor(() => expect(mocks.mockCreateShadowRecorder).toHaveBeenCalledTimes(1));
+		expect(mocks.mockCreateShadowRecorder).toHaveBeenCalledWith(fakeWindow1);
+		const recorder1 = mocks.mockCreateShadowRecorder.mock.results[0]!.value;
+		await vi.waitFor(() => expect(recorder1.play).toHaveBeenCalledOnce());
+
+		adapter.bindPresenterWindow(fakeWindow2);
+		expect(recorder1.dispose).toHaveBeenCalledOnce();
+
+		await adapter.shadowingSession!.act({
+			type: "open-record",
+			record: adapter.shadowingSession!.getSnapshot().records[0]!,
+		});
+		await vi.waitFor(() => expect(mocks.mockCreateShadowRecorder).toHaveBeenCalledTimes(2));
+		expect(mocks.mockCreateShadowRecorder).toHaveBeenLastCalledWith(fakeWindow2);
+		const recorder2 = mocks.mockCreateShadowRecorder.mock.results[1]!.value;
+		await vi.waitFor(() => expect(recorder2.play).toHaveBeenCalledOnce());
+
+		adapter.dispose();
+		expect(recorder2.dispose).toHaveBeenCalledOnce();
+	});
 });

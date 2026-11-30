@@ -85,13 +85,6 @@ export interface VideoPlayerDocumentStore {
 	clear(): void;
 }
 
-/** Narrow boundary over playing saved shadowing takes. */
-export interface TakeAudioPlayerPort {
-	play(data: ArrayBuffer, mimeType: string): Promise<void>;
-	stop(): void;
-	dispose(): void;
-}
-
 export type ShadowingMode = "shadow" | "repeat-after";
 
 export interface ShadowingRange {

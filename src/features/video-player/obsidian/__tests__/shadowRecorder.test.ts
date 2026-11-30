@@ -137,4 +137,28 @@ describe("shadow recorder", () => {
 		expect(revokeObjectURL.mock.calls).toEqual([["blob:first"], ["blob:second"]]);
 		adapter.dispose();
 	});
+
+	it("releases its object URL when playback is rejected", async () => {
+		const failure = new Error("Playback blocked");
+		const revokeObjectURL = vi.fn();
+		const adapter = createShadowRecorder({
+			Audio: class {
+				play = vi.fn().mockRejectedValue(failure);
+				pause = vi.fn();
+				removeAttribute = vi.fn();
+				load = vi.fn();
+				addEventListener = vi.fn();
+			},
+			URL: {
+				createObjectURL: vi.fn(() => "blob:rejected-url"),
+				revokeObjectURL,
+			},
+		} as unknown as Window);
+
+		await expect(adapter.play(new Blob(["voice"], { type: "audio/webm" }))).rejects.toBe(
+			failure,
+		);
+		expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:rejected-url");
+		adapter.dispose();
+	});
 });
