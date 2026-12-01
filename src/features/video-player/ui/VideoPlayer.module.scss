@@ -1,5 +1,4 @@
 @use "../../../core/styles/breakpoints.scss";
-@use "../../../core/styles/mixins.scss" as *;
 
 .page {
 	--page-content-width: 1800px;
@@ -80,11 +79,8 @@
 	gap: var(--fc-space-4);
 }
 
-:is(.shadowSide, .queueList) {
-	@include fc-scrollbar;
-}
-
 .shadowSide {
+	composes: fc-scrollbar from global;
 	grid-area: shadow;
 	min-width: 0;
 	min-height: 0;
@@ -765,6 +761,7 @@
 }
 
 .queueList {
+	composes: fc-scrollbar from global;
 	position: absolute;
 	top: calc(100% + var(--fc-space-2));
 	inset-inline-end: 0;

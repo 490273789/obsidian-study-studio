@@ -1,4 +1,5 @@
 @use "./breakpoints.scss";
+@use "./mixins.scss" as *;
 
 /*
  * StudyStudio editorial UI foundations
@@ -273,4 +274,8 @@
 	font-size: var(--fc-font-xs);
 	font-weight: var(--fc-weight-semibold);
 	text-transform: uppercase;
+}
+
+.fc-scrollbar {
+	@include fc-scrollbar;
 }

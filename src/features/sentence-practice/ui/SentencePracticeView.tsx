@@ -12,9 +12,9 @@ import {
 	formatSentencePracticeFailure,
 	sentencePracticeStrings,
 } from "../strings/sentencePractice";
-import { HistoryDetailPanel } from "./HistoryDetailPanel";
 import { HistoryPanel } from "./HistoryPanel";
 import { PracticeAnsweringPanel } from "./PracticeAnsweringPanel";
+import { PracticeRecordReview } from "./PracticeRecordReview";
 import { PracticeResultPanel } from "./PracticeResultPanel";
 import { PracticeSetupPanel } from "./PracticeSetupPanel";
 import styles from "./SentencePractice.module.scss";
@@ -201,7 +201,7 @@ export const SentencePracticeView: React.FC<SentencePracticeViewProps> = ({
 					)}
 					data-direction={direction ?? undefined}
 				>
-					<HistoryDetailPanel record={selectedRecord} strings={t} />
+					<PracticeRecordReview record={selectedRecord} strings={t} />
 				</div>
 			)}
 

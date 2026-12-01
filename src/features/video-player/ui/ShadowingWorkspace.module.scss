@@ -1,5 +1,3 @@
-@use "../../../core/styles/mixins.scss" as *;
-
 .workspace {
 	display: flex;
 	flex-direction: column;
@@ -177,6 +175,14 @@
 	}
 }
 
+.cueList {
+	composes: fc-scrollbar from global;
+}
+
+.recordList {
+	composes: fc-scrollbar from global;
+}
+
 .cueList,
 .recordList {
 	display: flex;
@@ -187,7 +193,6 @@
 	gap: var(--fc-space-1);
 	overflow: auto;
 	padding: var(--fc-space-half);
-	@include fc-scrollbar;
 }
 
 .workspace .cue {
@@ -718,6 +723,7 @@
 }
 
 .floating {
+	composes: fc-scrollbar from global;
 	display: flex;
 	flex-direction: column;
 	gap: var(--fc-space-2);
@@ -729,7 +735,6 @@
 	border-top: 1px solid rgba(255, 255, 255, 0.08);
 	background: #171b21;
 	color: #f3f5f8;
-	@include fc-scrollbar;
 
 	p {
 		margin: 0;

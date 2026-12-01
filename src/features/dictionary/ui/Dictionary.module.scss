@@ -2,11 +2,8 @@
 
 /* Dictionary Feature Module Styles */
 
-:is(.page, .historyList, .tabs, .sourceBody) {
-	@include fc-scrollbar;
-}
-
 .page {
+	composes: fc-scrollbar from global;
 	padding-top: var(--fc-space-4);
 
 	&.dictionary {
@@ -206,6 +203,7 @@
 }
 
 .historyList {
+	composes: fc-scrollbar from global;
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--fc-space-1);
@@ -296,6 +294,7 @@
 /* Source tabs & unified result card */
 
 .tabs {
+	composes: fc-scrollbar from global;
 	display: flex;
 	flex: 0 0 auto;
 	flex-wrap: wrap;
@@ -403,6 +402,7 @@
 }
 
 .sourceBody {
+	composes: fc-scrollbar from global;
 	display: flex;
 	flex: 1 1 auto;
 	flex-direction: column;

@@ -10,12 +10,12 @@
  * - Strictly complies with StudyStudio token and breakpoint architecture.
  */
 
-:is(.page, .resultStack),
 .inputPanel > :global(.flashcard-textarea) {
 	@include fc-scrollbar;
 }
 
 .page {
+	composes: fc-scrollbar from global;
 	height: 100%;
 	min-height: 0;
 	flex: 1 1 auto;
@@ -544,6 +544,7 @@
 }
 
 .resultStack {
+	composes: fc-scrollbar from global;
 	flex: 1 1 auto;
 	min-block-size: 0;
 	padding: var(--fc-space-3) var(--translation-inset) var(--fc-space-4);

@@ -1,17 +1,27 @@
-import React from "react";
+import type { ReactNode } from "react";
+import { RotateCcw } from "lucide-react";
 import { cls } from "../../../core/shared/classNames";
+import { FlashcardButton } from "../../../core/ui/primitives/Button/Button";
 import { formatLocalDateTime } from "../domain/markdownLog";
 import { computeRecordScoreTotals, type SentencePracticeRecord } from "../domain/types";
 import type { SentencePracticeStrings } from "../strings/sentencePractice";
 import { GradedItemCard } from "./GradedItemCard";
 import styles from "./SentencePractice.module.scss";
 
-export interface HistoryDetailPanelProps {
+interface PracticeRecordReviewProps {
 	readonly record: SentencePracticeRecord;
 	readonly strings: SentencePracticeStrings;
+	readonly onAnotherRound?: () => void;
+	readonly children?: ReactNode;
 }
 
-export const HistoryDetailPanel: React.FC<HistoryDetailPanelProps> = ({ record, strings }) => {
+export function PracticeRecordReview({
+	record,
+	strings,
+	onAnotherRound,
+	children,
+}: PracticeRecordReviewProps) {
+	const isHistory = !onAnotherRound;
 	const { totalScore, maxScore } = computeRecordScoreTotals(record);
 	const counts = {
 		correct: record.items.filter((i) => i.verdict === "correct").length,
@@ -22,6 +32,7 @@ export const HistoryDetailPanel: React.FC<HistoryDetailPanelProps> = ({ record, 
 
 	return (
 		<section className={styles.stack}>
+			{children}
 			<div className="fc-hero">
 				<div className={styles.heroLead}>
 					<span className="fc-hero__label">{strings.result.averageScoreLabel}</span>
@@ -30,9 +41,11 @@ export const HistoryDetailPanel: React.FC<HistoryDetailPanelProps> = ({ record, 
 						<span>/ 10</span>
 					</div>
 					<div className={styles.metaRow}>
-						<span className={styles.metaPill}>
-							{formatLocalDateTime(record.createdAt)}
-						</span>
+						{isHistory && (
+							<span className={styles.metaPill}>
+								{formatLocalDateTime(record.createdAt)}
+							</span>
+						)}
 						<span className={styles.metaPill}>
 							{strings.result.totalScore(totalScore, maxScore)}
 						</span>
@@ -42,7 +55,7 @@ export const HistoryDetailPanel: React.FC<HistoryDetailPanelProps> = ({ record, 
 						</span>
 						{record.topic && <span className={styles.metaPill}>{record.topic}</span>}
 					</div>
-					{record.targetWords.length > 0 && (
+					{isHistory && record.targetWords.length > 0 && (
 						<div className={styles.tokenPreview}>
 							{record.targetWords.map((word) => (
 								<span key={word} className={styles.targetWordPill}>
@@ -74,11 +87,23 @@ export const HistoryDetailPanel: React.FC<HistoryDetailPanelProps> = ({ record, 
 						)}
 					</div>
 				</div>
+				{onAnotherRound && (
+					<div className="fc-hero__side">
+						<FlashcardButton
+							variant="primary"
+							size="lg"
+							icon={RotateCcw}
+							onClick={onAnotherRound}
+						>
+							{strings.result.anotherRound}
+						</FlashcardButton>
+					</div>
+				)}
 			</div>
 
-			{(record.summary || record.weakPoints.length > 0) && (
+			{(!isHistory || record.summary || record.weakPoints.length > 0) && (
 				<div className={cls("fc-panel", styles.summaryPanel)}>
-					{record.summary && (
+					{(!isHistory || record.summary) && (
 						<div className={styles.detailRow}>
 							<span className={styles.detailLabel}>
 								{strings.result.summaryTitle}
@@ -110,4 +135,4 @@ export const HistoryDetailPanel: React.FC<HistoryDetailPanelProps> = ({ record, 
 			</div>
 		</section>
 	);
-};
+}

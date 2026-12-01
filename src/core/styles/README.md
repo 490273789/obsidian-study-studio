@@ -231,7 +231,7 @@ Portal 到 `document.body` 的插件浮层（如浮动视频窗口）必须包�
 - 胶囊：`--fc-radius-pill`。
 - 普通边框统一为 1px；当前项、问答卡等状态强调边可使用 3px。
 - 分隔线使用 `--fc-line`（普通）、`--fc-line-soft`（弱分隔）与 `--fc-line-faint`（更弱分隔），强调边框使用 `--fc-line-strong`；组件不得再使用硬编码的分隔线颜色（如 `rgba(139,159,181,α)`）。
-- 自定义精细滚动条使用混入 `@include fc-scrollbar`，滑块颜色通过设计 token `--fc-scrollbar-thumb` 与 `--fc-scrollbar-thumb-hover` 控制，自动继承系统正文透明度混合并适配亮暗主题。
+- 常驻精细滚动区复用 `.fc-scrollbar`（CSS Modules 使用 `composes: fc-scrollbar from global`）；仅限特定断点或子元素的规则使用 `@include fc-scrollbar`，滑块颜色通过设计 token `--fc-scrollbar-thumb` 与 `--fc-scrollbar-thumb-hover` 控制，自动继承系统正文透明度混合并适配亮暗主题。
 - 遮罩（backdrop scrim）使用 `--fc-overlay`（普通弹窗）与 `--fc-overlay-heavy`（重确认弹窗），两者都从固定的 `--fc-black-rgb` 派生。
 - `--fc-surface-canvas`：页面画布，继承 `--background-secondary`。
 - `--fc-surface-section`：页面内的大区块，位于画布与卡片之间。
