@@ -117,8 +117,7 @@ export function buildOpenAiCompatibleRequest(
 	chunk: AudioChunk,
 	config: OpenAiCompatibleTranscriptionConfig,
 	secret: string,
-	signal: AbortSignal,
-): OutboundRequest {
+): Pick<OutboundRequest, "url" | "method" | "headers" | "body"> {
 	const boundary = createMultipartBoundary();
 	const body = buildMultipartBody(
 		[
@@ -132,7 +131,6 @@ export function buildOpenAiCompatibleRequest(
 		boundary,
 	);
 	return {
-		label: "audio-practice-transcription",
 		url: openAiCompatibleAudioUrl(config.baseUrl),
 		method: "POST",
 		headers: {
@@ -140,8 +138,5 @@ export function buildOpenAiCompatibleRequest(
 			"Content-Type": `multipart/form-data; boundary=${boundary}`,
 		},
 		body,
-		signal,
-		timeoutMs: 120000,
-		maxBytes: 8 * 1024 * 1024,
 	};
 }

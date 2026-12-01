@@ -202,10 +202,8 @@ export function buildBailianRequest(
 	chunk: AudioChunk,
 	config: BailianTranscriptionConfig,
 	secret: string,
-	signal: AbortSignal,
-): OutboundRequest {
+): Pick<OutboundRequest, "url" | "method" | "headers" | "body"> {
 	return {
-		label: "audio-practice-transcription",
 		url: `https://${config.workspaceId.trim()}.cn-beijing.maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation`,
 		method: "POST",
 		headers: {
@@ -232,8 +230,5 @@ export function buildBailianRequest(
 			},
 			parameters: { format: "wav", sample_rate: "16000", language_hints: ["en"] },
 		}),
-		signal,
-		timeoutMs: 120000,
-		maxBytes: 8 * 1024 * 1024,
 	};
 }

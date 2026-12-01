@@ -1,7 +1,7 @@
 import { aiFailureCode, type AiService } from "../../../core/ai";
 import { DICTIONARY_QUERY_MAX_LENGTH, normalizeDictionaryQuery } from "./configuration";
 import {
-	findFavoriteLlmEngine,
+	findLlmEngine,
 	generateFavoriteDraft,
 	isFavoriteAiWord,
 	type FavoriteGeneratedDraft,
@@ -169,7 +169,7 @@ export class FavoriteBatchController {
 			if (!path) throw new FavoriteBatchError("source-missing");
 			if (path.toLocaleLowerCase() === targetPath.toLocaleLowerCase())
 				throw new FavoriteBatchError("same-file");
-			if (!configId || !findFavoriteLlmEngine(this.options.ai, configId)) {
+			if (!configId || !findLlmEngine(this.options.ai, configId)) {
 				reason = "ai-config-required";
 				return;
 			}
@@ -199,7 +199,7 @@ export class FavoriteBatchController {
 						});
 						continue;
 					}
-					if (!findFavoriteLlmEngine(this.options.ai, configId)) {
+					if (!findLlmEngine(this.options.ai, configId)) {
 						reason = "ai-config-required";
 						break;
 					}

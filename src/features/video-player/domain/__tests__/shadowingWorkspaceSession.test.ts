@@ -268,6 +268,20 @@ describe("ShadowingWorkspaceSession", () => {
 		expect(playedBlob).toBeInstanceOf(Blob);
 		expect(playedBlob.size).toBe(8);
 		expect(playedBlob.type).toBe("audio/webm");
+
+		(state.record as { mimeType: string }).mimeType = "";
+		const emptyMimePromise = state.session.act({
+			type: "open-record",
+			record: state.session.getSnapshot().records[0]!,
+		});
+		state.finishRead(new ArrayBuffer(4));
+		await emptyMimePromise;
+
+		await vi.waitFor(() => expect(state.recorder.play).toHaveBeenCalledTimes(2));
+		const [fallbackBlob] = (state.recorder.play as ReturnType<typeof vi.fn>).mock.calls[1] as [
+			Blob,
+		];
+		expect(fallbackBlob.type).toBe("audio/webm");
 		state.session.dispose();
 	});
 

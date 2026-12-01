@@ -5,7 +5,7 @@ import {
 	FavoriteSaveError,
 	type DictionaryFavoriteStore,
 } from "./favorite-file";
-import { findFavoriteLlmEngine, generateFavoriteDraft, isFavoriteAiWord } from "./favorite-ai";
+import { findLlmEngine, generateFavoriteDraft, isFavoriteAiWord } from "./favorite-ai";
 import { aiFailureCode, type AiService } from "../../../core/ai";
 import { aiErrorText } from "../../../core/i18n/ai";
 import type { Language } from "../../../core/shared/types";
@@ -41,7 +41,7 @@ export class DictionaryFavoriteSession {
 	constructor(
 		private readonly categoriesManager: FavoriteCategoryManager,
 		private readonly store: Pick<DictionaryFavoriteStore, "save" | "find" | "open">,
-		private readonly ai: FavoriteAiOptions,
+		private readonly aiOptions: FavoriteAiOptions,
 	) {
 		this.state = {
 			categories: [...categoriesManager.categories],
@@ -57,7 +57,7 @@ export class DictionaryFavoriteSession {
 		this.unsubscribeCategories = categoriesManager.subscribe(() => {
 			this.onCategoriesChanged();
 		});
-		this.unsubscribeAi = ai.ai.subscribe(() => {
+		this.unsubscribeAi = aiOptions.ai.subscribe(() => {
 			this.onAiSettingsChanged();
 		});
 	}
@@ -87,7 +87,9 @@ export class DictionaryFavoriteSession {
 		try {
 			await this.categoriesManager.select(id);
 		} catch {
-			this.state.message = dictionaryText(this.ai.language()).favoriteCategorySaveFailed;
+			this.state.message = dictionaryText(
+				this.aiOptions.language(),
+			).favoriteCategorySaveFailed;
 			this.state.status = "error";
 			this.publish();
 		}
@@ -152,9 +154,9 @@ export class DictionaryFavoriteSession {
 
 	async generateAi(): Promise<void> {
 		if (this.disposed || this.isBusy()) return;
-		const strings = dictionaryText(this.ai.language());
+		const strings = dictionaryText(this.aiOptions.language());
 		const word = normalizeDictionaryQuery(this.state.word);
-		const configId = this.ai.configId();
+		const configId = this.aiOptions.configId();
 		const engineKey = this.currentEngineKey();
 		const error = !word
 			? strings.favoriteWordRequired
@@ -177,7 +179,7 @@ export class DictionaryFavoriteSession {
 		this.publish();
 		try {
 			const draft = await generateFavoriteDraft(
-				this.ai.ai,
+				this.aiOptions.ai,
 				word,
 				configId,
 				request.controller.signal,
@@ -191,15 +193,15 @@ export class DictionaryFavoriteSession {
 			this.state.meaning = draft.meaning;
 			this.state.note = draft.note;
 			this.state.status = "success";
-			this.state.message = dictionaryText(this.ai.language()).favoriteAiGenerated;
+			this.state.message = dictionaryText(this.aiOptions.language()).favoriteAiGenerated;
 		} catch (error) {
 			if (this.generation !== request || this.disposed) return;
 			const code = aiFailureCode(error);
 			this.state.status = "error";
 			this.state.message =
 				code === "invalid-response" || code === "incomplete-response"
-					? dictionaryText(this.ai.language()).favoriteAiInvalidResponse
-					: aiErrorText(this.ai.language(), code);
+					? dictionaryText(this.aiOptions.language()).favoriteAiInvalidResponse
+					: aiErrorText(this.aiOptions.language(), code);
 		} finally {
 			if (this.generation === request) this.generation = null;
 			if (!this.disposed) this.publish();
@@ -249,7 +251,7 @@ export class DictionaryFavoriteSession {
 			this.state.status = "success";
 		} catch (error) {
 			if (this.disposed || revision !== this.sessionRevision) return;
-			const strings = dictionaryText(this.ai.language());
+			const strings = dictionaryText(this.aiOptions.language());
 			this.state.message =
 				error instanceof FavoriteSaveError
 					? favoriteSaveMessages(strings)[error.reason]
@@ -307,11 +309,11 @@ export class DictionaryFavoriteSession {
 			const opened = await this.store.open(path);
 			if (this.disposed || this.isBusy() || revision !== this.lookupRevision || opened)
 				return;
-			this.state.message = dictionaryText(this.ai.language()).favoriteFileMissing;
+			this.state.message = dictionaryText(this.aiOptions.language()).favoriteFileMissing;
 			this.state.status = "error";
 		} catch {
 			if (this.disposed || this.isBusy() || revision !== this.lookupRevision) return;
-			this.state.message = dictionaryText(this.ai.language()).favoriteOpenFailed;
+			this.state.message = dictionaryText(this.aiOptions.language()).favoriteOpenFailed;
 			this.state.status = "error";
 		}
 		this.publish();
@@ -329,7 +331,7 @@ export class DictionaryFavoriteSession {
 	}
 
 	private currentEngineKey(): string | null {
-		const engine = findFavoriteLlmEngine(this.ai.ai, this.ai.configId());
+		const engine = findLlmEngine(this.aiOptions.ai, this.aiOptions.configId());
 		return engine ? JSON.stringify(engine) : null;
 	}
 

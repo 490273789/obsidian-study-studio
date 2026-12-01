@@ -12,7 +12,7 @@ export interface FavoriteGeneratedDraft {
 	readonly note: string;
 }
 
-export function findFavoriteLlmEngine(
+export function findLlmEngine(
 	ai: Pick<AiService, "getSnapshot">,
 	configId: string | null,
 ): LlmEngineConfig | null {

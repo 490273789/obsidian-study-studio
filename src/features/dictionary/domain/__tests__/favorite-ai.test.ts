@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vite-plus/test";
-import { isFavoriteAiWord, parseFavoriteAiDraft } from "../favorite-ai";
+import { describe, expect, it, vi } from "vite-plus/test";
+import type { AiService } from "../../../../core/ai";
+import { generateFavoriteDraft, isFavoriteAiWord, parseFavoriteAiDraft } from "../favorite-ai";
 
 function response(overrides: Record<string, unknown> = {}): string {
 	return JSON.stringify({
@@ -88,5 +89,48 @@ describe("favorite AI draft", () => {
 		response({ example: { sentence: "x".repeat(16001), translation: "中文" } }),
 	])("rejects invalid, incomplete, unsafe or oversized responses", (text) => {
 		expect(() => parseFavoriteAiDraft(text, "exchange")).toThrow("invalid-response");
+	});
+});
+
+describe("generateFavoriteDraft", () => {
+	it("rejects invalid words and blank config ids before calling AiService.generate", async () => {
+		const generate = vi.fn<AiService["generate"]>();
+		const ai: Pick<AiService, "generate"> = { generate };
+		const signal = new AbortController().signal;
+
+		await expect(generateFavoriteDraft(ai, "你好", "llm-1", signal)).rejects.toMatchObject({
+			code: "invalid-input",
+		});
+		await expect(generateFavoriteDraft(ai, "exchange", "   ", signal)).rejects.toMatchObject({
+			code: "config-not-found",
+		});
+		expect(generate).not.toHaveBeenCalled();
+	});
+
+	it("delegates JSON draft generation to AiService.generate and parses the response", async () => {
+		const generate = vi.fn<AiService["generate"]>().mockResolvedValue({
+			configId: "llm-1",
+			model: "gpt-test",
+			text: response(),
+			usage: null,
+		});
+		const ai: Pick<AiService, "generate"> = { generate };
+		const signal = new AbortController().signal;
+
+		const draft = await generateFavoriteDraft(ai, "exchange", "llm-1", signal);
+		expect(generate).toHaveBeenCalledWith({
+			configId: "llm-1",
+			signal,
+			jsonMode: true,
+			thinkingEnabled: false,
+			messages: [
+				expect.objectContaining({ role: "system" }),
+				{ role: "user", text: "exchange" },
+			],
+		});
+		expect(draft).toEqual({
+			meaning: "n. 交换；交流\nvt. 交换；兑换",
+			note: "/ɪksˈtʃeɪndʒ/\n\nWe exchanged ideas after the meeting.\n会议结束后我们交流了想法。",
+		});
 	});
 });

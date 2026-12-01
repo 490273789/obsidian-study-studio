@@ -1,4 +1,4 @@
-import type { OutboundPort } from "../../net/types";
+import type { OutboundPort, OutboundRequest } from "../../net/types";
 import { TransportError } from "../../net/types";
 import { mediaFailure, MediaFailureError, toProviderFailure } from "../failures";
 import { selectedEngine } from "../../ai/configuration";
@@ -9,7 +9,48 @@ import {
 	parseOpenAiCompatibleResponse,
 } from "./openAiCompatibleProvider";
 import { transcriptionConfigFingerprint, validateTranscriptionConfig } from "./transcriptionConfig";
-import type { AudioChunk, DraftCue, TimedWord, TranscriptionConfig } from "../transcriptionTypes";
+import type {
+	AudioChunk,
+	BailianTranscriptionConfig,
+	DraftCue,
+	OpenAiCompatibleTranscriptionConfig,
+	TimedWord,
+	Transcript,
+	TranscriptionConfig,
+} from "../transcriptionTypes";
+
+const TRANSCRIPTION_REQUEST_LABEL = "media-transcription";
+const TRANSCRIPTION_TIMEOUT_MS = 120_000;
+const TRANSCRIPTION_MAX_BYTES = 8 * 1024 * 1024;
+
+interface TranscriptionProviderCodec<TConfig extends TranscriptionConfig = TranscriptionConfig> {
+	buildRequest(
+		chunk: AudioChunk,
+		config: TConfig,
+		secret: string,
+	): Pick<OutboundRequest, "url" | "method" | "headers" | "body">;
+	parseResponse(text: string): Transcript;
+}
+
+const PROVIDER_CODECS: {
+	readonly [K in TranscriptionConfig["provider"]]: TranscriptionProviderCodec<
+		Extract<TranscriptionConfig, { provider: K }>
+	>;
+} = {
+	bailian: {
+		buildRequest: (chunk: AudioChunk, config: BailianTranscriptionConfig, secret: string) =>
+			buildBailianRequest(chunk, config, secret),
+		parseResponse: parseBailianResponse,
+	},
+	"openai-compatible": {
+		buildRequest: (
+			chunk: AudioChunk,
+			config: OpenAiCompatibleTranscriptionConfig,
+			secret: string,
+		) => buildOpenAiCompatibleRequest(chunk, config, secret),
+		parseResponse: parseOpenAiCompatibleResponse,
+	},
+};
 
 export interface MediaTranscriptionEngineDeps {
 	/** The committed AI engine registry; ASR engines are selected from it. */
@@ -158,15 +199,16 @@ export class MediaTranscriptionEngine {
 				? input.audio
 				: { index: 0, start: 0, end: 0, wav: input.audio };
 			const signal = input.signal ?? new AbortController().signal;
-			const request =
-				config.provider === "bailian"
-					? buildBailianRequest(chunk, config, secret, signal)
-					: buildOpenAiCompatibleRequest(chunk, config, secret, signal);
+			const codec = PROVIDER_CODECS[config.provider] as TranscriptionProviderCodec;
+			const request: OutboundRequest = {
+				label: TRANSCRIPTION_REQUEST_LABEL,
+				...codec.buildRequest(chunk, config, secret),
+				signal,
+				timeoutMs: TRANSCRIPTION_TIMEOUT_MS,
+				maxBytes: TRANSCRIPTION_MAX_BYTES,
+			};
 			const response = await this.deps.outbound.request(request);
-			const transcript =
-				config.provider === "bailian"
-					? parseBailianResponse(response.text)
-					: parseOpenAiCompatibleResponse(response.text);
+			const transcript = codec.parseResponse(response.text);
 			const cues = sanitizeTranscriptCues(transcript.cues, chunk.index);
 			const words = [...transcript.words].sort((a, b) => a.start - b.start);
 			const duration = chunkInput

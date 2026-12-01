@@ -572,7 +572,7 @@ export class ShadowingWorkspaceSession {
 			return;
 		}
 		if (this.disposed || token !== this.activityToken || sourceId !== this.sourceId) return;
-		const blob = new Blob([data], { type: saved.mimeType ?? "audio/webm" });
+		const blob = new Blob([data], { type: saved.mimeType || "audio/webm" });
 		void this.options.recorder.play(blob).catch((error: unknown) => {
 			if (this.disposed || token !== this.activityToken || sourceId !== this.sourceId) return;
 			this.showError(error);

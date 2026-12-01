@@ -7,7 +7,7 @@ import { CambridgeDictionarySource } from "./cambridge";
 import { CompiledDictionarySource } from "./compiled-source";
 import { SharedDictionaryQueryWorker } from "./sharedQueryWorker";
 import { createDictionaryQuerySession, type DictionaryQuerySession } from "./querySession";
-import { findFavoriteLlmEngine } from "./favorite-ai";
+import { findLlmEngine } from "./favorite-ai";
 import { FavoriteBatchController } from "./favorite-batch";
 import { DictionaryFavoriteSession } from "./favoriteSession";
 import { FavoriteCategoryManager } from "./favorite-categories";
@@ -212,7 +212,7 @@ export class DictionaryRuntime {
 		if (!configId) return { configId: null, name: null };
 		return {
 			configId,
-			name: findFavoriteLlmEngine(this.options.ai, configId)?.name ?? null,
+			name: findLlmEngine(this.options.ai, configId)?.name ?? null,
 		};
 	}
 

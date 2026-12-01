@@ -19,14 +19,6 @@ import {
 	type TimedWord,
 	type Transcript,
 } from "./transcriptionTypes";
-
-interface GenerationInput {
-	audio: ArrayBuffer;
-	name: string;
-	referenceText?: string;
-	taskKey: string;
-}
-
 import {
 	tokenizeUnicodeWords,
 	mergeTranscripts,
@@ -37,6 +29,13 @@ export {
 	mergeTranscripts,
 	alignTimedWords,
 } from "../../../core/media/transcripts";
+
+interface GenerationInput {
+	audio: ArrayBuffer;
+	name: string;
+	referenceText?: string;
+	taskKey: string;
+}
 
 export function alignReference(reference: string, transcript: Transcript): DraftCue[] {
 	const sentences = reference
