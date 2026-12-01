@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { AiService, type TranslationEngineConfig } from "../../../../core/ai";
-import { TransportError, type OutboundResponse } from "../../../../core/net/types";
+import {
+	TransportError,
+	type OutboundPort,
+	type OutboundResponse,
+} from "../../../../core/net/types";
 import { normalizeTranslationSettings, renderTranslationPrompt } from "../configuration";
 import { TranslationRuntime } from "../translationRuntime";
-import type { TranslationOutput, TranslationSettings } from "../types";
+import type { TranslationSettings } from "../types";
 
 function deferred<T>() {
 	let resolve!: (value: T) => void;
@@ -18,6 +22,10 @@ const response = (text: string): OutboundResponse => ({
 	status: 200,
 	text: JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: text } }] }),
 });
+const youdaoResponse = (text: string): OutboundResponse => ({
+	status: 200,
+	text: JSON.stringify({ errorCode: "0", translation: [text] }),
+});
 const translationEngine: TranslationEngineConfig = {
 	id: "youdao-engine",
 	kind: "translation",
@@ -28,7 +36,15 @@ const translationEngine: TranslationEngineConfig = {
 	appSecretSecretId: "youdao-app-secret",
 };
 function setup() {
-	const request = vi.fn<() => Promise<OutboundResponse>>().mockResolvedValue(response("Hello"));
+	const llmRequest = vi.fn<OutboundPort["request"]>().mockResolvedValue(response("Hello"));
+	const youdaoRequest = vi.fn<OutboundPort["request"]>().mockResolvedValue(youdaoResponse("Hi"));
+	const request = vi.fn<OutboundPort["request"]>((req) =>
+		req.url === translationEngine.baseUrl ? youdaoRequest(req) : llmRequest(req),
+	);
+	const net: Pick<OutboundPort, "request" | "readSecret"> = {
+		request,
+		readSecret: () => "secret",
+	};
 	const ai = new AiService(
 		{
 			engines: [
@@ -46,7 +62,7 @@ function setup() {
 			defaults: { llm: "a", asr: null },
 		},
 		{
-			net: { request, readSecret: () => "secret" },
+			net,
 			createId: () => "new",
 			persist: async () => {},
 		},
@@ -60,16 +76,13 @@ function setup() {
 		],
 	};
 	const persist = vi.fn<(_: TranslationSettings) => Promise<void>>().mockResolvedValue(undefined);
-	const youdao = vi
-		.fn<() => Promise<TranslationOutput>>()
-		.mockResolvedValue({ text: "Hi", usage: null });
-	const runtime = new TranslationRuntime(settings, ai, { persist, youdao });
-	return { runtime, ai, request, persist, youdao, settings };
+	const runtime = new TranslationRuntime(settings, ai, { persist, net });
+	return { runtime, ai, request, llmRequest, youdaoRequest, persist, settings };
 }
 
 describe("translation session", () => {
 	it("uses any selected LLM engine for translations", async () => {
-		const { runtime, ai, request, youdao, settings } = setup();
+		const { runtime, ai, request, youdaoRequest, settings } = setup();
 		const id = await ai.saveEngine({
 			id: ai.createEngineId(),
 			kind: "llm",
@@ -91,7 +104,7 @@ describe("translation session", () => {
 				headers: expect.objectContaining({ Authorization: "Bearer secret" }),
 			}),
 		);
-		expect(youdao).not.toHaveBeenCalled();
+		expect(youdaoRequest).not.toHaveBeenCalled();
 		expect(runtime.getSnapshot().results[0]?.text).toBe("Hello");
 		runtime.dispose();
 	});
@@ -107,13 +120,14 @@ describe("translation session", () => {
 	});
 
 	it("marks a profile whose translation engine is incomplete as a setup issue", () => {
+		const net = { request: async () => response(""), readSecret: () => "secret" };
 		const ai = new AiService(
 			{
 				engines: [{ ...translationEngine, appSecretSecretId: "" }],
 				defaults: { llm: null, asr: null },
 			},
 			{
-				net: { request: async () => response(""), readSecret: () => "secret" },
+				net,
 				createId: () => "new",
 				persist: async () => {},
 			},
@@ -124,7 +138,7 @@ describe("translation session", () => {
 		});
 		const runtime = new TranslationRuntime(settings, ai, {
 			persist: async () => {},
-			youdao: async () => ({ text: "", usage: null }),
+			net,
 		});
 		expect(runtime.getSnapshot().results[0]).toMatchObject({
 			setupIssue: "engineSetup",
@@ -135,12 +149,12 @@ describe("translation session", () => {
 	});
 
 	it("prefills without requesting and preserves order when results finish out of order", async () => {
-		const { runtime, request, youdao } = setup();
+		const { runtime, request, llmRequest, youdaoRequest } = setup();
 		const gate = deferred<OutboundResponse>();
-		request.mockReturnValueOnce(gate.promise);
+		llmRequest.mockReturnValueOnce(gate.promise);
 		runtime.prefill("你好");
 		expect(request).not.toHaveBeenCalled();
-		expect(youdao).not.toHaveBeenCalled();
+		expect(youdaoRequest).not.toHaveBeenCalled();
 		const pending = runtime.translate();
 		await vi.waitFor(() => expect(runtime.getSnapshot().results[1]?.status).toBe("success"));
 		expect(runtime.getSnapshot().results.map((result) => result.name)).toEqual(["A", "B"]);
@@ -151,19 +165,19 @@ describe("translation session", () => {
 		runtime.dispose();
 	});
 	it("keeps successful outputs when another provider fails and retries only failures", async () => {
-		const { runtime, request, youdao } = setup();
-		youdao.mockRejectedValueOnce(new TransportError("unauthorized"));
+		const { runtime, llmRequest, youdaoRequest } = setup();
+		youdaoRequest.mockRejectedValueOnce(new TransportError("unauthorized"));
 		runtime.setInput("你好");
 		await runtime.translate();
 		expect(runtime.getSnapshot().status).toBe("success");
 		expect(runtime.getSnapshot().results[1]?.error).toBe("unauthorized");
 		await runtime.translate();
-		expect(request).toHaveBeenCalledTimes(1);
-		expect(youdao).toHaveBeenCalledTimes(2);
+		expect(llmRequest).toHaveBeenCalledTimes(1);
+		expect(youdaoRequest).toHaveBeenCalledTimes(2);
 		runtime.dispose();
 	});
 	it("skips a missing engine while still translating with a configured profile", async () => {
-		const { runtime, ai, request } = setup();
+		const { runtime, ai, llmRequest } = setup();
 		await ai.deleteEngine("a");
 		runtime.setInput("你好");
 		await runtime.translate();
@@ -171,12 +185,12 @@ describe("translation session", () => {
 			setupIssue: "engineSetup",
 			status: "idle",
 		});
-		expect(request).not.toHaveBeenCalled();
+		expect(llmRequest).not.toHaveBeenCalled();
 		expect(runtime.getSnapshot().results[1]?.status).toBe("success");
 		runtime.dispose();
 	});
 	it("preserves the source and sends nothing if no profile has an engine", async () => {
-		const { runtime, ai, request, youdao } = setup();
+		const { runtime, ai, request } = setup();
 		await ai.deleteEngine("a");
 		await ai.deleteEngine(translationEngine.id);
 		runtime.setInput("保留原文");
@@ -187,24 +201,23 @@ describe("translation session", () => {
 			"engineSetup",
 		]);
 		expect(request).not.toHaveBeenCalled();
-		expect(youdao).not.toHaveBeenCalled();
 		runtime.dispose();
 	});
 	it("discards old results and old cache entries after prefill", async () => {
-		const { runtime, youdao, settings } = setup();
+		const { runtime, youdaoRequest, settings } = setup();
 		await runtime.configure({ ...settings, profiles: [settings.profiles[1]!] });
-		const gate = deferred<TranslationOutput>();
-		youdao.mockReturnValueOnce(gate.promise);
+		const gate = deferred<OutboundResponse>();
+		youdaoRequest.mockReturnValueOnce(gate.promise);
 		runtime.prefill("old");
 		const pending = runtime.translate();
 		runtime.prefill("new");
-		gate.resolve({ text: "stale" });
+		gate.resolve(youdaoResponse("stale"));
 		await pending;
 		expect(runtime.getSnapshot().input).toBe("new");
 		expect(runtime.getSnapshot().results[0]?.text).toBe("");
 		runtime.setInput("old");
 		await runtime.translate();
-		expect(youdao).toHaveBeenCalledTimes(2);
+		expect(youdaoRequest).toHaveBeenCalledTimes(2);
 		runtime.dispose();
 	});
 	it("retains input while another view remains and resets only when the final view closes", async () => {
@@ -239,19 +252,19 @@ describe("translation session", () => {
 		runtime.dispose();
 	});
 	it("invalidates cached translations when shared engine settings change", async () => {
-		const { runtime, ai, request } = setup();
+		const { runtime, ai, llmRequest } = setup();
 		runtime.setInput("你好");
 		await runtime.translate();
 		await runtime.translate();
-		expect(request).toHaveBeenCalledTimes(1);
+		expect(llmRequest).toHaveBeenCalledTimes(1);
 		const llm = ai.getSnapshot().settings.engines.find((engine) => engine.kind === "llm")!;
 		await ai.saveEngine({ ...llm, model: "other" });
 		await runtime.translate();
-		expect(request).toHaveBeenCalledTimes(2);
+		expect(llmRequest).toHaveBeenCalledTimes(2);
 		runtime.dispose();
 	});
 	it("bounds the per-result cache to 30 entries", async () => {
-		const { runtime, youdao, settings } = setup();
+		const { runtime, youdaoRequest, settings } = setup();
 		await runtime.configure({ ...settings, profiles: [settings.profiles[1]!] });
 		for (let i = 0; i < 31; i++) {
 			runtime.setInput(String(i));
@@ -259,34 +272,33 @@ describe("translation session", () => {
 		}
 		runtime.setInput("30");
 		await runtime.translate();
-		expect(youdao).toHaveBeenCalledTimes(31);
+		expect(youdaoRequest).toHaveBeenCalledTimes(31);
 		runtime.setInput("0");
 		await runtime.translate();
-		expect(youdao).toHaveBeenCalledTimes(32);
+		expect(youdaoRequest).toHaveBeenCalledTimes(32);
 		runtime.dispose();
 	});
 
 	it("caches translations according to the exact source text", async () => {
-		const { runtime, request } = setup();
+		const { runtime, llmRequest } = setup();
 		runtime.setInput("Markdown");
 		await runtime.translate();
 
-		request.mockResolvedValueOnce(response("    Markdown"));
+		llmRequest.mockResolvedValueOnce(response("    Markdown"));
 		runtime.setInput("    Markdown");
 		await runtime.translate();
 
-		expect(request).toHaveBeenCalledTimes(2);
+		expect(llmRequest).toHaveBeenCalledTimes(2);
 		expect(runtime.getSnapshot().results[0]?.text).toBe("    Markdown");
 		runtime.dispose();
 	});
 	it("blocks disabled tools and empty input without network requests", async () => {
-		const { runtime, request, youdao, settings } = setup();
+		const { runtime, request, settings } = setup();
 		await runtime.translate();
 		await runtime.configure({ ...settings, enabled: false });
 		runtime.setInput("你好");
 		await runtime.translate();
 		expect(request).not.toHaveBeenCalled();
-		expect(youdao).not.toHaveBeenCalled();
 		runtime.dispose();
 	});
 	it("freezes snapshots and strips unknown credential fields when normalizing", () => {
@@ -398,7 +410,7 @@ describe("translation session", () => {
 	});
 
 	it("undoes a clear once and restores the source and completed translations without a request", async () => {
-		const { runtime, request, youdao } = setup();
+		const { runtime, llmRequest, youdaoRequest } = setup();
 		runtime.setInput("original input");
 		await runtime.translate();
 		runtime.clear({ undoable: true });
@@ -414,20 +426,20 @@ describe("translation session", () => {
 		expect(snapshot.status).toBe("success");
 		expect(snapshot.clearUndoId).toBeNull();
 		expect(runtime.undoClear(id!)).toBe(false);
-		expect(request).toHaveBeenCalledTimes(1);
-		expect(youdao).toHaveBeenCalledTimes(1);
+		expect(llmRequest).toHaveBeenCalledTimes(1);
+		expect(youdaoRequest).toHaveBeenCalledTimes(1);
 		runtime.dispose();
 	});
 
 	it("rejects stale undo actions without replacing a newer draft or aborting its request", async () => {
-		const { runtime, request } = setup();
+		const { runtime, llmRequest } = setup();
 		runtime.setInput("old input");
 		runtime.clear({ undoable: true });
 		const id = runtime.getSnapshot().clearUndoId!;
 		runtime.setInput("new input");
 		expect(runtime.getSnapshot().clearUndoId).toBeNull();
 		const gate = deferred<OutboundResponse>();
-		request.mockReturnValueOnce(gate.promise);
+		llmRequest.mockReturnValueOnce(gate.promise);
 		const pending = runtime.translate();
 		expect(runtime.undoClear(id)).toBe(false);
 		expect(runtime.getSnapshot()).toMatchObject({ input: "new input", status: "loading" });
@@ -444,18 +456,18 @@ describe("translation session", () => {
 	});
 
 	it("keeps results and marks them stale when the source changes", async () => {
-		const { runtime, request } = setup();
+		const { runtime, llmRequest } = setup();
 		runtime.setInput("你好");
 		await runtime.translate();
 		expect(runtime.getSnapshot().results[0]?.text).toBe("Hello");
-		expect(request).toHaveBeenCalledTimes(1);
+		expect(llmRequest).toHaveBeenCalledTimes(1);
 
 		runtime.setInput("你好，世界");
 		let snapshot = runtime.getSnapshot();
 		expect(snapshot.results[0]).toMatchObject({ status: "success", text: "Hello" });
 		expect(snapshot.translatedInput).toBe("你好");
 		expect(snapshot.stale).toBe(true);
-		expect(request).toHaveBeenCalledTimes(1);
+		expect(llmRequest).toHaveBeenCalledTimes(1);
 
 		runtime.setInput("你好");
 		snapshot = runtime.getSnapshot();
@@ -482,9 +494,9 @@ describe("translation session", () => {
 	});
 
 	it("does not abort a running translation when the source changes", async () => {
-		const { runtime, request } = setup();
+		const { runtime, llmRequest } = setup();
 		const gate = deferred<OutboundResponse>();
-		request.mockReturnValueOnce(gate.promise);
+		llmRequest.mockReturnValueOnce(gate.promise);
 		runtime.setInput("你好");
 		const pending = runtime.translate();
 		expect(runtime.getSnapshot().status).toBe("loading");
@@ -500,15 +512,15 @@ describe("translation session", () => {
 	});
 
 	it("retries only the failed profile", async () => {
-		const { runtime, request, youdao } = setup();
-		youdao.mockRejectedValueOnce(new TransportError("unauthorized"));
+		const { runtime, llmRequest, youdaoRequest } = setup();
+		youdaoRequest.mockRejectedValueOnce(new TransportError("unauthorized"));
 		runtime.setInput("你好");
 		await runtime.translate();
 		expect(runtime.getSnapshot().results[1]?.status).toBe("error");
 
 		await runtime.retryResult("b");
-		expect(request).toHaveBeenCalledTimes(1);
-		expect(youdao).toHaveBeenCalledTimes(2);
+		expect(llmRequest).toHaveBeenCalledTimes(1);
+		expect(youdaoRequest).toHaveBeenCalledTimes(2);
 		const snapshot = runtime.getSnapshot();
 		expect(snapshot.results[0]).toMatchObject({ status: "success", text: "Hello" });
 		expect(snapshot.results[1]).toMatchObject({ status: "success", text: "Hi" });
@@ -531,11 +543,11 @@ describe("translation session", () => {
 	});
 
 	it("does not retry a result that is not an error", async () => {
-		const { runtime, request } = setup();
+		const { runtime, llmRequest } = setup();
 		runtime.setInput("你好");
 		await runtime.translate();
 		await runtime.retryResult("a");
-		expect(request).toHaveBeenCalledTimes(1);
+		expect(llmRequest).toHaveBeenCalledTimes(1);
 		runtime.dispose();
 	});
 
@@ -560,7 +572,7 @@ describe("translation session", () => {
 	);
 
 	it("keeps a bounded in-memory history of up to 5 recent translations and restores them without network requests", async () => {
-		const { runtime, request, youdao } = setup();
+		const { runtime, request } = setup();
 		for (let index = 1; index <= 6; index++) {
 			runtime.setInput(`句子 ${index}`);
 			await runtime.translate();
@@ -575,7 +587,7 @@ describe("translation session", () => {
 			"句子 2",
 		]);
 
-		const callsBeforeRestore = request.mock.calls.length + youdao.mock.calls.length;
+		const callsBeforeRestore = request.mock.calls.length;
 		runtime.clear({ undoable: true });
 		expect(runtime.getSnapshot().input).toBe("");
 		expect(runtime.getSnapshot().history).toHaveLength(5);
@@ -586,7 +598,7 @@ describe("translation session", () => {
 		expect(runtime.getSnapshot().translatedInput).toBe("句子 4");
 		expect(runtime.getSnapshot().stale).toBe(false);
 		expect(runtime.getSnapshot().status).toBe("success");
-		expect(request.mock.calls.length + youdao.mock.calls.length).toBe(callsBeforeRestore);
+		expect(request.mock.calls.length).toBe(callsBeforeRestore);
 
 		runtime.clearHistory();
 		expect(runtime.getSnapshot().history).toEqual([]);

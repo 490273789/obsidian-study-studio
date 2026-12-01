@@ -4,23 +4,16 @@ import {
 	type AiEngineConfig,
 	type AiService,
 	type AiSettings,
-	type TranslationEngineConfig,
 } from "../../../core/ai";
-import { TransportError } from "../../../core/net/types";
+import { TransportError, type OutboundPort } from "../../../core/net/types";
 import { normalizeTranslationSettings, renderTranslationPrompt } from "./configuration";
 import type { TranslationOutput, TranslationSettings } from "./types";
-
-export type YoudaoTranslation = (
-	engine: TranslationEngineConfig,
-	text: string,
-	direction: TranslationSettings["direction"],
-	signal: AbortSignal,
-) => Promise<TranslationOutput>;
+import { translateYoudao } from "./youdao";
 
 export interface TranslationExecutionDependencies {
 	readonly ai: Pick<AiService, "getSnapshot" | "generate">;
 	readSettings(): TranslationSettings;
-	readonly youdao: YoudaoTranslation;
+	readonly net: Pick<OutboundPort, "request" | "readSecret">;
 	readonly defaultDirection?: TranslationSettings["direction"];
 }
 
@@ -83,7 +76,7 @@ export class TranslationExecution {
 		// stale profile; there is no fallback to another engine.
 		if (!engine || engine.kind === "asr") throw new AiError("config-not-found");
 		if (engine.kind === "translation") {
-			return this.deps.youdao(engine, text, current.direction, signal);
+			return translateYoudao(engine, text, current.direction, this.deps.net, signal);
 		}
 
 		// No await separates capture/check from generate(), which captures the engine synchronously.

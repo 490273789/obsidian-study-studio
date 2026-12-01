@@ -40,18 +40,7 @@ function createVideoShadowingServices(deps: VideoShadowingServicesDeps): VideoSh
 		ai: deps.ai,
 		readSettings: () => deps.store.getSettings().translation,
 		defaultDirection: "en-zh",
-		youdao: (engine, text, direction, signal) =>
-			translateYoudao(
-				{
-					baseUrl: engine.baseUrl,
-					appKeySecretId: engine.appKeySecretId,
-					appSecretSecretId: engine.appSecretSecretId,
-				},
-				text,
-				direction,
-				deps.net,
-				signal,
-			),
+		net: deps.net,
 	});
 
 	return assembleVideoShadowingServices({
@@ -70,16 +59,7 @@ function createVideoShadowingServices(deps: VideoShadowingServicesDeps): VideoSh
 export function createAiEngineTesters(deps: { net: OutboundPort }): AiEngineTesters {
 	return {
 		async translation(engine: TranslationEngineConfig): Promise<void> {
-			await translateYoudao(
-				{
-					baseUrl: engine.baseUrl,
-					appKeySecretId: engine.appKeySecretId,
-					appSecretSecretId: engine.appSecretSecretId,
-				},
-				"你好",
-				"zh-en",
-				deps.net,
-			);
+			await translateYoudao(engine, "你好", "zh-en", deps.net);
 		},
 	};
 }

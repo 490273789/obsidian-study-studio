@@ -1,10 +1,11 @@
 import { AiError, aiFailureCode, validateEngine, type AiService } from "../../../core/ai";
+import type { OutboundPort } from "../../../core/net/types";
 import {
 	detectTranslationDirection,
 	normalizeTranslationSettings,
 	validateTranslationSettings,
 } from "./configuration";
-import { TranslationExecution, type YoudaoTranslation } from "./translationExecution";
+import { TranslationExecution } from "./translationExecution";
 import type {
 	TranslationHistoryItem,
 	TranslationOutput,
@@ -17,7 +18,7 @@ const MAX_HISTORY_ITEMS = 5;
 
 interface TranslationDependencies {
 	persist(settings: TranslationSettings): Promise<void>;
-	youdao: YoudaoTranslation;
+	readonly net: Pick<OutboundPort, "request" | "readSecret">;
 }
 
 /** Shared session authority for every translator view; owns no UI or Obsidian I/O. */
@@ -60,7 +61,7 @@ export class TranslationRuntime {
 		this.execution = new TranslationExecution({
 			ai,
 			readSettings: () => this.settings,
-			youdao: deps.youdao,
+			net: deps.net,
 		});
 		this.engineSettings = JSON.stringify(ai.getSnapshot().settings);
 		this.unsubscribe = ai.subscribe(() => {

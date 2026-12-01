@@ -6,7 +6,6 @@ import { translationStrings } from "./strings/translation";
 import { translationSettingsStrings } from "./strings/settings";
 import { normalizeTranslationSettings } from "./domain/configuration";
 import { TranslationRuntime } from "./domain/translationRuntime";
-import { translateYoudao } from "./domain/youdao";
 import { createSharedTranslator } from "../../core/i18n";
 import { TranslatorFocusController, TranslatorView } from "./ui";
 import { createReactItemView } from "../../core/host/reactItemView";
@@ -107,18 +106,7 @@ export function createTranslationFeature(deps: TranslationFeatureDeps): Translat
 							translation: normalizeTranslationSettings(settings),
 						});
 					},
-					youdao: (engine, text, direction, signal) =>
-						translateYoudao(
-							{
-								baseUrl: engine.baseUrl,
-								appKeySecretId: engine.appKeySecretId,
-								appSecretSecretId: engine.appSecretSecretId,
-							},
-							text,
-							direction,
-							deps.net,
-							signal,
-						),
+					net: deps.net,
 				}),
 			);
 			active = { host, runtime: translation, focusController };

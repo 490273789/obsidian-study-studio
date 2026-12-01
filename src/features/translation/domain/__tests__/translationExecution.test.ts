@@ -5,12 +5,11 @@ import {
 	type LlmEngineConfig,
 	type TranslationEngineConfig,
 } from "../../../../core/ai";
-import type { OutboundPort } from "../../../../core/net/types";
+import { TransportError, type OutboundPort } from "../../../../core/net/types";
 import { normalizeTranslationSettings } from "../configuration";
 import {
 	TranslationConfigurationChangedError,
 	TranslationExecution,
-	type YoudaoTranslation,
 } from "../translationExecution";
 
 function setup() {
@@ -32,19 +31,34 @@ function setup() {
 		appKeySecretId: "app-key-reference",
 		appSecretSecretId: "app-secret-reference",
 	};
-	const request = vi.fn<OutboundPort["request"]>().mockResolvedValue({
-		status: 200,
-		text: JSON.stringify({
-			choices: [{ finish_reason: "stop", message: { content: "Translation" } }],
-		}),
-	});
+	const request = vi.fn<OutboundPort["request"]>(async (req) =>
+		req.url === translationEngine.baseUrl
+			? {
+					status: 200,
+					text: JSON.stringify({ errorCode: "0", translation: ["Youdao translation"] }),
+				}
+			: {
+					status: 200,
+					text: JSON.stringify({
+						choices: [{ finish_reason: "stop", message: { content: "Translation" } }],
+					}),
+				},
+	);
+	const readSecret = vi.fn<(id: string) => string>((id) =>
+		id === translationEngine.appKeySecretId
+			? "youdao-app-key"
+			: id === translationEngine.appSecretSecretId
+				? "youdao-app-secret"
+				: "credential-value",
+	);
+	const net: Pick<OutboundPort, "request" | "readSecret"> = { request, readSecret };
 	const ai = new AiService(
 		{
 			engines: [llmEngine, translationEngine],
 			defaults: { llm: llmEngine.id, asr: null },
 		},
 		{
-			net: { request, readSecret: () => "credential-value" },
+			net,
 			persist: async () => {},
 			createId: () => "other-engine",
 		},
@@ -66,16 +80,13 @@ function setup() {
 			},
 		],
 	});
-	const youdao = vi
-		.fn<YoudaoTranslation>()
-		.mockResolvedValue({ text: "Youdao translation", usage: null });
-	const execution = new TranslationExecution({ ai, readSettings: () => settings, youdao });
-	return { ai, llmEngine, translationEngine, settings, execution, request, youdao };
+	const execution = new TranslationExecution({ ai, readSettings: () => settings, net });
+	return { ai, llmEngine, translationEngine, settings, execution, net, request, readSecret };
 }
 
 describe("translation execution", () => {
 	it("keeps discovery request-free and defaults only an unselected profile", async () => {
-		const { ai, execution, settings, request, youdao } = setup();
+		const { ai, execution, settings, request } = setup();
 		try {
 			expect(execution.listProfiles().map((profile) => profile.id)).toEqual([
 				"engine-profile",
@@ -90,14 +101,13 @@ describe("translation execution", () => {
 			settings.profiles[1]!.enabled = false;
 			expect(execution.getSignature("")).toBe("none");
 			expect(request).not.toHaveBeenCalled();
-			expect(youdao).not.toHaveBeenCalled();
 		} finally {
 			ai.dispose();
 		}
 	});
 
 	it("routes a translation engine to Youdao with the captured engine and direction", async () => {
-		const { ai, execution, translationEngine, request, youdao } = setup();
+		const { ai, execution, translationEngine, request } = setup();
 		try {
 			const signal = new AbortController().signal;
 			const signature = execution.getSignature("youdao-profile", "en-zh");
@@ -107,48 +117,117 @@ describe("translation execution", () => {
 					direction: "en-zh",
 					signal,
 				}),
-			).resolves.toMatchObject({
+			).resolves.toEqual({
 				text: "Youdao translation",
+				usage: null,
 			});
-			expect(youdao).toHaveBeenCalledWith(
+			expect(request).toHaveBeenCalledTimes(1);
+			expect(request).toHaveBeenCalledWith(
 				expect.objectContaining({
-					id: translationEngine.id,
-					baseUrl: translationEngine.baseUrl,
-					appKeySecretId: translationEngine.appKeySecretId,
-					appSecretSecretId: translationEngine.appSecretSecretId,
+					url: translationEngine.baseUrl,
+					method: "POST",
+					timeoutMs: 120_000,
+					headers: { "Content-Type": "application/x-www-form-urlencoded" },
+					signal,
 				}),
-				"Hello",
-				"en-zh",
-				signal,
 			);
-			expect(request).not.toHaveBeenCalled();
+			const enZhForm = new URLSearchParams(String(request.mock.calls[0]![0].body ?? ""));
+			expect(enZhForm.get("q")).toBe("Hello");
+			expect(enZhForm.get("from")).toBe("en");
+			expect(enZhForm.get("to")).toBe("zh-CHS");
+			expect(enZhForm.get("signType")).toBe("v3");
+			expect(enZhForm.get("appKey")).toBe("youdao-app-key");
 			expect(signature).not.toContain("app-key-reference");
 			expect(signature).not.toContain("app-secret-reference");
+
+			await execution.translate("你好", {
+				profileId: "youdao-profile",
+				direction: "zh-en",
+			});
+			const zhEnForm = new URLSearchParams(String(request.mock.calls[1]![0].body ?? ""));
+			expect(zhEnForm.get("from")).toBe("zh-CHS");
+			expect(zhEnForm.get("to")).toBe("en");
+		} finally {
+			ai.dispose();
+		}
+	});
+
+	it("maps Youdao error codes, timeouts, and invalid credentials or endpoints", async () => {
+		const { ai, execution, settings, translationEngine, request, readSecret } = setup();
+		try {
+			request.mockResolvedValueOnce({
+				status: 200,
+				text: JSON.stringify({ errorCode: "411" }),
+			});
+			await expect(
+				execution.translate("Hello", { profileId: "youdao-profile" }),
+			).rejects.toMatchObject({ code: "rate-limited" });
+
+			request.mockResolvedValueOnce({
+				status: 200,
+				text: JSON.stringify({ errorCode: "120" }),
+			});
+			await expect(
+				execution.translate("Hello", { profileId: "youdao-profile" }),
+			).rejects.toMatchObject({ code: "server" });
+
+			request.mockRejectedValueOnce(new TransportError("timeout"));
+			await expect(
+				execution.translate("Hello", { profileId: "youdao-profile" }),
+			).rejects.toMatchObject({ code: "timeout" });
+
+			request.mockClear();
+			readSecret.mockReturnValueOnce("");
+			await expect(
+				execution.translate("Hello", { profileId: "youdao-profile" }),
+			).rejects.toMatchObject({ code: "missing-key" });
+			expect(request).not.toHaveBeenCalled();
+
+			const brokenAi = new AiService(
+				{
+					engines: [{ ...translationEngine, baseUrl: "not a url" }],
+					defaults: { llm: null, asr: null },
+				},
+				{ net: { request, readSecret }, persist: async () => {}, createId: () => "broken" },
+			);
+			try {
+				const brokenExecution = new TranslationExecution({
+					ai: brokenAi,
+					readSettings: () => settings,
+					net: { request, readSecret },
+				});
+				await expect(
+					brokenExecution.translate("Hello", { profileId: "youdao-profile" }),
+				).rejects.toMatchObject({ code: "invalid-config" });
+				expect(request).not.toHaveBeenCalled();
+			} finally {
+				brokenAi.dispose();
+			}
 		} finally {
 			ai.dispose();
 		}
 	});
 
 	it("routes an LLM engine through the shared generate request", async () => {
-		const { ai, execution, llmEngine, request, youdao } = setup();
+		const { ai, execution, llmEngine, request } = setup();
 		try {
 			await expect(
 				execution.translate("Hello", { profileId: "engine-profile" }),
 			).resolves.toMatchObject({ text: "Translation" });
+			expect(request).toHaveBeenCalledTimes(1);
 			expect(request).toHaveBeenCalledWith(
 				expect.objectContaining({
 					url: `${llmEngine.baseUrl}/chat/completions`,
 					headers: expect.objectContaining({ Authorization: "Bearer credential-value" }),
 				}),
 			);
-			expect(youdao).not.toHaveBeenCalled();
 		} finally {
 			ai.dispose();
 		}
 	});
 
 	it("rejects an operation when its Youdao engine changes before execution", async () => {
-		const { ai, execution, translationEngine, youdao } = setup();
+		const { ai, execution, translationEngine, request } = setup();
 		try {
 			const initialSignature = execution.getSignature("youdao-profile");
 			await ai.saveEngine({
@@ -161,7 +240,7 @@ describe("translation execution", () => {
 					expectedSignature: initialSignature,
 				}),
 			).rejects.toBeInstanceOf(TranslationConfigurationChangedError);
-			expect(youdao).not.toHaveBeenCalled();
+			expect(request).not.toHaveBeenCalled();
 		} finally {
 			ai.dispose();
 		}
@@ -192,7 +271,7 @@ describe("translation execution", () => {
 	});
 
 	it("never substitutes an ASR engine for a translation profile", async () => {
-		const { ai, request, youdao } = setup();
+		const { ai, net, request } = setup();
 		try {
 			const asr: AsrEngineConfig = {
 				id: "speech",
@@ -215,13 +294,12 @@ describe("translation execution", () => {
 			const asrExecution = new TranslationExecution({
 				ai,
 				readSettings: () => settings,
-				youdao,
+				net,
 			});
 			await expect(
 				asrExecution.translate("Hello", { profileId: "speech-profile" }),
 			).rejects.toMatchObject({ code: "config-not-found" });
 			expect(request).not.toHaveBeenCalled();
-			expect(youdao).not.toHaveBeenCalled();
 		} finally {
 			ai.dispose();
 		}
@@ -243,14 +321,14 @@ describe("translation execution", () => {
 	});
 
 	it("uses injected defaultDirection when direction is omitted", async () => {
-		const { ai, settings, request, youdao } = setup();
+		const { ai, settings, net, request } = setup();
 		try {
 			settings.direction = "zh-en";
 			const subtitleExecution = new TranslationExecution({
 				ai,
 				readSettings: () => settings,
 				defaultDirection: "en-zh",
-				youdao,
+				net,
 			});
 			const signature = subtitleExecution.getSignature("engine-profile");
 			await subtitleExecution.translate("Hello", { profileId: "engine-profile" });
@@ -278,7 +356,7 @@ describe("translation execution", () => {
 	});
 
 	it("does not send cancelled requests", async () => {
-		const { ai, execution, request, youdao } = setup();
+		const { ai, execution, request } = setup();
 		try {
 			const controller = new AbortController();
 			controller.abort();
@@ -289,7 +367,6 @@ describe("translation execution", () => {
 				}),
 			).rejects.toMatchObject({ code: "cancelled" });
 			expect(request).not.toHaveBeenCalled();
-			expect(youdao).not.toHaveBeenCalled();
 		} finally {
 			ai.dispose();
 		}
