@@ -278,7 +278,7 @@ export function DictionaryFavoriteView(props: DictionaryFavoriteViewProps): Reac
 							value={state.note}
 							placeholder={strings.favoriteNotePlaceholder}
 							maxLength={16000}
-							rows={4}
+							rows={8}
 							disabled={busy}
 							onChange={(event) => session.setNote(event.target.value)}
 						/>
