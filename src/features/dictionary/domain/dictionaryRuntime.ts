@@ -123,27 +123,19 @@ export class DictionaryRuntime {
 		sourceIds: readonly string[],
 	): DictionaryQuerySession | null {
 		if (this.disposed) return null;
-		const selected = new Set(sourceIds);
 		const currentDictionary = this.settings.getDictionarySettings();
-		const frozenSources = currentDictionary.sources.filter(
-			(source) => source.enabled && selected.has(source.id),
-		);
-		if (frozenSources.length === 0) return null;
-		// Snapshot configuration once for the accepted selection. Query sessions read
-		// this configuration; their only mutation (history) goes through the live store.
-		const copiedDictionary = structuredClone(currentDictionary);
 		const availableSources = new Map(
-			copiedDictionary.sources
+			currentDictionary.sources
 				.filter((source) => source.enabled)
 				.map((source) => [source.id, source]),
 		);
-		const frozenDictionary: DictionarySettings = {
-			...copiedDictionary,
-			sources: [...selected].flatMap((id) => {
-				const source = availableSources.get(id);
-				return source ? [source] : [];
-			}),
-		};
+		const sources = [...new Set(sourceIds)].flatMap((id) => {
+			const source = availableSources.get(id);
+			return source ? [source] : [];
+		});
+		if (sources.length === 0) return null;
+		// Snapshot the selected configuration while history stays live.
+		const frozenDictionary = structuredClone({ ...currentDictionary, sources });
 
 		const scopedSettings: DictionarySettingsStore = {
 			getDictionarySettings: () => ({

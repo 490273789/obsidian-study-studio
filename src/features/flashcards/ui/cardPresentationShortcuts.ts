@@ -5,6 +5,13 @@ import type {
 	AnswerPresentationTransition,
 } from "./answerPresentationTransition";
 
+import {
+	acceptsShortcutKey,
+	isControlElement,
+	isControlEvent,
+	isShortcutSurfaceBlocked,
+} from "./shortcutSurface";
+
 export interface TransitionShortcutCallbacks {
 	readonly onClose: () => void;
 	readonly onStudyComplete?: () => void;
@@ -34,31 +41,6 @@ export type CardShortcutIntent =
 	| { readonly kind: "close" }
 	| { readonly kind: "continue" };
 
-const CONTROLS = [
-	"input",
-	"textarea",
-	"select",
-	"button",
-	"a[href]",
-	"summary",
-	"audio[controls]",
-	"video[controls]",
-	'[tabindex]:not([tabindex="-1"])',
-	'[role="button"]',
-	'[role="link"]',
-	'[role="textbox"]',
-	'[role="combobox"]',
-	'[role="listbox"]',
-	'[role="slider"]',
-	'[role="spinbutton"]',
-	'[role="checkbox"]',
-	'[role="radio"]',
-	'[role="switch"]',
-	'[role="menuitem"]',
-].join(", ");
-const HIDDEN = '[hidden], [inert], [aria-hidden="true"]';
-const MODALS = 'dialog[open], [aria-modal="true"]:not([aria-hidden="true"]), .modal-container';
-
 /** One focused card surface owns its shortcuts; session transitions stay with the caller. */
 export function bindCardPresentationShortcuts(
 	root: HTMLElement,
@@ -69,8 +51,7 @@ export function bindCardPresentationShortcuts(
 	const originalTabIndex = root.getAttribute("tabindex");
 	if (originalTabIndex === null) root.setAttribute("tabindex", "-1");
 
-	const blocked = () =>
-		!root.isConnected || !!root.closest(HIDDEN) || !!doc.querySelector(MODALS);
+	const blocked = () => isShortcutSurfaceBlocked(root);
 	const focusSurface = () => root.focus({ preventScroll: true });
 	let ownedFocus: Element | null = root.contains(doc.activeElement) ? doc.activeElement : null;
 	const onFocusIn = () => {
@@ -100,19 +81,7 @@ export function bindCardPresentationShortcuts(
 		focusSurface();
 	};
 	const onKeyDown = (event: KeyboardEvent) => {
-		if (
-			event.defaultPrevented ||
-			event.isComposing ||
-			event.keyCode === 229 ||
-			event.ctrlKey ||
-			event.altKey ||
-			event.metaKey ||
-			event.shiftKey ||
-			blocked() ||
-			!root.contains(doc.activeElement) ||
-			isControlEvent(event, root)
-		)
-			return;
+		if (!acceptsShortcutKey(event, root)) return;
 		const state = read();
 		const intent = interpret(state, event.code);
 		if (!intent) return;
@@ -156,23 +125,6 @@ function isSpellingQuestion(state: CardShortcutState): boolean {
 		state.phase === "question" &&
 		state.questionMode === "spelling"
 	);
-}
-
-function isControlElement(target: Element | null, root: HTMLElement): boolean {
-	for (let el = target; el && el !== root; el = el.parentElement) {
-		if ((el as HTMLElement).isContentEditable || el.matches(CONTROLS)) return true;
-	}
-	return false;
-}
-
-function isControlEvent(event: Event, root: HTMLElement): boolean {
-	// Use the owning document's elements, including composed paths from embedded content.
-	for (const target of event.composedPath()) {
-		if (target === root) break;
-		if ((target as Node).nodeType === 1 && isControlElement(target as Element, root))
-			return true;
-	}
-	return false;
 }
 
 function interpret(state: CardShortcutState, code: string): CardShortcutIntent | null {
@@ -228,72 +180,60 @@ type InteractiveLifecycle = Extract<
 	{ mode: "study" | "practice" | "challenge" }
 >;
 
-const MODE_SHORTCUT_DISPATCH: {
-	readonly [K in InteractiveLifecycle["mode"]]: (
-		lifecycle: Extract<InteractiveLifecycle, { mode: K }>,
-		intent: Exclude<CardShortcutIntent, { kind: "close" | "pronounce" | "reveal" }>,
-		transition: AnswerPresentationTransition,
-		callbacks: TransitionShortcutCallbacks,
-	) => void;
-} = {
-	study: (lifecycle, intent, transition, callbacks) => {
-		if (intent.kind === "rate") {
-			void transition
-				.act({
-					kind: "study-answer",
+function dispatchSessionShortcut(
+	lifecycle: InteractiveLifecycle,
+	intent: Exclude<CardShortcutIntent, { kind: "close" | "pronounce" | "reveal" }>,
+	transition: AnswerPresentationTransition,
+	callbacks: TransitionShortcutCallbacks,
+): void {
+	switch (intent.kind) {
+		case "rate":
+			if (lifecycle.mode === "study") {
+				void transition
+					.act({
+						kind: "study-answer",
+						reference: lifecycle.reference,
+						rating: intent.rating,
+					})
+					.then((outcome) => {
+						if (outcome.kind === "applied" && outcome.studyCompleted)
+							callbacks.onStudyComplete?.();
+					});
+			}
+			break;
+		case "previous":
+			if (lifecycle.mode === "study") {
+				void transition
+					.act({ kind: "study-previous", reference: lifecycle.reference })
+					.then((outcome) => {
+						if (outcome.kind === "applied") callbacks.onStudyUndone?.();
+					});
+			} else if (lifecycle.mode === "practice") {
+				void transition.act({ kind: "practice-previous", reference: lifecycle.reference });
+			}
+			break;
+		case "answer":
+			if (lifecycle.mode === "practice") {
+				void transition.act({
+					kind: "practice-answer",
 					reference: lifecycle.reference,
-					rating: intent.rating,
-				})
-				.then((outcome) => {
-					if (outcome.kind === "applied" && outcome.studyCompleted) {
-						callbacks.onStudyComplete?.();
-					}
+					correct: intent.correct,
 				});
-			return;
-		}
-		if (intent.kind === "previous") {
-			void transition
-				.act({ kind: "study-previous", reference: lifecycle.reference })
-				.then((outcome) => {
-					if (outcome.kind === "applied") {
-						callbacks.onStudyUndone?.();
-					}
+			} else if (lifecycle.mode === "challenge" && lifecycle.phase === "question") {
+				void transition.act({
+					kind: "challenge-answer",
+					reference: lifecycle.reference,
+					correct: intent.correct,
 				});
-		}
-	},
-	practice: (lifecycle, intent, transition) => {
-		if (intent.kind === "answer") {
-			void transition.act({
-				kind: "practice-answer",
-				reference: lifecycle.reference,
-				correct: intent.correct,
-			});
-			return;
-		}
-		if (intent.kind === "previous") {
-			void transition.act({
-				kind: "practice-previous",
-				reference: lifecycle.reference,
-			});
-		}
-	},
-	challenge: (lifecycle, intent, transition) => {
-		if (intent.kind === "answer" && lifecycle.phase === "question") {
-			void transition.act({
-				kind: "challenge-answer",
-				reference: lifecycle.reference,
-				correct: intent.correct,
-			});
-			return;
-		}
-		if (intent.kind === "continue" && lifecycle.phase === "feedback") {
-			void transition.act({
-				kind: "challenge-continue",
-				reference: lifecycle.reference,
-			});
-		}
-	},
-};
+			}
+			break;
+		case "continue":
+			if (lifecycle.mode === "challenge" && lifecycle.phase === "feedback") {
+				void transition.act({ kind: "challenge-continue", reference: lifecycle.reference });
+			}
+			break;
+	}
+}
 
 /**
  * Binds card shortcuts directly to `AnswerPresentationTransition` semantic
@@ -323,13 +263,7 @@ export function bindTransitionCardShortcuts(
 				void transition.act({ kind: "card-reveal", reference: lifecycle.reference });
 				return;
 			}
-			const handler = MODE_SHORTCUT_DISPATCH[lifecycle.mode] as (
-				lifecycle: InteractiveLifecycle,
-				intent: Exclude<CardShortcutIntent, { kind: "close" | "pronounce" | "reveal" }>,
-				transition: AnswerPresentationTransition,
-				callbacks: TransitionShortcutCallbacks,
-			) => void;
-			handler(lifecycle, intent, transition, callbacks);
+			dispatchSessionShortcut(lifecycle, intent, transition, callbacks);
 		},
 	);
 }
