@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import React, { memo, useCallback, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { setTooltip } from "obsidian";
 import {
@@ -35,7 +35,7 @@ import {
 import { cls } from "../../../core/shared/classNames";
 import { clamp } from "../../../core/shared/utils";
 import type { Language } from "../../../core/shared/types";
-import type { VideoPlayerSnapshot } from "../domain/types";
+import type { ShadowingWorkspaceViewAction, VideoPlayerSnapshot } from "../domain/types";
 import { VIDEO_PLAYBACK_RATES } from "../domain/types";
 import type { ShadowingWorkspaceSession } from "../domain/shadowingWorkspaceSession";
 import type { VideoPlayerRuntime } from "../domain/videoPlayerRuntime";
@@ -48,6 +48,12 @@ import type {
 	PlayerViewRefs,
 } from "./playerViewInteraction";
 import { ShadowingFloatingControls, ShadowingWorkspace } from "./ShadowingWorkspace";
+import { currentSubtitleCue } from "./currentSubtitleCue";
+
+const MemoShadowingWorkspace = memo(ShadowingWorkspace);
+const MemoShadowingFloatingControls = memo(ShadowingFloatingControls);
+const readNoShadowing = () => null;
+const subscribeToNoShadowing = () => () => undefined;
 
 type ShadowingSessionView = Pick<
 	ShadowingWorkspaceSession,
@@ -75,17 +81,17 @@ export function VideoPlayerView({
 	onOpenSettings,
 	shadowing,
 }: VideoPlayerViewProps): React.ReactNode {
-	const snapshot = useSyncExternalStore(
-		(listener) => runtime.subscribe(listener),
-		() => runtime.getSnapshot(),
-	);
-	const viewSnapshot = useSyncExternalStore(
-		(listener) => view.subscribe(listener),
-		() => view.getSnapshot(),
-	);
+	const snapshot = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot);
+	const viewSnapshot = useSyncExternalStore(view.subscribe, view.getSnapshot);
 	const shadowSnapshot = useSyncExternalStore(
-		(listener) => shadowing?.subscribe(listener) ?? (() => undefined),
-		() => shadowing?.getSnapshot() ?? null,
+		shadowing?.subscribe ?? subscribeToNoShadowing,
+		shadowing?.getSnapshot ?? readNoShadowing,
+	);
+	const onShadowingAction = useCallback(
+		async (action: ShadowingWorkspaceViewAction) => {
+			await shadowing?.act(action);
+		},
+		[shadowing],
 	);
 	const { interaction: sorting, snapshot: sortingSnapshot } = useSortableInteraction({
 		items: snapshot.sources.map((source) => source.id),
@@ -117,6 +123,9 @@ export function VideoPlayerView({
 			</div>
 		);
 	}
+	const currentCue = shadowSnapshot?.enabled
+		? currentSubtitleCue(shadowSnapshot.cues, snapshot.currentTime)
+		: null;
 	const renderPlayer = () => (
 		<PlayerSurface
 			currentTime={snapshot.currentTime}
@@ -493,13 +502,14 @@ export function VideoPlayerView({
 								)}
 							</section>
 						</div>
-						{shadowing && shadowEnabled && !floating && (
+						{shadowSnapshot?.enabled && !floating && (
 							<aside className={styles.shadowSide} aria-label={t.shadowSettings}>
-								<ShadowingPane
-									bridge={shadowing}
+								<MemoShadowingWorkspace
 									language={language}
-									currentTime={snapshot.currentTime}
+									currentCueId={currentCue?.id ?? null}
 									duration={snapshot.duration}
+									state={shadowSnapshot}
+									onAction={onShadowingAction}
 								/>
 							</aside>
 						)}
@@ -525,11 +535,12 @@ export function VideoPlayerView({
 							resizeRightLabel={t.resizeRight}
 						>
 							{renderPlayer()}
-							{shadowing && shadowEnabled && (
-								<ShadowingFloatingPane
-									bridge={shadowing}
+							{shadowSnapshot?.enabled && (
+								<MemoShadowingFloatingControls
 									language={language}
-									currentTime={snapshot.currentTime}
+									currentCue={currentCue}
+									state={shadowSnapshot}
+									onAction={onShadowingAction}
 								/>
 							)}
 						</FloatingPlayer>
@@ -537,57 +548,6 @@ export function VideoPlayerView({
 					document.body,
 				)}
 		</div>
-	);
-}
-
-function ShadowingPane({
-	bridge,
-	language,
-	currentTime,
-	duration,
-}: {
-	bridge: ShadowingSessionView;
-	language: Language;
-	currentTime: number;
-	duration: number | null;
-}): React.ReactNode {
-	const state = useSyncExternalStore(
-		(listener) => bridge.subscribe(listener),
-		() => bridge.getSnapshot(),
-	);
-	return (
-		<ShadowingWorkspace
-			language={language}
-			currentTime={currentTime}
-			duration={duration}
-			state={state}
-			onAction={(action) => bridge.act(action)}
-		/>
-	);
-}
-
-function ShadowingFloatingPane({
-	bridge,
-	language,
-	currentTime,
-}: {
-	bridge: ShadowingSessionView;
-	language: Language;
-	currentTime: number;
-}): React.ReactNode {
-	const state = useSyncExternalStore(
-		(listener) => bridge.subscribe(listener),
-		() => bridge.getSnapshot(),
-	);
-	const cue =
-		state.cues.find((item) => currentTime >= item.start && currentTime < item.end) ?? null;
-	return (
-		<ShadowingFloatingControls
-			language={language}
-			currentCue={cue}
-			state={state}
-			onAction={(action) => bridge.act(action)}
-		/>
 	);
 }
 

@@ -2,9 +2,11 @@
 
 /* Dictionary Feature Module Styles */
 
-.page {
+:is(.page, .historyList, .tabs, .sourceBody) {
 	@include fc-scrollbar;
+}
 
+.page {
 	padding-top: var(--fc-space-4);
 
 	&.dictionary {
@@ -204,7 +206,6 @@
 }
 
 .historyList {
-	@include fc-scrollbar;
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--fc-space-1);
@@ -310,8 +311,6 @@
 	margin-bottom: calc(-1 * var(--fc-space-4));
 	position: relative;
 	z-index: 2;
-
-	@include fc-scrollbar;
 }
 
 /* Outrank theme button rules so source tabs keep their quiet navigation surface. */
@@ -404,7 +403,6 @@
 }
 
 .sourceBody {
-	@include fc-scrollbar;
 	display: flex;
 	flex: 1 1 auto;
 	flex-direction: column;

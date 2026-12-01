@@ -309,22 +309,32 @@ good morning
 		expect(handlers.size).toBe(0);
 	});
 
-	it("bounds discovery summary admissions and rereads files beyond the limit", async () => {
-		const files = Array.from({ length: 2049 }, (_, index) =>
+	it("reuses discovery summaries across a large vault and rereads only the changed file", async () => {
+		const files = Array.from({ length: 3000 }, (_, index) =>
 			Object.assign(new TFile(), {
 				path: `notes/${index}.md`,
 				basename: String(index),
 				stat: { mtime: 1, size: 24 },
 			}),
 		);
-		const cachedRead = vi.fn(async (_file: TFile) => "#短语\nfront\n??\nback\n;;");
+		const changedFile = files[2999]!;
+		let changed = false;
+		const cachedRead = vi.fn(async (file: TFile) =>
+			file === changedFile && changed
+				? "#句子\nfront\n??\nback\n;;"
+				: "#短语\nfront\n??\nback\n;;",
+		);
 		const read = vi.fn();
+		const handlers = new Map<string, (file: TFile) => void>();
 		const app = {
 			vault: {
 				getMarkdownFiles: () => files,
 				cachedRead,
 				read,
-				on: vi.fn(),
+				on: (event: string, handler: (file: TFile) => void) => {
+					handlers.set(event, handler);
+					return event;
+				},
 			},
 			metadataCache: { getFileCache: () => ({ tags: [{ tag: "#短语" }] }) },
 		} as unknown as App;
@@ -332,17 +342,21 @@ good morning
 		const noteFailure = vi.fn();
 		const scan = () =>
 			sources.listForSynchronization!(["#单词"], noteFailure, summarizeDiscoverySyntax);
-		expect(await scan()).toHaveLength(2049);
-		expect(cachedRead).toHaveBeenCalledTimes(2049);
+		expect(await scan()).toHaveLength(3000);
+		expect(cachedRead).toHaveBeenCalledTimes(3000);
 		cachedRead.mockClear();
 
+		expect(await scan()).toHaveLength(3000);
+		expect(cachedRead).toHaveBeenCalledTimes(0);
+
+		changed = true;
+		handlers.get("modify")!(changedFile);
 		const entries = await scan();
-		const overflow = files[2048]!;
-		expect(cachedRead).toHaveBeenCalledExactlyOnceWith(overflow);
-		expect(entries[2048]).toEqual({
+		expect(cachedRead).toHaveBeenCalledExactlyOnceWith(changedFile);
+		expect(entries[2999]).toEqual({
 			kind: "discovery-summary",
-			path: overflow.path,
-			syntax: { tag: "#短语", hasCards: true },
+			path: changedFile.path,
+			syntax: { tag: "#句子", hasCards: true },
 		});
 		expect(noteFailure).not.toHaveBeenCalled();
 		expect(read).not.toHaveBeenCalled();

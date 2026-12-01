@@ -82,7 +82,7 @@ describe("ShadowingWorkspace", () => {
 			} as unknown as ShadowingWorkspaceState;
 			const tree = ShadowingWorkspace({
 				language,
-				currentTime: 0,
+				currentCueId: null,
 				duration: 30,
 				state,
 				onAction,
@@ -124,7 +124,7 @@ describe("ShadowingWorkspace", () => {
 			hooks.index = 0;
 			return ShadowingWorkspace({
 				language: "en",
-				currentTime: 0,
+				currentCueId: null,
 				duration: 30,
 				state,
 				onAction,
@@ -182,7 +182,7 @@ describe("ShadowingWorkspace", () => {
 		} as unknown as ShadowingWorkspaceState;
 		const tree = ShadowingWorkspace({
 			language: "en",
-			currentTime: 0,
+			currentCueId: null,
 			duration: 30,
 			state,
 			onAction,
@@ -226,7 +226,7 @@ describe("ShadowingWorkspace", () => {
 		} as unknown as ShadowingWorkspaceState;
 		const tree = ShadowingWorkspace({
 			language: "en",
-			currentTime: 0,
+			currentCueId: null,
 			duration: 30,
 			state,
 			onAction,
@@ -284,7 +284,7 @@ describe("ShadowingWorkspace", () => {
 		} as unknown as ShadowingWorkspaceState;
 		const tree = ShadowingWorkspace({
 			language: "zh",
-			currentTime: 0,
+			currentCueId: null,
 			duration: 30,
 			state,
 			onAction,
@@ -329,7 +329,7 @@ describe("ShadowingWorkspace", () => {
 
 		const tree = ShadowingWorkspace({
 			language: "zh",
-			currentTime: 1.5,
+			currentCueId: "cue-1",
 			duration: 30,
 			state,
 			onAction,

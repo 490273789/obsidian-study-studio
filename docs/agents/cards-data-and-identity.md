@@ -19,7 +19,7 @@ Read this guide before changing Markdown card syntax, parsing, indexing, card so
 - Keep vault I/O out of `parser.ts` (`scripts/check-module-boundaries.mjs` forbids `obsidian` imports in `src/features/flashcards/domain/`). Per-file read/parse failures must not block unaffected sources.
 - Synchronization (`src/features/flashcards/domain/identity/cardIdentityContinuity.ts`) reports a truthful `DeckContentChange` (`changedDeckIds`, `removedDeckIds`, `tagsChanged`): `FlashcardRepository` reuses unchanged `Deck` objects and skips durable/cache writes when nothing changed, while continuity always builds fresh objects so equal re-syncs remain no-ops.
 - `src/features/flashcards/domain/identity/sourceSyntaxCache.ts` bounds syntax cache at 32MB / 2048 entries by default, hits only on identical source content, rejects excess admissions instead of evicting warm entries, removes absent paths via `retain(paths)`, holds no FSRS state, and safely falls back to parsing on misses or rejections.
-- In Obsidian scanning, discovery summaries for out-of-deck tagged notes are bounded (2048 summaries, tags ≤ 128 chars), match file/path/mtime/size, invalidate on vault edits/renames/deletions/adapter writes or tag-set changes, and never replace full-file reads for source edits, migration previews, or journal recovery.
+- In Obsidian scanning, discovery summaries for out-of-deck tagged notes are weakly keyed by file (tags ≤ 128 chars), match path/mtime/size, invalidate on vault edits/renames/deletions/adapter writes or tag-set changes, and never replace full-file reads for source edits, migration previews, or journal recovery.
 
 ## Stable identity and source edits
 

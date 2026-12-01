@@ -97,6 +97,10 @@
 	letter-spacing: 0;
 }
 
+:is(.materialList, .cueScroll, .shortcutBody) {
+	@include fc-scrollbar;
+}
+
 .materialList {
 	display: flex;
 	flex: 1 1 auto;
@@ -107,7 +111,6 @@
 	overscroll-behavior: contain;
 	-webkit-overflow-scrolling: touch;
 	padding: var(--fc-space-2);
-	@include fc-scrollbar;
 }
 
 .libraryEmpty {
@@ -577,7 +580,6 @@
 	overscroll-behavior: contain;
 	-webkit-overflow-scrolling: touch;
 	padding: var(--fc-space-3) var(--fc-space-5);
-	@include fc-scrollbar;
 }
 
 /* Left-aligned editorial transcript axis with comfortable reading measure. */
@@ -1749,7 +1751,6 @@
 	padding: var(--fc-space-4);
 	max-height: min(70vh, 560px);
 	overflow-y: auto;
-	@include fc-scrollbar;
 }
 
 .shortcutSection {

@@ -138,6 +138,37 @@ describe("WordListViewport", () => {
 		);
 	});
 
+	it("positions a distant viewport after sparse fractional height changes", () => {
+		const items = Array.from({ length: 4_096 }, (_, index) => item(String(index)));
+		const { viewport, mount } = mounted(items);
+		const measured = new Map([
+			[0, 96.5],
+			[511, 300],
+			[2_048, 125.25],
+			[3_072, 86.75],
+		]);
+		for (const [index, height] of measured) {
+			const el = element(String(index)) as HTMLDivElement;
+			mount.heights.set(el, height);
+			viewport.refs.row(String(index))(el);
+		}
+		mount.metrics = { ...mount.metrics, scrollTop: 400_000 };
+		mount.flushNext();
+
+		let top = 0;
+		const expected = [];
+		for (let index = 0; index < items.length; index++) {
+			const height = measured.get(index) ?? 118;
+			if (top + height >= 400_000 - 1_040 && top <= 400_100 + 1_040) {
+				expected.push([index, top, height]);
+			}
+			top += height + 12;
+		}
+		const snapshot = viewport.getSnapshot();
+		expect(snapshot.rows.map((row) => [row.index, row.top, row.height])).toEqual(expected);
+		expect(snapshot.totalHeight).toBe(top - 12);
+	});
+
 	it("remeasures mounted rows on width changes and invalidates cached detached rows", () => {
 		const items = [item("a"), item("b"), item("c")];
 		const { viewport, mount } = mounted(items);

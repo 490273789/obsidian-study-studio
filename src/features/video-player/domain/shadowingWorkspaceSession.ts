@@ -55,6 +55,8 @@ interface SourceDrafts {
 	opened: { readonly draft: CueDraft } | null;
 }
 
+const EMPTY_CUES: readonly ShadowingCueRow[] = Object.freeze([]);
+
 const EMPTY_DRAFT_SNAPSHOT: DraftSnapshot = {
 	editor: null,
 	deletedDrafts: Object.freeze([]),
@@ -94,6 +96,7 @@ export class ShadowingWorkspaceSession {
 	private readonly listeners = new Set<() => void>();
 	private readonly cleanup: Array<() => void> = [];
 	private sourceId: string | null;
+	private runtimeDuration: number | null;
 	private records: ShadowPracticeRecord[] = [];
 	private recordsView: readonly ShadowingRecordRow[] = Object.freeze([]);
 	private error: string | null = null;
@@ -121,6 +124,7 @@ export class ShadowingWorkspaceSession {
 		this.jobs = new VideoSubtitleJobs(options.subtitles);
 		const current = options.runtime.getSnapshot();
 		this.sourceId = current.currentSourceId;
+		this.runtimeDuration = current.duration;
 		this.watchRate = current.playbackRate;
 		this.activateDraftSource(this.sourceId);
 
@@ -485,7 +489,10 @@ export class ShadowingWorkspaceSession {
 
 	private onRuntimeChanged(): void {
 		const current = this.options.runtime.getSnapshot();
-		if (current.currentSourceId !== this.sourceId) {
+		const sourceChanged = current.currentSourceId !== this.sourceId;
+		const durationChanged = current.duration !== this.runtimeDuration;
+		this.runtimeDuration = current.duration;
+		if (sourceChanged) {
 			this.loadToken++;
 			this.activityToken++;
 			this.sourceId = current.currentSourceId;
@@ -497,11 +504,22 @@ export class ShadowingWorkspaceSession {
 				void this.loadSource(this.sourceId);
 			}
 		}
-		if (current.error && this.practicePhase !== "idle" && this.practicePhase !== "paused") {
+		const practiceFailed =
+			current.error && this.practicePhase !== "idle" && this.practicePhase !== "paused";
+		if (practiceFailed) {
 			this.stopPractice({ publish: false });
 			this.practiceError = "视频播放失败，请重试";
 		}
-		this.publish();
+		// Playback time affects the view's active cue, not the workspace snapshot.
+		const enabled = !!(this.sourceId && this.options.readEnabled(this.sourceId));
+		if (
+			sourceChanged ||
+			durationChanged ||
+			practiceFailed ||
+			enabled !== this.snapshot.enabled
+		) {
+			this.publish();
+		}
 	}
 
 	private async loadSource(sourceId: string): Promise<void> {
@@ -898,7 +916,7 @@ export class ShadowingWorkspaceSession {
 
 		const state = id ? this.sources.get(id) : undefined;
 		const runtime = this.options.runtime.getSnapshot();
-		const cues = (document?.cues ?? []) as readonly ShadowingCueRow[];
+		const cues = document?.cues ?? EMPTY_CUES;
 		const first = cues.findIndex((cue) => cue.id === state?.anchor);
 		const last = cues.findIndex((cue) => cue.id === state?.end);
 		const selected =

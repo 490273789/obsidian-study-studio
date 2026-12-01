@@ -7,7 +7,6 @@ import type {
 } from "../domain/identity/cardIdentityContinuity";
 
 const LIST_CONCURRENCY = 16;
-const DISCOVERY_CACHE_MAX_ENTRIES = 2048;
 const DISCOVERY_CACHE_MAX_TAG_LENGTH = 128;
 
 type SummarizeDiscovery = (content: string) => DiscoverySyntax;
@@ -53,29 +52,30 @@ export function createObsidianContinuitySourceStore(
 }
 
 interface DiscoveryCacheEntry {
-	file: TFile;
+	path: string;
 	mtime: number;
 	size: number;
 	syntax?: DiscoverySyntax;
 }
 
 class ObsidianContinuitySourceStore implements ContinuitySourceStore {
-	private discoveryCache?: Map<string, DiscoveryCacheEntry>;
+	// Keep one lightweight summary per live vault file without retaining removed files.
+	private discoveryCache?: WeakMap<TFile, DiscoveryCacheEntry>;
 	private discoveryCacheTags = "";
 
 	constructor(private readonly app: App) {}
 
 	trackDiscoveryChanges(): () => void {
 		const vault = this.app.vault;
-		this.discoveryCache = new Map();
-		const invalidate = (file: TAbstractFile, path = file.path) => {
-			if (file instanceof TFile) this.discoveryCache?.delete(path);
-			else this.discoveryCache = new Map(); // Folder events can affect descendant paths.
+		this.discoveryCache = new WeakMap();
+		const invalidate = (file: TAbstractFile) => {
+			if (file instanceof TFile) this.discoveryCache?.delete(file);
+			else this.discoveryCache = new WeakMap(); // Folder events can affect descendant paths.
 		};
 		const refs = [
-			vault.on("modify", (file) => invalidate(file)),
+			vault.on("modify", invalidate),
 			vault.on("rename", invalidate),
-			vault.on("delete", (file) => invalidate(file)),
+			vault.on("delete", invalidate),
 		];
 		return () => {
 			for (const ref of refs) vault.offref(ref);
@@ -86,35 +86,30 @@ class ObsidianContinuitySourceStore implements ContinuitySourceStore {
 	private async discover(
 		file: TFile,
 		summarize: SummarizeDiscovery,
-		scanCache: Map<string, DiscoveryCacheEntry> | undefined,
+		scanCache: WeakMap<TFile, DiscoveryCacheEntry> | undefined,
 	): Promise<DiscoverySyntax> {
 		const cache = scanCache === this.discoveryCache ? scanCache : undefined;
 		const { path, stat } = file;
 		const { mtime, size } = stat ?? {};
-		const cached = cache?.get(path);
+		const cached = cache?.get(file);
 		if (
-			cached?.file === file &&
+			cached?.path === path &&
 			cached.mtime === mtime &&
 			cached.size === size &&
 			cached.syntax
 		)
 			return cached.syntax;
 
-		cache?.delete(path);
-		if (
-			!cache ||
-			cache.size >= DISCOVERY_CACHE_MAX_ENTRIES ||
-			mtime === undefined ||
-			size === undefined
-		)
+		cache?.delete(file);
+		if (!cache || mtime === undefined || size === undefined)
 			return summarize(await this.app.vault.cachedRead(file));
 
-		const entry: DiscoveryCacheEntry = { file, mtime, size };
-		cache.set(path, entry);
+		const entry: DiscoveryCacheEntry = { path, mtime, size };
+		cache.set(file, entry);
 		try {
 			const syntax = summarize(await this.app.vault.cachedRead(file));
 			// An edit during the read removes the pending entry before it can be reused.
-			if (cache.get(path) === entry) {
+			if (cache.get(file) === entry) {
 				if (syntax.tag === null) entry.syntax = syntax;
 				else if (syntax.tag.length <= DISCOVERY_CACHE_MAX_TAG_LENGTH) {
 					// Copy the match so a cached substring cannot retain the entire Markdown text.
@@ -123,7 +118,7 @@ class ObsidianContinuitySourceStore implements ContinuitySourceStore {
 			}
 			return syntax;
 		} finally {
-			if (!entry.syntax && cache.get(path) === entry) cache.delete(path);
+			if (!entry.syntax && cache.get(file) === entry) cache.delete(file);
 		}
 	}
 
@@ -172,7 +167,7 @@ class ObsidianContinuitySourceStore implements ContinuitySourceStore {
 		const cacheTags = JSON.stringify([...configuredLower].sort());
 		if (this.discoveryCache && cacheTags !== this.discoveryCacheTags) {
 			this.discoveryCacheTags = cacheTags;
-			this.discoveryCache = new Map();
+			this.discoveryCache = new WeakMap();
 		}
 		const scanCache = this.discoveryCache;
 		const files = this.app.vault.getMarkdownFiles();
@@ -262,7 +257,7 @@ class ObsidianContinuitySourceStore implements ContinuitySourceStore {
 			written = true;
 			return nextContent;
 		});
-		if (written) this.discoveryCache?.delete(path);
+		if (written) this.discoveryCache?.delete(file);
 		return written ? "written" : "stale";
 	}
 }

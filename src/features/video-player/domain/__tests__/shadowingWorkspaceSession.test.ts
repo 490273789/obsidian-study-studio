@@ -214,6 +214,26 @@ async function editFirstCue(state: ReturnType<typeof setup>) {
 }
 
 describe("ShadowingWorkspaceSession", () => {
+	it("keeps the workspace snapshot through time updates and revalidates when duration changes", async () => {
+		const state = setup();
+		await state.waitLoaded();
+		await state.session.act({ type: "choose-cue", cueId: "c1", extend: false });
+		const snapshot = state.session.getSnapshot();
+		const findSelection = vi.spyOn(snapshot.cues, "findIndex");
+		expect(snapshot.canPractice).toBe(true);
+
+		state.media.end(1.2);
+		state.media.end(1.6);
+		expect(state.session.getSnapshot()).toBe(snapshot);
+		expect(findSelection).not.toHaveBeenCalled();
+
+		state.media.duration = 2;
+		state.media.end(1.8);
+		expect(state.session.getSnapshot().canPractice).toBe(false);
+		findSelection.mockRestore();
+		state.session.dispose();
+	});
+
 	it("keeps subtitles opt-in per video and loads them only after enabling", async () => {
 		const state = setup([]);
 		expect(state.session.getSnapshot().enabled).toBe(false);

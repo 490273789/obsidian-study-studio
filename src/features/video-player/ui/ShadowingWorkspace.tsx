@@ -22,7 +22,7 @@ export type {
 
 export interface ShadowingWorkspaceProps {
 	language: Language;
-	currentTime: number;
+	currentCueId: string | null;
 	duration: number | null;
 	state: ShadowingWorkspaceState;
 	onAction: (action: ShadowingWorkspaceViewAction) => Promise<void>;
@@ -165,7 +165,7 @@ const copy = {
 /** One compact surface shared by the docked player and its floating presentation. */
 export function ShadowingWorkspace({
 	language,
-	currentTime,
+	currentCueId,
 	duration,
 	state,
 	onAction,
@@ -177,9 +177,9 @@ export function ShadowingWorkspace({
 		"original",
 	);
 	const selected = state.selectedCueIds;
+	const selectedIds = new Set(selected);
 	const editor = state.editor;
 	const [firstDeletedDraft] = state.deletedDrafts;
-	const current = state.cues.find((cue) => currentTime >= cue.start && currentTime < cue.end);
 
 	return (
 		<section className={styles.workspace} aria-label={t.subtitles}>
@@ -284,32 +284,35 @@ export function ShadowingWorkspace({
 					</div>
 					{state.cues.length ? (
 						<div className={styles.cueList}>
-							{state.cues.map((cue) => (
-								<button
-									key={cue.id}
-									type="button"
-									className={`${styles.cue} ${selected.includes(cue.id) ? styles.selected : ""} ${current?.id === cue.id ? styles.current : ""}`}
-									onClick={(event) =>
-										void onAction({
-											type: "choose-cue",
-											cueId: cue.id,
-											extend: event.shiftKey,
-										})
-									}
-									aria-pressed={selected.includes(cue.id)}
-								>
-									<span className={styles.time}>
-										{clock(cue.start)}–{clock(cue.end)}
-									</span>
-									<span className={styles.original}>{cue.text}</span>
-									<span className={styles.translation}>
-										{cue.translation || t.translationPending}
-									</span>
-									{cue.needsReview && (
-										<span className={styles.draft}>{t.draft}</span>
-									)}
-								</button>
-							))}
+							{state.cues.map((cue) => {
+								const isSelected = selectedIds.has(cue.id);
+								return (
+									<button
+										key={cue.id}
+										type="button"
+										className={`${styles.cue} ${isSelected ? styles.selected : ""} ${currentCueId === cue.id ? styles.current : ""}`}
+										onClick={(event) =>
+											void onAction({
+												type: "choose-cue",
+												cueId: cue.id,
+												extend: event.shiftKey,
+											})
+										}
+										aria-pressed={isSelected}
+									>
+										<span className={styles.time}>
+											{clock(cue.start)}–{clock(cue.end)}
+										</span>
+										<span className={styles.original}>{cue.text}</span>
+										<span className={styles.translation}>
+											{cue.translation || t.translationPending}
+										</span>
+										{cue.needsReview && (
+											<span className={styles.draft}>{t.draft}</span>
+										)}
+									</button>
+								);
+							})}
 						</div>
 					) : null}
 					{selected.length > 0 && (

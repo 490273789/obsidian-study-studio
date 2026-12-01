@@ -41,8 +41,10 @@ export class WordListViewport {
 	private height = DEFAULT_ROW_HEIGHT * 10;
 	private scrollTop = 0;
 	private gap = DEFAULT_ROW_GAP;
-	private layout: readonly WordListViewportRow[] = [];
-	private totalHeight = 0;
+	private indices = new Map<string, number>();
+	// Fenwick tree of differences from the estimated height. A measurement changes
+	// the offsets of later rows without rebuilding their presentation objects.
+	private heightDeltas = new Float64Array(1);
 	private snapshot: WordListViewportSnapshot = Object.freeze({
 		rows: Object.freeze([]),
 		totalHeight: 0,
@@ -105,21 +107,29 @@ export class WordListViewport {
 
 	setItems(items: readonly WordListItem[]): void {
 		if (items === this.items) return;
-		const previous = new Map(this.items.map((item) => [item.id, item]));
-		const ids = new Set(items.map((item) => item.id));
-		for (const id of previous.keys()) {
-			if (ids.has(id)) continue;
+		const indices = new Map<string, number>();
+		this.heightDeltas = new Float64Array(items.length + 1);
+		items.forEach((item, index) => {
+			indices.set(item.id, index);
+			const previousIndex = this.indices.get(item.id);
+			if (previousIndex === undefined || this.items[previousIndex] !== item) {
+				this.heights.delete(item.id);
+				if (this.elements.has(item.id)) this.dirtyRows.add(item.id);
+			}
+			if (!this.itemSnapshots.has(item)) {
+				this.itemSnapshots.set(item, Object.freeze({ ...item }));
+			}
+			const measured = this.heights.get(item.id);
+			if (measured !== undefined) this.addHeightDelta(index, measured - DEFAULT_ROW_HEIGHT);
+		});
+		for (const id of this.indices.keys()) {
+			if (indices.has(id)) continue;
 			this.heights.delete(id);
 			this.attachRow(id, null);
 			this.rowRefs.delete(id);
 		}
-		for (const item of items) {
-			if (previous.get(item.id) === item) continue;
-			this.heights.delete(item.id);
-			this.dirtyRows.add(item.id);
-		}
+		this.indices = indices;
 		this.items = items;
-		this.rebuildLayout();
 		this.publish();
 		this.schedule();
 	}
@@ -188,12 +198,11 @@ export class WordListViewport {
 
 	private flush(dom: WordListViewportDomMount): void {
 		const viewport = dom.readViewport();
-		let layoutChanged = false;
 		if (viewport.width !== this.width) {
 			this.width = viewport.width;
 			this.heights.clear();
+			this.heightDeltas.fill(0);
 			for (const id of this.elements.keys()) this.dirtyRows.add(id);
-			layoutChanged = true;
 		}
 		if (
 			Number.isFinite(viewport.gap) &&
@@ -201,83 +210,72 @@ export class WordListViewport {
 			Math.abs(this.gap - viewport.gap) > 0.5
 		) {
 			this.gap = viewport.gap;
-			layoutChanged = true;
 		}
 		this.height = viewport.height;
 		this.scrollTop = viewport.scrollTop;
 		// Read at flush time: no queued height from an old width or detached node survives.
 		for (const id of this.dirtyRows) {
 			const element = this.elements.get(id);
-			if (!element) continue;
+			const index = this.indices.get(id);
+			if (!element || index === undefined) continue;
 			const measured = dom.readHeight(element);
 			if (!Number.isFinite(measured) || measured <= 0) continue;
 			const previous = this.heights.get(id);
 			if (previous !== undefined && Math.abs(previous - measured) <= 1) continue;
 			this.heights.set(id, measured);
-			layoutChanged = true;
+			this.addHeightDelta(index, measured - (previous ?? DEFAULT_ROW_HEIGHT));
 		}
 		this.dirtyRows.clear();
-		if (layoutChanged) this.rebuildLayout();
 		this.publish();
 	}
 
-	private rebuildLayout(): void {
-		let top = 0;
-		this.layout = this.items.map((item, index) => {
-			const height = this.heights.get(item.id) ?? DEFAULT_ROW_HEIGHT;
-			let itemSnapshot = this.itemSnapshots.get(item);
-			if (!itemSnapshot) {
-				itemSnapshot = Object.freeze({ ...item });
-				this.itemSnapshots.set(item, itemSnapshot);
-			}
-			const previous = this.layout[index];
-			const row =
-				previous?.item === itemSnapshot &&
-				previous.top === top &&
-				previous.height === height
-					? previous
-					: Object.freeze({ item: itemSnapshot, index, top, height });
-			top += height + this.gap;
-			return row;
-		});
-		this.totalHeight = Math.max(0, top - this.gap);
+	private addHeightDelta(index: number, delta: number): void {
+		for (let i = index + 1; i < this.heightDeltas.length; i += i & -i) {
+			this.heightDeltas[i] = this.heightDeltas[i]! + delta;
+		}
+	}
+
+	private rowTop(index: number): number {
+		let top = index * (DEFAULT_ROW_HEIGHT + this.gap);
+		for (let i = index; i > 0; i -= i & -i) top += this.heightDeltas[i]!;
+		return top;
 	}
 
 	private publish(): void {
 		const overscan = (DEFAULT_ROW_HEIGHT + this.gap) * OVERSCAN_ROWS;
-		const start = firstRowEndingAt(this.layout, this.scrollTop - overscan);
-		const end = firstRowStartingAfter(this.layout, this.scrollTop + this.height + overscan);
-		const rows = this.layout.slice(start, end);
+		const minTop = this.scrollTop - overscan;
+		const maxTop = this.scrollTop + this.height + overscan;
+		let low = 0;
+		let high = this.items.length;
+		while (low < high) {
+			const middle = Math.floor((low + high) / 2);
+			if (this.rowTop(middle + 1) - this.gap >= minTop) high = middle;
+			else low = middle + 1;
+		}
+
+		const rows: WordListViewportRow[] = [];
+		let top = this.rowTop(low);
+		const previousStart = this.snapshot.rows[0]?.index ?? 0;
+		for (let index = low; index < this.items.length && top <= maxTop; index++) {
+			const source = this.items[index]!;
+			const item = this.itemSnapshots.get(source)!;
+			const height = this.heights.get(source.id) ?? DEFAULT_ROW_HEIGHT;
+			const previous = this.snapshot.rows[index - previousStart];
+			rows.push(
+				previous?.item === item && previous.top === top && previous.height === height
+					? previous
+					: Object.freeze({ item, index, top, height }),
+			);
+			top += height + this.gap;
+		}
+		const totalHeight = Math.max(0, this.rowTop(this.items.length) - this.gap);
 		if (
-			this.totalHeight === this.snapshot.totalHeight &&
+			totalHeight === this.snapshot.totalHeight &&
 			rows.length === this.snapshot.rows.length &&
 			rows.every((row, i) => row === this.snapshot.rows[i])
 		)
 			return;
-		this.snapshot = Object.freeze({ rows: Object.freeze(rows), totalHeight: this.totalHeight });
+		this.snapshot = Object.freeze({ rows: Object.freeze(rows), totalHeight });
 		for (const listener of this.listeners) listener();
 	}
-}
-
-function firstRowEndingAt(rows: readonly WordListViewportRow[], top: number): number {
-	let low = 0;
-	let high = rows.length;
-	while (low < high) {
-		const middle = Math.floor((low + high) / 2);
-		const row = rows[middle]!;
-		if (row.top + row.height >= top) high = middle;
-		else low = middle + 1;
-	}
-	return low;
-}
-
-function firstRowStartingAfter(rows: readonly WordListViewportRow[], bottom: number): number {
-	let low = 0;
-	let high = rows.length;
-	while (low < high) {
-		const middle = Math.floor((low + high) / 2);
-		if (rows[middle]!.top > bottom) high = middle;
-		else low = middle + 1;
-	}
-	return low;
 }
