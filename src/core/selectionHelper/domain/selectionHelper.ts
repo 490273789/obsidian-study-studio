@@ -40,18 +40,6 @@ export class SelectionHelper {
 		return this.snapshot;
 	}
 
-	get openMainShortcut(): string {
-		return this.options.settings().openMainShortcut;
-	}
-
-	get selectedDictionaries(): readonly string[] {
-		return this.options.settings().selectedDictionaries ?? [];
-	}
-
-	get dictionaryOrder(): readonly string[] {
-		return this.options.settings().dictionaryOrder ?? [];
-	}
-
 	get registeredActions(): readonly SelectionAction[] {
 		return this.actions;
 	}
@@ -137,7 +125,6 @@ export class SelectionHelper {
 			x: input.x,
 			y: input.y,
 			trigger: input.trigger,
-			selectedDictionaries: this.selectedDictionaries,
 		};
 	}
 

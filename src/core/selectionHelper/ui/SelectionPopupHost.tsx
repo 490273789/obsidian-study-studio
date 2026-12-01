@@ -26,7 +26,7 @@ export const SelectionPopupHost: React.FC<SelectionPopupHostProps> = ({
 	helper,
 	strings,
 	language,
-	theme: _theme,
+	theme,
 	slots,
 }) => {
 	const subscribe = useCallback((listener: () => void) => helper.subscribe(listener), [helper]);
@@ -120,13 +120,11 @@ export const SelectionPopupHost: React.FC<SelectionPopupHostProps> = ({
 			) : (
 				/* oxlint-disable-next-line react/refs -- Slot renderer receives pointerdown forwarder for dragging */
 				slot?.render({
-					word: target.text,
 					text: target.text,
+					language,
+					theme,
 					onClose: () => helper.dismiss(),
 					onHeaderPointerDown,
-					selectedDictionaries: helper.selectedDictionaries,
-					dictionaryOrder: helper.dictionaryOrder,
-					openMainShortcut: helper.openMainShortcut,
 				})
 			)}
 		</div>

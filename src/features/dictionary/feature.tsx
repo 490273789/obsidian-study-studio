@@ -18,7 +18,11 @@ import { ObsidianDictionaryFavoriteStore } from "./obsidian/favoriteStore";
 import { DictionarySettingsEditor } from "./obsidian/settingsEditor";
 import { createDictionarySettingsStore } from "./obsidian/settingsStore";
 import { LookupAssistantCard } from "./ui/LookupAssistantCard";
-import { isEnglishWordOrPhrase, LookupAssistantSession } from "./domain/lookupAssistantSession";
+import {
+	isEnglishWordOrPhrase,
+	LookupAssistantSession,
+	resolveSelectionSourceIds,
+} from "./domain/lookupAssistantSession";
 import { selectionHelperStrings } from "../../core/selectionHelper/strings/selectionPopup";
 import type {
 	SelectionDictionarySource,
@@ -45,11 +49,18 @@ const DICTIONARY_SECTION_ID = "dictionary";
 const VIEW_TYPE_DICTIONARY = "flashcard-dictionary-view";
 export const VIEW_TYPE_DICTIONARY_FAVORITE = "flashcard-dictionary-favorite-view";
 
+export interface LookupAssistantPreferences {
+	readonly selectedDictionaries?: readonly string[];
+	readonly dictionaryOrder?: readonly string[];
+	readonly openMainShortcut?: string;
+}
+
 interface DictionaryFeatureDeps {
 	sourceEdits?: CardSourceMutation;
 	ai: AiService;
 	net: OutboundPort;
 	plugin: Plugin;
+	readonly readLookupPreferences?: () => LookupAssistantPreferences;
 }
 
 export interface DictionaryFeature extends WorkbenchModule<"dictionary"> {
@@ -137,19 +148,20 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 			}));
 	};
 
-	const createLookupAssistantSession = (config: {
-		readonly word: string;
-		readonly selectedDictionaries?: readonly string[];
-		readonly dictionaryOrder?: readonly string[];
-	}) =>
-		new LookupAssistantSession({
-			initialWord: config.word,
+	const lookupPreferences = (): LookupAssistantPreferences =>
+		deps.readLookupPreferences?.() ?? {};
+
+	const createLookupAssistantSession = (word: string) => {
+		const prefs = lookupPreferences();
+		return new LookupAssistantSession({
+			initialWord: word,
 			availableSources: sources(),
-			selectedDictionaries: config.selectedDictionaries,
-			dictionaryOrder: config.dictionaryOrder,
+			selectedDictionaries: prefs.selectedDictionaries,
+			dictionaryOrder: prefs.dictionaryOrder,
 			createQuerySession: (query, sourceIds) =>
 				active?.runtime.createSelectionLookupSession(query, sourceIds) ?? null,
 		});
+	};
 
 	const lookupSlot: SelectionSlotDefinition = {
 		acceptsText: isEnglishWordOrPhrase,
@@ -158,6 +170,7 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 				<LookupAssistantCard
 					{...props}
 					createSession={createLookupAssistantSession}
+					openMainShortcut={lookupPreferences().openMainShortcut ?? ""}
 					openFavorite={async (word) => {
 						if (!active) return;
 						await active.favorites.open(word);
@@ -166,10 +179,6 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 						if (!active) return;
 						await openQuery(active.host, active.runtime, query, true);
 					}}
-					getLanguage={() => active?.host.settings.read().language ?? "zh"}
-					getTheme={() =>
-						document.body.classList.contains("theme-dark") ? "dark" : "light"
-					}
 				/>
 			);
 		},
@@ -183,11 +192,14 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 		slotId: "dictionary",
 		isEligible: (ctx) => {
 			if (!isEnglishWordOrPhrase(ctx.text)) return false;
-			const enabled = sources();
-			const selected = ctx.selectedDictionaries;
-			if (!selected || selected.length === 0) return enabled.length > 0;
-			const allowed = new Set(selected);
-			return enabled.some((source) => allowed.has(source.id));
+			const prefs = lookupPreferences();
+			return (
+				resolveSelectionSourceIds(
+					sources(),
+					prefs.selectedDictionaries,
+					prefs.dictionaryOrder,
+				).length > 0
+			);
 		},
 	};
 

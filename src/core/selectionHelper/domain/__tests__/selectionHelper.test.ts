@@ -418,7 +418,7 @@ function setup(
 		keyEquivalents: ["1"],
 		isEligible: (ctx) => {
 			if (!acceptsSlotText(ctx.text)) return false;
-			const selected = ctx.selectedDictionaries;
+			const selected = settings.selectedDictionaries;
 			if (!selected || selected.length === 0) return sources.length > 0;
 			const allowed = new Set(selected);
 			return sources.some((source) => allowed.has(source.id));

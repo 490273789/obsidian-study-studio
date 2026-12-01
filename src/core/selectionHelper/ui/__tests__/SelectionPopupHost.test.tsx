@@ -96,9 +96,6 @@ function fixture() {
 			dismiss: vi.fn(),
 			eligibleActions: [],
 			triggerAction: vi.fn(),
-			selectedDictionaries: ["source-a"],
-			dictionaryOrder: ["source-a"],
-			openMainShortcut: "Ctrl+Enter",
 		} as unknown as SelectionHelper,
 		strings: selectionHelperStrings("zh"),
 		language: "zh",
@@ -177,10 +174,13 @@ describe("selection dictionary popup dragging", () => {
 		const f = fixture();
 		expect(f.renderLookupSlot).toHaveBeenCalled();
 		expect(f.getLastSlotProps()).toMatchObject({
-			word: "word",
-			selectedDictionaries: ["source-a"],
-			openMainShortcut: "Ctrl+Enter",
+			text: "word",
+			language: "zh",
+			theme: "light",
 		});
+		expect(f.getLastSlotProps()).not.toHaveProperty("selectedDictionaries");
+		expect(f.getLastSlotProps()).not.toHaveProperty("dictionaryOrder");
+		expect(f.getLastSlotProps()).not.toHaveProperty("openMainShortcut");
 
 		f.renderLookupSlot.mockClear();
 		f.state.mode = "actions";

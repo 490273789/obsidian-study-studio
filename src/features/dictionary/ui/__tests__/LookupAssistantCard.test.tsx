@@ -195,18 +195,19 @@ describe("LookupAssistantCard", () => {
 		const createSession = vi.fn(() => session);
 
 		const props: LookupAssistantCardProps = {
-			word: "test",
+			text: "test",
+			language: "zh",
+			theme: "dark",
 			createSession,
 			openInMainTab: vi.fn().mockResolvedValue(undefined),
 			openFavorite: vi.fn().mockResolvedValue(undefined),
 			onClose: vi.fn(),
 			onHeaderPointerDown: vi.fn(),
-			selectedDictionaries: ["dict-a", "dict-b"],
-			dictionaryOrder: ["dict-a", "dict-b"],
 			openMainShortcut: "Ctrl+Enter",
 		};
 
 		const tree = LookupAssistantCardView(props) as React.ReactElement<Record<string, unknown>>;
+		expect(createSession).toHaveBeenCalledWith("test");
 		expect(session.mount).toHaveBeenCalledOnce();
 		const input = findElement(tree, (el) => el.type === "input");
 		expect(input).toBeDefined();
@@ -226,13 +227,9 @@ describe("LookupAssistantCard", () => {
 		expect(preventDefault).toHaveBeenCalled();
 		expect(session.lookup).toHaveBeenCalledWith("  new query  ");
 
-		// Simulate a popup drag re-render with fresh array identities for identical values.
+		// Simulate a popup drag re-render with fresh props object for identical text.
 		hooks.cursor = 0;
-		LookupAssistantCardView({
-			...props,
-			selectedDictionaries: ["dict-a", "dict-b"],
-			dictionaryOrder: ["dict-a", "dict-b"],
-		});
+		LookupAssistantCardView({ ...props });
 		expect(createSession).toHaveBeenCalledTimes(1);
 
 		for (const effect of hooks.effects) effect?.cleanup?.();
@@ -247,7 +244,9 @@ describe("LookupAssistantCard", () => {
 			activeSource: null,
 		});
 		const tree = LookupAssistantCardView({
-			word: "",
+			text: "",
+			language: "zh",
+			theme: "dark",
 			createSession: () => session,
 			onClose: vi.fn(),
 			openMainShortcut: "Ctrl+Enter",
@@ -266,7 +265,9 @@ describe("LookupAssistantCard", () => {
 			activeSource: null,
 		});
 		const tree = LookupAssistantCardView({
-			word: "",
+			text: "",
+			language: "zh",
+			theme: "dark",
 			createSession: () => session,
 			onClose: vi.fn(),
 			openMainShortcut: "Ctrl+Enter",
@@ -283,7 +284,9 @@ describe("LookupAssistantCard", () => {
 		const onClose = vi.fn();
 
 		const tree = LookupAssistantCardView({
-			word: "hello",
+			text: "hello",
+			language: "zh",
+			theme: "dark",
 			createSession: () => session,
 			openInMainTab: onOpenInMainTab,
 			openFavorite: onOpenFavorite,
@@ -343,7 +346,9 @@ describe("LookupAssistantCard", () => {
 		});
 
 		const aiTree = LookupAssistantCardView({
-			word: "hello",
+			text: "hello",
+			language: "zh",
+			theme: "dark",
 			createSession: () => aiActiveSession,
 			onClose: vi.fn(),
 			openMainShortcut: "Ctrl+Enter",
@@ -379,7 +384,9 @@ describe("LookupAssistantCard", () => {
 			},
 		});
 		const errorTree = LookupAssistantCardView({
-			word: "hello",
+			text: "hello",
+			language: "zh",
+			theme: "dark",
 			createSession: () => errorActiveSession,
 			onClose: vi.fn(),
 			openMainShortcut: "Ctrl+Enter",

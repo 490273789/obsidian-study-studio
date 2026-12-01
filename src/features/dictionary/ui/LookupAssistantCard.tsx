@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { Bookmark, RotateCcw, Sparkles } from "lucide-react";
 import { cls } from "../../../core/shared/classNames";
-import type { Language } from "../../../core/shared/types";
 import type { SelectionSlotProps } from "../../../core/selectionHelper/domain/types";
 import { matchesOpenMainShortcut } from "../../../core/selectionHelper/settings/openMainShortcut";
 import type { LookupAssistantSession } from "../domain/lookupAssistantSession";
@@ -15,18 +14,11 @@ import {
 import styles from "./LookupAssistantCard.module.scss";
 import resultContentStyles from "./SelectionDictionaryResultContent.module.scss";
 
-export interface LookupAssistantCardConfig {
-	readonly word: string;
-	readonly selectedDictionaries?: readonly string[];
-	readonly dictionaryOrder?: readonly string[];
-}
-
 export interface LookupAssistantCardProps extends SelectionSlotProps {
-	createSession: (config: LookupAssistantCardConfig) => LookupAssistantSession;
+	createSession: (word: string) => LookupAssistantSession;
+	openMainShortcut?: string;
 	openFavorite?: (word: string) => Promise<void>;
 	openInMainTab?: (word: string) => Promise<void>;
-	getLanguage?: () => Language;
-	getTheme?: () => "dark" | "light";
 }
 
 class SelectionContentBoundary extends React.Component<
@@ -61,9 +53,9 @@ export function allowsMainTabShortcut(
 export function LookupAssistantCardView(props: LookupAssistantCardProps) {
 	const {
 		createSession,
-		word,
-		selectedDictionaries,
-		dictionaryOrder,
+		text,
+		language,
+		theme,
 		onClose,
 		onHeaderPointerDown,
 		openMainShortcut = "",
@@ -73,22 +65,10 @@ export function LookupAssistantCardView(props: LookupAssistantCardProps) {
 	const cardRef = useRef<HTMLDialogElement | null>(null);
 	const inputRef = useRef<HTMLInputElement | null>(null);
 
-	const language = props.getLanguage?.() ?? "zh";
-	const theme = props.getTheme?.() ?? "dark";
 	const dictStrings = dictionaryStrings(language);
 	const strings = selectionHelperStrings(language);
 
-	const selectedKey = (selectedDictionaries ?? []).join("\0");
-	const orderKey = (dictionaryOrder ?? []).join("\0");
-	const session = useMemo(
-		() =>
-			createSession({
-				word,
-				selectedDictionaries: selectedKey ? selectedKey.split("\0") : [],
-				dictionaryOrder: orderKey ? orderKey.split("\0") : [],
-			}),
-		[createSession, word, selectedKey, orderKey],
-	);
+	const session = useMemo(() => createSession(text), [createSession, text]);
 
 	useEffect(() => session.mount(), [session]);
 

@@ -255,11 +255,10 @@ describe("dictionary feature", () => {
 		favoriteModalSpies.instances[0]!.close();
 		expect(runtime.favorites.resetSession).toHaveBeenCalledOnce();
 		const slot = feature.lookupSlot.render({
-			word: "again",
+			text: "again",
+			language: "zh",
+			theme: "dark",
 			onClose: () => {},
-			selectedDictionaries: [],
-			dictionaryOrder: [],
-			openMainShortcut: "Ctrl+Enter",
 		}) as React.ReactElement<{ openFavorite?: (word: string) => Promise<void> }>;
 		await slot.props.openFavorite?.("again");
 		expect(favoriteModalSpies.instances).toHaveLength(2);
@@ -317,11 +316,21 @@ describe("dictionary feature", () => {
 		feature.stop();
 	});
 
-	it("keeps sources empty before start and enforces selectedDictionaries eligibility on its selection action", () => {
+	it("keeps sources empty before start and enforces lookup preferences on its selection action and slot", () => {
+		let prefs: {
+			selectedDictionaries?: readonly string[];
+			dictionaryOrder?: readonly string[];
+			openMainShortcut?: string;
+		} = {
+			selectedDictionaries: [],
+			dictionaryOrder: [],
+			openMainShortcut: "Alt+Enter",
+		};
 		const feature = createDictionaryFeature({
 			ai: {} as never,
 			net: {} as never,
 			plugin: {} as never,
+			readLookupPreferences: () => prefs,
 		});
 
 		expect(feature.sources()).toEqual([]);
@@ -334,38 +343,26 @@ describe("dictionary feature", () => {
 		feature.render(fake.host);
 
 		expect(feature.sources()).toEqual([{ id: "dict-1", label: "Dict 1", kind: "dictionary" }]);
-		expect(
-			feature.selectionAction.isEligible({
-				text: "hello",
-				x: 0,
-				y: 0,
-				selectedDictionaries: [],
-			}),
-		).toBe(true);
-		expect(
-			feature.selectionAction.isEligible({
-				text: "hello",
-				x: 0,
-				y: 0,
-				selectedDictionaries: ["dict-1"],
-			}),
-		).toBe(true);
-		expect(
-			feature.selectionAction.isEligible({
-				text: "hello",
-				x: 0,
-				y: 0,
-				selectedDictionaries: ["missing"],
-			}),
-		).toBe(false);
-		expect(
-			feature.selectionAction.isEligible({
-				text: "不是英文句子。",
-				x: 0,
-				y: 0,
-				selectedDictionaries: [],
-			}),
-		).toBe(false);
+		expect(feature.selectionAction.isEligible({ text: "hello", x: 0, y: 0 })).toBe(true);
+		prefs = { ...prefs, selectedDictionaries: ["dict-1"] };
+		expect(feature.selectionAction.isEligible({ text: "hello", x: 0, y: 0 })).toBe(true);
+		prefs = { ...prefs, selectedDictionaries: ["missing"] };
+		expect(feature.selectionAction.isEligible({ text: "hello", x: 0, y: 0 })).toBe(false);
+		expect(feature.selectionAction.isEligible({ text: "不是英文句子。", x: 0, y: 0 })).toBe(
+			false,
+		);
+
+		const renderedSlot = feature.lookupSlot.render({
+			text: "hello",
+			language: "en",
+			theme: "light",
+			onClose: () => {},
+		}) as React.ReactElement<{ openMainShortcut?: string; language?: string; theme?: string }>;
+		expect(renderedSlot.props).toMatchObject({
+			openMainShortcut: "Alt+Enter",
+			language: "en",
+			theme: "light",
+		});
 
 		feature.stop();
 		expect(feature.sources()).toEqual([]);

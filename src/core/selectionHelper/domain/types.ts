@@ -60,7 +60,6 @@ export interface SelectionActionContext {
 	readonly trigger?: "mouse" | "touch" | "webview" | "manual";
 	readonly x: number;
 	readonly y: number;
-	readonly selectedDictionaries?: readonly string[];
 }
 
 export interface SelectionActionBase {
@@ -92,13 +91,11 @@ export interface SelectionDictionarySource {
 }
 
 export interface SelectionSlotProps {
-	word: string;
-	text?: string;
-	onClose: () => void;
-	onHeaderPointerDown?: React.PointerEventHandler<HTMLElement>;
-	selectedDictionaries?: readonly string[];
-	dictionaryOrder?: readonly string[];
-	openMainShortcut?: string;
+	readonly text: string;
+	readonly language: Language;
+	readonly theme: "dark" | "light";
+	readonly onClose: () => void;
+	readonly onHeaderPointerDown?: React.PointerEventHandler<HTMLElement>;
 }
 
 export type SelectionSlotRenderer = (props: SelectionSlotProps) => React.ReactNode;
