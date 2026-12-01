@@ -5,6 +5,7 @@ import {
 	formatLocalDateKey,
 	MAX_STUDY_HISTORY_DAYS,
 	pruneStudyHistory,
+	summarizeStudyHistory,
 } from "../studyHistory";
 
 function makeEntry(date: string, mode: StudyHistoryEntry["mode"] = "study"): StudyHistoryEntry {
@@ -165,6 +166,64 @@ describe("studyHistory", () => {
 			expect(result).toHaveLength(20);
 			expect(result[0]?.date).toBe("2026-08-02");
 			expect(result[result.length - 1]?.date).toBe("2026-08-21");
+		});
+	});
+
+	describe("summarizeStudyHistory", () => {
+		it("returns empty day groups and zero totals when history is empty", () => {
+			expect(summarizeStudyHistory([], new Date("2026-07-08T12:00:00"))).toEqual({
+				dayGroups: [],
+				totals: { duration: 0, cards: 0 },
+			});
+		});
+
+		it("groups entries by date, sorts days descending, sorts within-day entries by timestamp, and tags relative days", () => {
+			const summary = summarizeStudyHistory(
+				[
+					{ ...makeEntry("2026-07-01"), timestamp: 400, cardCount: 4, duration: 40 },
+					{ ...makeEntry("2026-07-07"), timestamp: 300, cardCount: 3, duration: 30 },
+					{ ...makeEntry("2026-07-08"), timestamp: 200, cardCount: 2, duration: 20 },
+					{ ...makeEntry("2026-07-08"), timestamp: 100, cardCount: 1, duration: 10 },
+				],
+				new Date("2026-07-08T12:00:00"),
+			);
+
+			expect(summary.dayGroups.map((group) => group.date)).toEqual([
+				"2026-07-08",
+				"2026-07-07",
+				"2026-07-01",
+			]);
+			expect(summary.dayGroups[0]?.entries.map((entry) => entry.timestamp)).toEqual([
+				100, 200,
+			]);
+			expect(summary.dayGroups[0]).toMatchObject({
+				date: "2026-07-08",
+				month: "07",
+				day: "08",
+				relativeDay: "today",
+				totalDuration: 30,
+				totalCards: 3,
+			});
+			expect(summary.dayGroups[1]).toMatchObject({
+				date: "2026-07-07",
+				month: "07",
+				day: "07",
+				relativeDay: "yesterday",
+				totalDuration: 30,
+				totalCards: 3,
+			});
+			expect(summary.dayGroups[2]).toMatchObject({
+				date: "2026-07-01",
+				month: "07",
+				day: "01",
+				relativeDay: null,
+				totalDuration: 40,
+				totalCards: 4,
+			});
+			expect(summary.totals).toEqual({
+				duration: 100,
+				cards: 10,
+			});
 		});
 	});
 });

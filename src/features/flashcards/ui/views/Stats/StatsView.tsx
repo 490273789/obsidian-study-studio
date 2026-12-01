@@ -18,28 +18,35 @@ import { cls } from "../../../../../core/shared/classNames";
 import type { Language, StudyHistoryEntry } from "../../../../../core/shared/types";
 import { FlashcardHeader } from "../../../../../core/ui/primitives/Header";
 import { StatCards } from "../../../../../core/ui/primitives/StatCards";
-import {
-	buildStudyHistoryPresentationModel,
-	STUDY_HISTORY_MODE_PRESENTATION,
-} from "../../../domain/history/studyHistoryPresentationModel";
+import { summarizeStudyHistory } from "../../../domain/history/studyHistory";
 import { useFlashcardI18n } from "../../../strings/context";
-import { formatCompactDuration } from "../../../strings/index";
+import { formatCompactDuration, type TranslationKey } from "../../../strings/index";
 import styles from "./Stats.module.scss";
 
-const MODE_ICONS: Record<StudyHistoryEntry["mode"], LucideIcon> = {
-	study: GraduationCap,
-	practice: Target,
-	spelling: Keyboard,
-	challenge: Trophy,
-	"word-list": BookOpen,
+interface ModePresentation {
+	readonly icon: LucideIcon;
+	readonly styleClass: string;
+	readonly labelKey: Extract<
+		TranslationKey,
+		| "stats.modeStudy"
+		| "stats.modePractice"
+		| "stats.modeSpelling"
+		| "challenge.title"
+		| "stats.modeList"
+	>;
+}
+
+const MODE_PRESENTATION: Record<StudyHistoryEntry["mode"], ModePresentation> = {
+	study: { icon: GraduationCap, styleClass: styles.modeStudy, labelKey: "stats.modeStudy" },
+	practice: { icon: Target, styleClass: styles.modePractice, labelKey: "stats.modePractice" },
+	spelling: { icon: Keyboard, styleClass: styles.modeSpelling, labelKey: "stats.modeSpelling" },
+	challenge: { icon: Trophy, styleClass: styles.modeChallenge, labelKey: "challenge.title" },
+	"word-list": { icon: BookOpen, styleClass: styles.modeList, labelKey: "stats.modeList" },
 };
 
-const MODE_STYLE_CLASSES: Record<StudyHistoryEntry["mode"], string> = {
-	study: styles.modeStudy,
-	practice: styles.modePractice,
-	spelling: styles.modeSpelling,
-	challenge: styles.modeChallenge,
-	"word-list": styles.modeList,
+const WEEKDAY_FORMATTERS: Record<Language, Intl.DateTimeFormat> = {
+	zh: new Intl.DateTimeFormat("zh-CN", { weekday: "short" }),
+	en: new Intl.DateTimeFormat("en-US", { weekday: "short" }),
 };
 
 interface StatsViewProps {
@@ -47,15 +54,9 @@ interface StatsViewProps {
 	onBack: () => void;
 }
 
-function parseDisplayDate(displayDate: string): { dateText: string; tag: string | null } {
-	const match = displayDate.match(/^(.*?)[（(](.*?)[）)]$/);
-	if (match) {
-		return {
-			dateText: match[1]?.trim() ?? displayDate,
-			tag: match[2]?.trim() ?? null,
-		};
-	}
-	return { dateText: displayDate, tag: null };
+function formatWeekday(dateStr: string, language: Language): string {
+	const formatter = WEEKDAY_FORMATTERS[language] ?? WEEKDAY_FORMATTERS.en;
+	return formatter.format(new Date(`${dateStr}T00:00:00`));
 }
 
 function formatSessionTime(timestamp: number, language: Language): string {
@@ -68,24 +69,20 @@ function formatSessionTime(timestamp: number, language: Language): string {
 	});
 }
 
-function cleanModeLabel(rawLabel: string): string {
-	return rawLabel.replace(/^[^\p{L}\p{N}]+/u, "").trim();
-}
-
 export const StatsView = React.memo(function StatsView({ history, onBack }: StatsViewProps) {
 	const { t, language } = useFlashcardI18n();
-	const presentation = useMemo(
-		() => buildStudyHistoryPresentationModel(history, { language, t }),
-		[history, language, t],
+	const { dayGroups, totals } = useMemo(() => summarizeStudyHistory(history), [history]);
+	const totalDurationLabel = useMemo(
+		() => formatCompactDuration(language, totals.duration),
+		[language, totals.duration],
 	);
-	const { dayGroups, totals } = presentation;
 
 	const statCardItems = useMemo(
 		() => [
 			{
 				key: "duration",
 				icon: Clock3,
-				value: totals.durationLabel,
+				value: totalDurationLabel,
 				label: t("stats.totalDuration"),
 				tone: "purple" as const,
 			},
@@ -111,7 +108,7 @@ export const StatsView = React.memo(function StatsView({ history, onBack }: Stat
 				tone: "orange" as const,
 			},
 		],
-		[dayGroups.length, history.length, t, totals.cards, totals.durationLabel],
+		[dayGroups.length, history.length, t, totalDurationLabel, totals.cards],
 	);
 
 	return (
@@ -136,9 +133,27 @@ export const StatsView = React.memo(function StatsView({ history, onBack }: Stat
 				) : (
 					<div className={styles.timelineSection}>
 						{dayGroups.map(
-							({ date, displayDate, entries, totalDurationLabel, totalCards }) => {
-								const { dateText, tag } = parseDisplayDate(displayDate);
-								const isToday = tag === t("stats.today");
+							({
+								date,
+								month,
+								day,
+								relativeDay,
+								entries,
+								totalDuration,
+								totalCards,
+							}) => {
+								const dateText = t("stats.monthDay", { month, day });
+								const isToday = relativeDay === "today";
+								const tag =
+									relativeDay === "today"
+										? t("stats.today")
+										: relativeDay === "yesterday"
+											? t("stats.yesterday")
+											: formatWeekday(date, language);
+								const dayDurationLabel = formatCompactDuration(
+									language,
+									totalDuration,
+								);
 
 								return (
 									<section key={date} className={styles.dayCard}>
@@ -152,16 +167,14 @@ export const StatsView = React.memo(function StatsView({ history, onBack }: Stat
 												<span className={styles.dayDateText}>
 													{dateText}
 												</span>
-												{tag && (
-													<span
-														className={cls(
-															styles.dayTag,
-															isToday && styles.isToday,
-														)}
-													>
-														{tag}
-													</span>
-												)}
+												<span
+													className={cls(
+														styles.dayTag,
+														isToday && styles.isToday,
+													)}
+												>
+													{tag}
+												</span>
 											</div>
 											<div className={cls("fc-meta", styles.dayMeta)}>
 												<span className="fc-meta__text">
@@ -171,7 +184,7 @@ export const StatsView = React.memo(function StatsView({ history, onBack }: Stat
 												</span>
 												<span className="fc-meta__dot" aria-hidden="true" />
 												<span className="fc-meta__text">
-													{totalDurationLabel}
+													{dayDurationLabel}
 												</span>
 												{totalCards > 0 && (
 													<>
@@ -191,16 +204,11 @@ export const StatsView = React.memo(function StatsView({ history, onBack }: Stat
 
 										<div className={styles.sessionList}>
 											{entries.map((entry) => {
-												const ModeIcon =
-													MODE_ICONS[entry.mode] ?? GraduationCap;
-												const modeStyleClass =
-													MODE_STYLE_CLASSES[entry.mode] ??
-													styles.modeStudy;
-												const rawLabel = t(
-													STUDY_HISTORY_MODE_PRESENTATION[entry.mode]
-														.labelKey,
-												);
-												const modeLabel = cleanModeLabel(rawLabel);
+												const modePresentation =
+													MODE_PRESENTATION[entry.mode] ??
+													MODE_PRESENTATION.study;
+												const ModeIcon = modePresentation.icon;
+												const modeLabel = t(modePresentation.labelKey);
 												const deckTitle =
 													entry.mode === "challenge"
 														? t("challenge.title")
@@ -219,7 +227,7 @@ export const StatsView = React.memo(function StatsView({ history, onBack }: Stat
 															<span
 																className={cls(
 																	styles.modeBadge,
-																	modeStyleClass,
+																	modePresentation.styleClass,
 																)}
 															>
 																<ModeIcon

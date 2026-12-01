@@ -90,3 +90,77 @@ export function appendStudyHistory(
 	}
 	return pruneStudyHistory(nextHistory, maxDays);
 }
+
+export type StudyHistoryRelativeDay = "today" | "yesterday" | null;
+
+export interface StudyHistoryDaySummary {
+	readonly date: string;
+	readonly month: string;
+	readonly day: string;
+	readonly relativeDay: StudyHistoryRelativeDay;
+	readonly entries: ReadonlyArray<StudyHistoryEntry>;
+	readonly totalDuration: number;
+	readonly totalCards: number;
+}
+
+export interface StudyHistorySummary {
+	readonly dayGroups: ReadonlyArray<StudyHistoryDaySummary>;
+	readonly totals: {
+		readonly duration: number;
+		readonly cards: number;
+	};
+}
+
+/**
+ * Aggregates study history into reverse-chronological day summaries with
+ * within-day entries ordered chronologically and structured relative-day tags.
+ */
+export function summarizeStudyHistory(
+	history: ReadonlyArray<StudyHistoryEntry>,
+	now: Date = new Date(),
+): StudyHistorySummary {
+	const todayStr = formatLocalDateKey(now);
+	const yesterdayStr = formatLocalDateKey(
+		new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1),
+	);
+	const map = new Map<string, StudyHistoryEntry[]>();
+	let totalDurationAll = 0;
+	let totalCardsAll = 0;
+
+	for (const entry of history) {
+		const entries = map.get(entry.date) ?? [];
+		entries.push(entry);
+		map.set(entry.date, entries);
+		totalDurationAll += entry.duration;
+		totalCardsAll += entry.cardCount;
+	}
+
+	const dayGroups: StudyHistoryDaySummary[] = Array.from(map.entries())
+		.sort(([a], [b]) => b.localeCompare(a))
+		.map(([date, entries]) => {
+			const sortedEntries = [...entries].sort((a, b) => a.timestamp - b.timestamp);
+			const parts = date.split("-");
+			const totalDuration = entries.reduce((sum, entry) => sum + entry.duration, 0);
+			const totalCards = entries.reduce((sum, entry) => sum + entry.cardCount, 0);
+			const relativeDay: StudyHistoryRelativeDay =
+				date === todayStr ? "today" : date === yesterdayStr ? "yesterday" : null;
+
+			return {
+				date,
+				month: parts[1] ?? "",
+				day: parts[2] ?? "",
+				relativeDay,
+				entries: sortedEntries,
+				totalDuration,
+				totalCards,
+			};
+		});
+
+	return {
+		dayGroups,
+		totals: {
+			duration: totalDurationAll,
+			cards: totalCardsAll,
+		},
+	};
+}

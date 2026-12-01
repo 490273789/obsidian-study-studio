@@ -18,9 +18,6 @@ vi.mock("../../../strings/context", () => ({
 			if (vars?.month !== undefined && vars?.day !== undefined) {
 				return `${vars.month}月${vars.day}日`;
 			}
-			if (vars?.date !== undefined && vars?.label !== undefined) {
-				return `${vars.date}（${vars.label}）`;
-			}
 			return key;
 		},
 	}),
@@ -36,6 +33,7 @@ vi.mock("../../../../../core/ui/primitives/StatCards", () => ({
 
 type NodeProps = {
 	children?: React.ReactNode;
+	className?: string;
 	title?: string;
 	items?: Array<{ key: string; value: React.ReactNode; label: React.ReactNode }>;
 	onBack?: () => void;
@@ -134,5 +132,66 @@ describe("StatsView", () => {
 		expect(hasDeck1).toBe(true);
 		const hasDeck2 = allElements.some((el) => el.props.children === "FC-Writing");
 		expect(hasDeck2).toBe(true);
+	});
+
+	it("renders today, yesterday, localized weekday tags, and challenge mode without regex parsing", () => {
+		vi.useFakeTimers();
+		vi.setSystemTime(new Date("2026-07-08T12:00:00"));
+		try {
+			const olderWeekday = new Intl.DateTimeFormat("zh-CN", { weekday: "short" }).format(
+				new Date("2026-07-01T00:00:00"),
+			);
+			const history: StudyHistoryEntry[] = [
+				{
+					date: "2026-07-08",
+					timestamp: new Date("2026-07-08T09:00:00").getTime(),
+					mode: "challenge",
+					deckId: "challenge",
+					deckName: "Ignored Deck",
+					cardCount: 12,
+					duration: 90,
+				},
+				{
+					date: "2026-07-07",
+					timestamp: new Date("2026-07-07T09:00:00").getTime(),
+					mode: "study",
+					deckId: "deck-y",
+					deckName: "Yesterday Deck",
+					cardCount: 8,
+					duration: 45,
+				},
+				{
+					date: "2026-07-01",
+					timestamp: new Date("2026-07-01T09:00:00").getTime(),
+					mode: "word-list",
+					deckId: "deck-old",
+					deckName: "Older Deck",
+					cardCount: 0,
+					duration: 30,
+				},
+			];
+
+			const tree = render(StatsView, { history, onBack: vi.fn() });
+			const allElements = elements(tree);
+
+			expect(allElements.some((el) => el.props.children === "07月08日")).toBe(true);
+			expect(
+				allElements.some(
+					(el) =>
+						el.props.children === "stats.today" &&
+						Boolean(el.props.className?.includes("isToday")),
+				),
+			).toBe(true);
+			expect(allElements.some((el) => el.props.children === "07月07日")).toBe(true);
+			expect(allElements.some((el) => el.props.children === "stats.yesterday")).toBe(true);
+			expect(allElements.some((el) => el.props.children === "07月01日")).toBe(true);
+			expect(allElements.some((el) => el.props.children === olderWeekday)).toBe(true);
+			expect(
+				allElements.filter((el) => el.props.children === "challenge.title").length,
+			).toBeGreaterThanOrEqual(2);
+			expect(allElements.some((el) => el.props.children === "Ignored Deck")).toBe(false);
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });
