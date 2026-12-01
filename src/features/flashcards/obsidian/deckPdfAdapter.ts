@@ -1,3 +1,6 @@
+import { Component, MarkdownRenderer, type App } from "obsidian";
+import type { DeckPdfPort } from "../domain/decks/deckPdfExporter";
+
 interface ElectronSaveDialogResult {
 	canceled: boolean;
 	filePath?: string;
@@ -27,7 +30,7 @@ interface ElectronWebContents {
 	}): Promise<Uint8Array>;
 }
 
-export interface ElectronBrowserWindow {
+interface ElectronBrowserWindow {
 	webContents: ElectronWebContents;
 	loadFile(filePath: string): Promise<void>;
 	isDestroyed(): boolean;
@@ -58,7 +61,7 @@ interface ObsidianDesktopWindow extends Window {
 	require?: (id: string) => unknown;
 }
 
-export interface DesktopPdfRuntime {
+interface DesktopPdfRuntime {
 	browserWindow: ElectronBrowserWindow;
 	dialog: ElectronDialog;
 	createBackgroundWindow: () => ElectronBrowserWindow;
@@ -68,36 +71,16 @@ export interface DesktopPdfRuntime {
 	writeFile: (filePath: string, data: string | Uint8Array) => Promise<void>;
 }
 
-interface DesktopPdfGlobals {
-	readonly browserWindow: ElectronBrowserWindow;
-	readonly dialog: ElectronDialog;
-	readonly BrowserWindow: ElectronBrowserWindowConstructor;
-	readonly requireModule: (id: string) => unknown;
-}
-
-/** Resolves the Electron handles the desktop PDF export needs, or null outside the desktop app. */
-function resolveDesktopPdfGlobals(document: Document): DesktopPdfGlobals | null {
-	const desktopWindow = document.defaultView as ObsidianDesktopWindow | null;
+function getDesktopPdfRuntime(sourceDocument: Document): DesktopPdfRuntime {
+	const desktopWindow = sourceDocument.defaultView as ObsidianDesktopWindow | null;
 	const remote = desktopWindow?.electron?.remote;
 	const browserWindow = desktopWindow?.electronWindow ?? remote?.getCurrentWindow?.();
 	const dialog = remote?.dialog;
 	const BrowserWindow = remote?.BrowserWindow;
 	const requireModule = desktopWindow?.require;
-	return browserWindow && dialog && BrowserWindow && requireModule
-		? { browserWindow, dialog, BrowserWindow, requireModule }
-		: null;
-}
-
-export function isDesktopPdfExportSupported(document: Document = activeDocument): boolean {
-	return resolveDesktopPdfGlobals(document) !== null;
-}
-
-export function getDesktopPdfRuntime(document: Document = activeDocument): DesktopPdfRuntime {
-	const globals = resolveDesktopPdfGlobals(document);
-	if (!globals) {
+	if (!browserWindow || !dialog || !BrowserWindow || !requireModule) {
 		throw new Error("The Obsidian desktop PDF runtime is unavailable");
 	}
-	const { browserWindow, dialog, BrowserWindow, requireModule } = globals;
 
 	const fileSystem = requireModule("node:fs/promises") as {
 		mkdtemp: (prefix: string) => Promise<string>;
@@ -132,17 +115,7 @@ export function getDesktopPdfRuntime(document: Document = activeDocument): Deskt
 	};
 }
 
-export async function yieldToUi(sourceWindow: Window | null): Promise<void> {
-	if (!sourceWindow) {
-		await Promise.resolve();
-		return;
-	}
-	await new Promise<void>((resolve) => {
-		sourceWindow.setTimeout(resolve, 0);
-	});
-}
-
-export async function waitForPrintAssets(browserWindow: ElectronBrowserWindow): Promise<void> {
+async function waitForPrintAssets(browserWindow: ElectronBrowserWindow): Promise<void> {
 	await browserWindow.webContents.executeJavaScript(
 		`(async () => {
 			const pendingImages = Array.from(document.images).filter((image) => !image.complete);
@@ -164,4 +137,103 @@ export async function waitForPrintAssets(browserWindow: ElectronBrowserWindow): 
 			);
 		})()`,
 	);
+}
+
+/**
+ * Obsidian + Electron adapter for desktop deck PDF export.
+ * Loads Node/Electron handles dynamically so mobile plugin loading remains safe.
+ */
+export function createObsidianDeckPdfPort(
+	app: App,
+	sourceDocument: Document = activeDocument,
+): DeckPdfPort {
+	let runtime: DesktopPdfRuntime | null = null;
+	let component: Component | null = null;
+
+	const getRuntime = (): DesktopPdfRuntime => {
+		runtime ??= getDesktopPdfRuntime(sourceDocument);
+		return runtime;
+	};
+
+	const getComponent = (): Component => {
+		if (!component) {
+			component = new Component();
+			component.load();
+		}
+		return component;
+	};
+
+	return {
+		async chooseSavePath({ title, defaultFileName }) {
+			const desktopRuntime = getRuntime();
+			const result = await desktopRuntime.dialog.showSaveDialog(
+				desktopRuntime.browserWindow,
+				{
+					title,
+					defaultPath: defaultFileName,
+					filters: [{ name: "PDF", extensions: ["pdf"] }],
+					properties: ["createDirectory", "showOverwriteConfirmation"],
+				},
+			);
+			return result.canceled || !result.filePath ? null : result.filePath;
+		},
+
+		getBaseUri: () => sourceDocument.baseURI,
+
+		async renderMarkdown(markdown, sourcePath) {
+			const container = sourceDocument.createElement("div");
+			try {
+				await MarkdownRenderer.render(app, markdown, container, sourcePath, getComponent());
+				return container.innerHTML;
+			} finally {
+				container.remove();
+			}
+		},
+
+		yieldToUi() {
+			const sourceWindow = sourceDocument.defaultView;
+			if (!sourceWindow) return Promise.resolve();
+			return new Promise<void>((resolve) => {
+				sourceWindow.setTimeout(resolve, 0);
+			});
+		},
+
+		async printHtmlToPdf(html, targetFilePath) {
+			const desktopRuntime = getRuntime();
+			let pdfWindow: ElectronBrowserWindow | null = null;
+			let temporaryDirectory: string | null = null;
+			try {
+				temporaryDirectory = await desktopRuntime.createTemporaryDirectory();
+				const htmlFilePath = desktopRuntime.joinPath(temporaryDirectory, "deck.html");
+				await desktopRuntime.writeFile(htmlFilePath, html);
+
+				pdfWindow = desktopRuntime.createBackgroundWindow();
+				pdfWindow.webContents.setBackgroundThrottling(false);
+				await pdfWindow.loadFile(htmlFilePath);
+				await waitForPrintAssets(pdfWindow);
+				const pdfData = await pdfWindow.webContents.printToPDF({
+					displayHeaderFooter: false,
+					landscape: false,
+					pageSize: "A4",
+					preferCSSPageSize: true,
+					printBackground: true,
+				});
+				await desktopRuntime.writeFile(targetFilePath, pdfData);
+			} finally {
+				if (pdfWindow && !pdfWindow.isDestroyed()) {
+					pdfWindow.destroy();
+				}
+				if (temporaryDirectory) {
+					await desktopRuntime
+						.removeTemporaryDirectory(temporaryDirectory)
+						.catch(() => undefined);
+				}
+			}
+		},
+
+		dispose() {
+			component?.unload();
+			component = null;
+		},
+	};
 }

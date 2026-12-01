@@ -18,6 +18,7 @@ import {
 	type DeckHomeSettingsPatch,
 } from "./domain/decks/deckHome";
 import { exportDeckToPdf } from "./domain/decks/deckPdfExporter";
+import { createObsidianDeckPdfPort } from "./obsidian/deckPdfAdapter";
 import {
 	createCardIdentityContinuity,
 	type CardIdentityContinuity,
@@ -349,7 +350,6 @@ export function createFlashcardFeature(deps: FlashcardFeatureDeps) {
 							throw new Error(t(host)("notice.pdfExportDesktopOnly"));
 						}
 						return exportDeckToPdf(
-							host.app,
 							deck,
 							{
 								frontColumn: t(host)("common.cardFront"),
@@ -357,6 +357,7 @@ export function createFlashcardFeature(deps: FlashcardFeatureDeps) {
 								cardCount: (count) => t(host)("pdf.cardCount", { count }),
 								saveDialogTitle: t(host)("pdf.saveDialogTitle"),
 							},
+							createObsidianDeckPdfPort(host.app),
 							{ onProgress },
 						);
 					},

@@ -1,150 +1,178 @@
 import { createEmptyCard } from "ts-fsrs";
-import { describe, expect, it, vi, beforeEach } from "vite-plus/test";
-import type { App } from "obsidian";
+import { describe, expect, it, vi } from "vite-plus/test";
 import type { Deck } from "../../../../../core/shared/types";
-import type { DesktopPdfRuntime, ElectronBrowserWindow } from "../deckPdfDesktopRuntime";
-import { exportDeckToPdf, type DeckPdfExportProgress } from "../deckPdfExporter";
+import {
+	DECK_PDF_PRINT_STYLES,
+	exportDeckToPdf,
+	type DeckPdfExportLabels,
+	type DeckPdfExportProgress,
+	type DeckPdfPort,
+} from "../deckPdfExporter";
 
-vi.mock("obsidian", () => ({
-	Component: class {
-		load() {}
-		unload() {}
-	},
-	MarkdownRenderer: {
-		render: vi.fn().mockResolvedValue(undefined),
-	},
-}));
-
-function makeDeck(): Deck {
+function makeDeck(overrides: Partial<Deck> = {}, cardCount = 2): Deck {
+	const cards = Array.from({ length: cardCount }, (_, index) => ({
+		id: `card-${index + 1}`,
+		front: `## front-${index + 1}`,
+		back: `back-${index + 1}`,
+		explanation: `explanation-${index + 1}-excluded`,
+		fsrsCard: createEmptyCard(),
+		sourceFile: "cards/词汇.md",
+		indexInFile: index,
+	}));
 	return {
 		id: "cards/词汇.md",
 		name: "英语词汇",
 		filePath: "cards/词汇.md",
 		tag: "#英语",
-		cards: [
-			{
-				id: "card-1",
-				front: "apple",
-				back: "苹果",
-				fsrsCard: createEmptyCard(),
-				sourceFile: "cards/词汇.md",
-				indexInFile: 0,
-			},
-			{
-				id: "card-2",
-				front: "banana",
-				back: "香蕉",
-				fsrsCard: createEmptyCard(),
-				sourceFile: "cards/词汇.md",
-				indexInFile: 1,
-			},
-		],
+		cards,
 		studyCount: 0,
 		lastStudied: null,
+		...overrides,
 	};
 }
 
-const mockLabels = {
-	frontColumn: "正面",
+const labels: DeckPdfExportLabels = {
+	frontColumn: "正面 & <Front>",
 	backColumn: "背面",
-	cardCount: (n: number) => `共 ${n} 张`,
+	cardCount: (count) => `共 ${count} 张`,
 	saveDialogTitle: "导出 PDF",
 };
 
+function createMemoryPort(
+	options: {
+		selectedPath?: string | null;
+		baseUri?: string;
+		onPrint?: (html: string, targetFilePath: string) => Promise<void> | void;
+	} = {},
+) {
+	const renderedInputs: Array<{ markdown: string; sourcePath: string }> = [];
+	const printed: Array<{ html: string; targetFilePath: string }> = [];
+	const chooseCalls: Array<{ title: string; defaultFileName: string }> = [];
+	let yields = 0;
+	let disposed = 0;
+
+	const port: DeckPdfPort = {
+		async chooseSavePath(request) {
+			chooseCalls.push(request);
+			return options.selectedPath === undefined ? "/saved/deck.pdf" : options.selectedPath;
+		},
+		getBaseUri: () => options.baseUri ?? 'app://obsidian/"vault"/',
+		async renderMarkdown(markdown, sourcePath) {
+			renderedInputs.push({ markdown, sourcePath });
+			return `<p>${markdown}</p>`;
+		},
+		async yieldToUi() {
+			yields += 1;
+		},
+		async printHtmlToPdf(html, targetFilePath) {
+			printed.push({ html, targetFilePath });
+			await options.onPrint?.(html, targetFilePath);
+		},
+		dispose() {
+			disposed += 1;
+		},
+	};
+
+	return {
+		port,
+		renderedInputs,
+		printed,
+		chooseCalls,
+		getYields: () => yields,
+		getDisposed: () => disposed,
+	};
+}
+
 describe("exportDeckToPdf", () => {
-	function makeMockRuntime(overrides: Partial<DesktopPdfRuntime> = {}) {
-		let isDestroyed = false;
-		const writtenFiles: Record<string, string | Uint8Array> = {};
-		const removedDirs: string[] = [];
+	it("returns cancelled when no save path is chosen without rendering or reporting progress", async () => {
+		const memory = createMemoryPort({ selectedPath: null });
+		const onProgress = vi.fn();
 
-		const mockWindow: ElectronBrowserWindow = {
-			webContents: {
-				executeJavaScript: vi.fn().mockResolvedValue(undefined),
-				setBackgroundThrottling: vi.fn(),
-				printToPDF: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3])),
-			},
-			loadFile: vi.fn().mockResolvedValue(undefined),
-			isDestroyed: () => isDestroyed,
-			destroy: () => {
-				isDestroyed = true;
-			},
-		};
-
-		const runtime: DesktopPdfRuntime = {
-			browserWindow: mockWindow,
-			dialog: {
-				showSaveDialog: vi.fn().mockResolvedValue({
-					canceled: false,
-					filePath: "/saved/deck.pdf",
-				}),
-			},
-			createBackgroundWindow: vi.fn().mockReturnValue(mockWindow),
-			createTemporaryDirectory: vi.fn().mockResolvedValue("/tmp/test-dir"),
-			joinPath: (...parts) => parts.join("/"),
-			removeTemporaryDirectory: vi.fn().mockImplementation(async (dir) => {
-				removedDirs.push(dir);
-			}),
-			writeFile: vi.fn().mockImplementation(async (path, data) => {
-				writtenFiles[path] = data;
-			}),
-			...overrides,
-		};
-
-		return { runtime, mockWindow, writtenFiles, removedDirs };
-	}
-
-	beforeEach(() => {
-		// Mock global activeDocument for document.createElement in test environment
-		if (typeof (globalThis as any).activeDocument === "undefined") {
-			const fakeDoc = {
-				baseURI: "app://obsidian/",
-				defaultView: null,
-				createElement: (tag: string) => {
-					const el: any = {
-						tagName: tag,
-						className: "",
-						textContent: "",
-						children: [],
-						appendChild: (child: any) => el.children.push(child),
-						remove: vi.fn(),
-						ownerDocument: null,
-					};
-					el.ownerDocument = fakeDoc;
-					return el;
-				},
-			};
-			(globalThis as any).activeDocument = fakeDoc;
-		}
-	});
-
-	it("returns cancelled when user cancels the save dialog", async () => {
-		const { runtime } = makeMockRuntime({
-			dialog: {
-				showSaveDialog: vi.fn().mockResolvedValue({ canceled: true }),
-			},
-		});
-
-		const result = await exportDeckToPdf({} as App, makeDeck(), mockLabels, {
-			runtime,
-		});
+		const result = await exportDeckToPdf(makeDeck(), labels, memory.port, { onProgress });
 
 		expect(result).toEqual({ kind: "cancelled" });
-		expect(runtime.createTemporaryDirectory).not.toHaveBeenCalled();
+		expect(onProgress).not.toHaveBeenCalled();
+		expect(memory.renderedInputs).toHaveLength(0);
+		expect(memory.printed).toHaveLength(0);
+		expect(memory.getDisposed()).toBe(0);
 	});
 
-	it("executes the full export pipeline, reports progress, and cleans up temp resources", async () => {
-		const { runtime, mockWindow, writtenFiles, removedDirs } = makeMockRuntime();
-		const progressUpdates: DeckPdfExportProgress[] = [];
+	it("sanitizes unsafe deck names for default save filenames and preserves or appends .pdf", async () => {
+		for (const [deckName, expectedDefault] of [
+			[" 英语/词汇:*? ", "英语-词汇---.pdf"],
+			["...", "flashcards.pdf"],
+			["", "flashcards.pdf"],
+		] as const) {
+			const memory = createMemoryPort({ selectedPath: "/Users/test/英语词汇" });
+			const result = await exportDeckToPdf(makeDeck({ name: deckName }), labels, memory.port);
+			expect(memory.chooseCalls[0]?.defaultFileName).toBe(expectedDefault);
+			expect(result).toEqual({ kind: "saved", filePath: "/Users/test/英语词汇.pdf" });
+		}
 
-		const result = await exportDeckToPdf({} as App, makeDeck(), mockLabels, {
-			runtime,
-			onProgress: (p) => progressUpdates.push(p),
+		const upperCase = createMemoryPort({ selectedPath: "/Users/test/英语词汇.PDF" });
+		expect(await exportDeckToPdf(makeDeck(), labels, upperCase.port)).toEqual({
+			kind: "saved",
+			filePath: "/Users/test/英语词汇.PDF",
 		});
+	});
+
+	it("renders only front and back, escapes metadata, embeds styles, and prints HTML", async () => {
+		const memory = createMemoryPort();
+		const deck = makeDeck({ name: '<script>"Deck"&Name</script>' });
+
+		const result = await exportDeckToPdf(deck, labels, memory.port);
 
 		expect(result).toEqual({ kind: "saved", filePath: "/saved/deck.pdf" });
-		expect(writtenFiles["/saved/deck.pdf"]).toEqual(new Uint8Array([1, 2, 3]));
-		expect(mockWindow.isDestroyed()).toBe(true);
-		expect(removedDirs).toContain("/tmp/test-dir");
-		expect(progressUpdates.length).toBeGreaterThan(0);
+		expect(memory.renderedInputs).toEqual([
+			{ markdown: "## front-1", sourcePath: "cards/词汇.md" },
+			{ markdown: "back-1", sourcePath: "cards/词汇.md" },
+			{ markdown: "## front-2", sourcePath: "cards/词汇.md" },
+			{ markdown: "back-2", sourcePath: "cards/词汇.md" },
+		]);
+
+		const html = memory.printed[0]?.html ?? "";
+		expect(html).toContain(
+			"<title>&lt;script&gt;&quot;Deck&quot;&amp;Name&lt;/script&gt;</title>",
+		);
+		expect(html).toContain('<base href="app://obsidian/&quot;vault&quot;/">');
+		expect(html).toContain(DECK_PDF_PRINT_STYLES);
+		expect(html).toContain(
+			'<h1 class="flashcard-pdf-title">&lt;script&gt;&quot;Deck&quot;&amp;Name&lt;/script&gt;</h1>',
+		);
+		expect(html).toContain('<th scope="col">正面 &amp; &lt;Front&gt;</th>');
+		expect(html).toContain('<div class="flashcard-pdf-content"><p>## front-1</p></div>');
+		expect(html).toContain('<div class="flashcard-pdf-content"><p>back-2</p></div>');
+		expect(html).not.toContain("explanation-1-excluded");
+		expect(memory.getDisposed()).toBe(1);
+	});
+
+	it("reports batched rendering progress every 12 cards and generating phase", async () => {
+		const memory = createMemoryPort();
+		const progress: DeckPdfExportProgress[] = [];
+
+		await exportDeckToPdf(makeDeck({}, 15), labels, memory.port, {
+			onProgress: (item) => progress.push(item),
+		});
+
+		expect(progress).toEqual([
+			{ phase: "rendering", completed: 0, total: 15 },
+			{ phase: "rendering", completed: 12, total: 15 },
+			{ phase: "rendering", completed: 15, total: 15 },
+			{ phase: "generating", completed: 15, total: 15 },
+		]);
+		expect(memory.getYields()).toBe(4);
+	});
+
+	it("disposes the port in finally when printing fails", async () => {
+		const memory = createMemoryPort({
+			onPrint: () => {
+				throw new Error("Print failed");
+			},
+		});
+
+		await expect(exportDeckToPdf(makeDeck(), labels, memory.port)).rejects.toThrow(
+			"Print failed",
+		);
+		expect(memory.getDisposed()).toBe(1);
 	});
 });
