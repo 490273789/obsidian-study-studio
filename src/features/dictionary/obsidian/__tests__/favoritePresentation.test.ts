@@ -2,6 +2,12 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { DictionaryFavoriteSession } from "../../domain/favoriteSession";
 import { FavoriteCategoryManager } from "../../domain/favorite-categories";
 import { normalizeDictionarySettings } from "../../domain/configuration";
+import type {
+	AiGenerateRequest,
+	AiService,
+	AiTextResult,
+	LlmEngineConfig,
+} from "../../../../core/ai";
 import type { FavoriteGeneratedDraft } from "../../domain/favorite-ai";
 import type { StoredDictionaryFavorite } from "../../domain/favorite-file";
 import type { DictionaryFavoriteOpenMode, DictionarySettingsStore } from "../../domain/types";
@@ -17,7 +23,16 @@ function deferred<T>() {
 	return { promise, resolve, reject };
 }
 
-const generated: FavoriteGeneratedDraft = { meaning: "生成释义", note: "生成笔记" };
+const generatedJson = JSON.stringify({
+	definitions: [{ partOfSpeech: "n.", meanings: ["生成释义"] }],
+	phonetic: "test",
+	morphology: [],
+	example: { sentence: "An example sentence.", translation: "生成笔记" },
+});
+const generated: FavoriteGeneratedDraft = {
+	meaning: "n. 生成释义",
+	note: "/test/\n\nAn example sentence.\n生成笔记",
+};
 
 function setup() {
 	const settings = normalizeDictionarySettings({
@@ -39,13 +54,34 @@ function setup() {
 			return true;
 		}),
 	} as unknown as DictionarySettingsStore;
-	const generate = vi.fn(
-		async (_word: string, _config: string, _signal: AbortSignal) => generated,
-	);
+	const generate = vi.fn(async (_request: AiGenerateRequest): Promise<AiTextResult> => ({
+		text: generatedJson,
+		configId: "favorite",
+		model: "deepseek-chat",
+	}));
+	const llmEngine: LlmEngineConfig = {
+		id: "favorite",
+		kind: "llm",
+		name: "Favorite LLM",
+		provider: "deepseek",
+		baseUrl: "https://api.deepseek.com",
+		secretId: "sec",
+		model: "deepseek-chat",
+	};
+	const ai: Pick<AiService, "getSnapshot" | "generate" | "subscribe"> = {
+		getSnapshot: () => ({
+			settings: { engines: [llmEngine], defaults: { llm: null, asr: null } },
+			models: {},
+			loadingModels: [],
+			testing: [],
+		}),
+		generate,
+		subscribe: () => () => undefined,
+	};
 	const categories = new FavoriteCategoryManager(store, file);
 	const controller = new DictionaryFavoriteSession(categories, file, {
-		generator: { generate },
-		engineKey: () => "connection",
+		ai,
+		configId: () => settings.favoriteAiConfigId,
 		language: () => "zh",
 	});
 	const unsubscribe = vi.fn();
@@ -189,13 +225,13 @@ describe("favorite presentation collaboration", () => {
 	it("aborts AI on the last modal close and ignores its late completion", async () => {
 		const h = setup();
 		await h.presentation.open("apple");
-		const pending = deferred<FavoriteGeneratedDraft>();
+		const pending = deferred<AiTextResult>();
 		h.generate.mockReturnValueOnce(pending.promise);
 		const request = h.controller.generateAi();
-		const signal = h.generate.mock.calls[0]![2];
+		const signal = h.generate.mock.calls[0]![0].signal!;
 		h.modals[0]!.close();
 		expect(signal.aborted).toBe(true);
-		pending.resolve(generated);
+		pending.resolve({ text: generatedJson, configId: "favorite", model: "deepseek-chat" });
 		await request;
 		expect(h.controller.getSnapshot()).toMatchObject({ word: "", meaning: "", status: "idle" });
 		expect(h.file.save).not.toHaveBeenCalled();
@@ -205,13 +241,13 @@ describe("favorite presentation collaboration", () => {
 		const h = setup();
 		h.setSidebarVisible(true);
 		await h.presentation.open("apple");
-		const pending = deferred<FavoriteGeneratedDraft>();
+		const pending = deferred<AiTextResult>();
 		h.generate.mockReturnValueOnce(pending.promise);
 		const request = h.controller.generateAi();
 		h.closeSidebar();
 		await Promise.resolve();
-		expect(h.generate.mock.calls[0]![2].aborted).toBe(false);
-		pending.resolve(generated);
+		expect(h.generate.mock.calls[0]![0].signal!.aborted).toBe(false);
+		pending.resolve({ text: generatedJson, configId: "favorite", model: "deepseek-chat" });
 		await request;
 		expect(h.modals[0]!.read()).toMatchObject({ word: "apple", ...generated });
 		expect(h.modals[0]!.visible).toBe(true);
@@ -417,14 +453,14 @@ describe("favorite presentation collaboration", () => {
 		const h = setup();
 		h.setMode("sidebar");
 		await h.presentation.open("apple");
-		const pending = deferred<FavoriteGeneratedDraft>();
+		const pending = deferred<AiTextResult>();
 		h.generate.mockReturnValueOnce(pending.promise);
 		const request = h.controller.generateAi();
 		h.closeSidebar();
 		expect(h.hasHostLeaf()).toBe(true);
-		expect(h.generate.mock.calls[0]![2].aborted).toBe(true);
+		expect(h.generate.mock.calls[0]![0].signal!.aborted).toBe(true);
 		expect(h.controller.getSnapshot()).toMatchObject({ word: "", meaning: "", status: "idle" });
-		pending.resolve(generated);
+		pending.resolve({ text: generatedJson, configId: "favorite", model: "deepseek-chat" });
 		await request;
 		expect(h.controller.getSnapshot().meaning).toBe("");
 	});

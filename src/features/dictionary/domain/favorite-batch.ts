@@ -1,6 +1,11 @@
-import { aiFailureCode } from "../../../core/ai";
+import { aiFailureCode, type AiService } from "../../../core/ai";
 import { DICTIONARY_QUERY_MAX_LENGTH, normalizeDictionaryQuery } from "./configuration";
-import { isFavoriteAiWord, type FavoriteDraftGenerator } from "./favorite-ai";
+import {
+	findFavoriteLlmEngine,
+	generateFavoriteDraft,
+	isFavoriteAiWord,
+	type FavoriteGeneratedDraft,
+} from "./favorite-ai";
 import { FavoriteCategoryError, type FavoriteCategoryManager } from "./favorite-categories";
 import {
 	FavoriteBatchError,
@@ -92,8 +97,7 @@ export interface FavoriteBatchOptions {
 		DictionaryFavoriteStore,
 		"inspect" | "saveNew" | "open" | "wordListSuggestions" | "readWordList"
 	>;
-	readonly generator: FavoriteDraftGenerator;
-	readonly hasAiConfig: (id: string) => boolean;
+	readonly ai: Pick<AiService, "getSnapshot" | "generate">;
 }
 
 /** One modal's sequential batch; the category lease spans generation and writes. */
@@ -165,7 +169,7 @@ export class FavoriteBatchController {
 			if (!path) throw new FavoriteBatchError("source-missing");
 			if (path.toLocaleLowerCase() === targetPath.toLocaleLowerCase())
 				throw new FavoriteBatchError("same-file");
-			if (!configId || !this.options.hasAiConfig(configId)) {
+			if (!configId || !findFavoriteLlmEngine(this.options.ai, configId)) {
 				reason = "ai-config-required";
 				return;
 			}
@@ -195,13 +199,14 @@ export class FavoriteBatchController {
 						});
 						continue;
 					}
-					if (!this.options.hasAiConfig(configId)) {
+					if (!findFavoriteLlmEngine(this.options.ai, configId)) {
 						reason = "ai-config-required";
 						break;
 					}
-					let draft: Awaited<ReturnType<FavoriteDraftGenerator["generate"]>>;
+					let draft: FavoriteGeneratedDraft;
 					try {
-						draft = await this.options.generator.generate(
+						draft = await generateFavoriteDraft(
+							this.options.ai,
 							line.word,
 							configId,
 							job.signal,

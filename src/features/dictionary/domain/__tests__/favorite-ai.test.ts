@@ -1,10 +1,5 @@
-import { describe, expect, it, vi } from "vite-plus/test";
-import {
-	createFavoriteDraftGenerator,
-	isFavoriteAiWord,
-	parseFavoriteAiDraft,
-} from "../favorite-ai";
-import type { AiService } from "../../../../core/ai";
+import { describe, expect, it } from "vite-plus/test";
+import { isFavoriteAiWord, parseFavoriteAiDraft } from "../favorite-ai";
 
 function response(overrides: Record<string, unknown> = {}): string {
 	return JSON.stringify({
@@ -93,30 +88,5 @@ describe("favorite AI draft", () => {
 		response({ example: { sentence: "x".repeat(16001), translation: "中文" } }),
 	])("rejects invalid, incomplete, unsafe or oversized responses", (text) => {
 		expect(() => parseFavoriteAiDraft(text, "exchange")).toThrow("invalid-response");
-	});
-	it("sends only the word with an explicit selected configuration and cancellation", async () => {
-		const generate = vi.fn(async () => ({ text: response() }));
-		const generator = createFavoriteDraftGenerator({ generate } as unknown as Pick<
-			AiService,
-			"generate"
-		>);
-		const signal = new AbortController().signal;
-		await generator.generate("exchange", "favorite-engine", signal);
-		expect(generate).toHaveBeenCalledWith(
-			expect.objectContaining({
-				configId: "favorite-engine",
-				signal,
-				jsonMode: true,
-				thinkingEnabled: false,
-				messages: [
-					expect.objectContaining({ role: "system" }),
-					{ role: "user", text: "exchange" },
-				],
-			}),
-		);
-		await expect(generator.generate("exchange", "", signal)).rejects.toThrow(
-			"config-not-found",
-		);
-		expect(generate).toHaveBeenCalledTimes(1);
 	});
 });

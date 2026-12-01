@@ -7,7 +7,7 @@ import { CambridgeDictionarySource } from "./cambridge";
 import { CompiledDictionarySource } from "./compiled-source";
 import { SharedDictionaryQueryWorker } from "./sharedQueryWorker";
 import { createDictionaryQuerySession, type DictionaryQuerySession } from "./querySession";
-import { createFavoriteDraftGenerator, type FavoriteDraftGenerator } from "./favorite-ai";
+import { findFavoriteLlmEngine } from "./favorite-ai";
 import { FavoriteBatchController } from "./favorite-batch";
 import { DictionaryFavoriteSession } from "./favoriteSession";
 import { FavoriteCategoryManager } from "./favorite-categories";
@@ -55,11 +55,9 @@ export class DictionaryRuntime {
 
 	private readonly options: DictionaryRuntimeOptions;
 	private readonly favoriteStore: DictionaryFavoriteStore;
-	private readonly favoriteGenerator: FavoriteDraftGenerator;
 	private readonly localSources = new Map<string, CompiledDictionarySource>();
 	private readonly queryWorker = new SharedDictionaryQueryWorker();
 	private disposed = false;
-	private readonly unsubscribeFavoriteAi: () => void;
 
 	constructor(options: DictionaryRuntimeOptions) {
 		this.options = options;
@@ -67,21 +65,14 @@ export class DictionaryRuntime {
 		this.settings = options.settings;
 		this.dictionaryRoot = `${options.app.vault.configDir}/plugins/${options.plugin.manifest.id}/dictionaries`;
 		this.favoriteStore = options.favoriteStore ?? createMemoryDictionaryFavoriteStore();
-		this.favoriteGenerator = createFavoriteDraftGenerator(options.ai);
 		this.categories = new FavoriteCategoryManager(options.settings, this.favoriteStore, () =>
 			this.applySettings(),
 		);
 		this.favorites = new DictionaryFavoriteSession(this.categories, this.favoriteStore, {
-			generator: this.favoriteGenerator,
-			language: options.language,
+			ai: options.ai,
 			configId: () => options.settings.getDictionarySettings().favoriteAiConfigId,
-			engineKey: () => {
-				const id = options.settings.getDictionarySettings().favoriteAiConfigId;
-				const engine = this.findLlmEngine(id);
-				return engine ? JSON.stringify(engine) : null;
-			},
+			language: options.language,
 		});
-		this.unsubscribeFavoriteAi = options.ai.subscribe(() => this.favorites.refreshSettings());
 		this.query = createDictionaryQuerySession({
 			settings: options.settings,
 			resolveSource: (source) => this.resolveSource(source),
@@ -100,14 +91,13 @@ export class DictionaryRuntime {
 		this.applySettings();
 	}
 
-	/** Creates a batch favorite controller sharing this runtime's store, generator, and category lock. */
+	/** Creates a batch favorite controller sharing this runtime's store, AI service, and category lock. */
 	createFavoriteBatch(): FavoriteBatchController {
 		return new FavoriteBatchController({
 			categories: this.categories,
 			settings: this.settings,
 			store: this.favoriteStore,
-			generator: this.favoriteGenerator,
-			hasAiConfig: (id) => this.findLlmEngine(id) !== null,
+			ai: this.options.ai,
 		});
 	}
 
@@ -214,25 +204,16 @@ export class DictionaryRuntime {
 		this.queryWorker.dispose();
 		this.administration.cancelActiveOperations();
 		this.query.dispose();
-		this.unsubscribeFavoriteAi();
 		this.favorites.dispose();
-	}
-
-	private findLlmEngine(configId: string | null) {
-		if (!configId) return null;
-		return (
-			this.options.ai
-				.getSnapshot()
-				.settings.engines.find(
-					(candidate) => candidate.id === configId && candidate.kind === "llm",
-				) ?? null
-		);
 	}
 
 	private aiEngineInfo(): { readonly configId: string | null; readonly name: string | null } {
 		const configId = this.options.settings.getDictionarySettings().ai.configId;
 		if (!configId) return { configId: null, name: null };
-		return { configId, name: this.findLlmEngine(configId)?.name ?? null };
+		return {
+			configId,
+			name: findFavoriteLlmEngine(this.options.ai, configId)?.name ?? null,
+		};
 	}
 
 	private resolveSource(

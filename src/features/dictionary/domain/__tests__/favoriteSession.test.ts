@@ -5,6 +5,12 @@ import { FavoriteSaveError, type StoredDictionaryFavorite } from "../favorite-fi
 import { FavoriteCategoryManager } from "../favorite-categories";
 import type { DictionarySettingsStore } from "../types";
 import type { FavoriteGeneratedDraft } from "../favorite-ai";
+import type {
+	AiGenerateRequest,
+	AiService,
+	AiTextResult,
+	LlmEngineConfig,
+} from "../../../../core/ai";
 import { TransportError } from "../../../../core/net/types";
 
 function deferred<T>() {
@@ -17,9 +23,32 @@ function deferred<T>() {
 	return { promise, resolve, reject };
 }
 
+function makeAiResponseText(overrides: Record<string, unknown> = {}): string {
+	return JSON.stringify({
+		definitions: [{ partOfSpeech: "n.", meanings: ["交换"] }],
+		phonetic: "test",
+		morphology: [],
+		example: {
+			sentence: "This is a test.",
+			translation: "这是一个测试。",
+		},
+		...overrides,
+	});
+}
+
 const draft: FavoriteGeneratedDraft = {
 	meaning: "n. 交换",
 	note: "/test/\n\nThis is a test.\n这是一个测试。",
+};
+
+const defaultEngine: LlmEngineConfig = {
+	id: "favorite",
+	kind: "llm",
+	name: "Favorite LLM",
+	provider: "deepseek",
+	baseUrl: "https://api.deepseek.com",
+	secretId: "sec-favorite",
+	model: "deepseek-chat",
 };
 
 function setupWordSession() {
@@ -37,8 +66,29 @@ function setupWordSession() {
 		save: vi.fn(async (_entry: unknown) => "word.md"),
 		open: vi.fn(async (_path: string) => true),
 	};
-	const generate = vi.fn(async (_word: string, _config: string, _signal: AbortSignal) => draft);
-	let engine: string | null = "favorite connection";
+	const aiResult = (text: string): AiTextResult => ({
+		text,
+		configId: "favorite",
+		model: "deepseek-chat",
+	});
+	const generate = vi.fn(async (_request: AiGenerateRequest) => aiResult(makeAiResponseText()));
+	let engines: LlmEngineConfig[] = [{ ...defaultEngine }];
+	const aiListeners = new Set<() => void>();
+	const ai: Pick<AiService, "getSnapshot" | "generate" | "subscribe"> = {
+		getSnapshot: () => ({
+			settings: { engines: [...engines], defaults: { llm: null, asr: null } },
+			models: {},
+			loadingModels: [],
+			testing: [],
+		}),
+		generate,
+		subscribe: (listener) => {
+			aiListeners.add(listener);
+			return () => {
+				aiListeners.delete(listener);
+			};
+		},
+	};
 	const store = {
 		getDictionarySettings: () => settings,
 		updateDictionarySettings: vi.fn(async (mutate) => {
@@ -48,10 +98,9 @@ function setupWordSession() {
 	} as unknown as DictionarySettingsStore;
 	const categories = new FavoriteCategoryManager(store, file);
 	const session = new DictionaryFavoriteSession(categories, file, {
-		generator: { generate },
-		language: () => "zh",
+		ai,
 		configId: () => settings.favoriteAiConfigId,
-		engineKey: () => engine,
+		language: () => "zh",
 	});
 	return {
 		session,
@@ -59,8 +108,12 @@ function setupWordSession() {
 		file,
 		generate,
 		settings,
-		setEngine: (key: string | null) => {
-			engine = key;
+		aiListeners,
+		setEngine: (next: LlmEngineConfig | null) => {
+			engines = next ? [next] : [];
+		},
+		emitAiChange: () => {
+			for (const listener of aiListeners) listener();
 		},
 	};
 }
@@ -110,12 +163,24 @@ describe("DictionaryFavoriteSession - word draft and AI generation", () => {
 		},
 	);
 
-	it("replaces both draft fields without saving and permits subsequent manual edits", async () => {
-		const { session, file } = setupWordSession();
+	it("replaces both draft fields without saving, sends structured JSON request, and permits manual edits", async () => {
+		const { session, file, generate } = setupWordSession();
 		await session.prefill("exchange");
 		session.setMeaning("old meaning");
 		session.setNote("old note");
 		await session.generateAi();
+		expect(generate).toHaveBeenCalledWith(
+			expect.objectContaining({
+				configId: "favorite",
+				signal: expect.any(AbortSignal),
+				jsonMode: true,
+				thinkingEnabled: false,
+				messages: [
+					expect.objectContaining({ role: "system" }),
+					{ role: "user", text: "exchange" },
+				],
+			}),
+		);
 		expect(session.getSnapshot()).toMatchObject({ ...draft, status: "success" });
 		expect(file.save).not.toHaveBeenCalled();
 		session.setNote("edited");
@@ -146,7 +211,7 @@ describe("DictionaryFavoriteSession - word draft and AI generation", () => {
 
 	it("locks semantic edits and save while generating and coalesces repeated clicks", async () => {
 		const { session, file, generate } = setupWordSession();
-		const pending = deferred<FavoriteGeneratedDraft>();
+		const pending = deferred<AiTextResult>();
 		await session.prefill("exchange");
 		generate.mockReturnValueOnce(pending.promise);
 		const request = session.generateAi();
@@ -161,29 +226,44 @@ describe("DictionaryFavoriteSession - word draft and AI generation", () => {
 		});
 		expect(generate).toHaveBeenCalledOnce();
 		expect(file.save).not.toHaveBeenCalled();
-		pending.resolve(draft);
+		pending.resolve({
+			text: makeAiResponseText(),
+			configId: "favorite",
+			model: "deepseek-chat",
+		});
 		await request;
 	});
 
-	it.each(["reset", "clear", "word", "dispose", "config"])(
+	it.each(["reset", "clear", "word", "dispose", "config", "ai-registry"])(
 		"cancels on %s and ignores late replies",
 		async (action) => {
-			const { session, generate, setEngine } = setupWordSession();
-			const pending = deferred<FavoriteGeneratedDraft>();
+			const { session, generate, setEngine, emitAiChange, aiListeners } = setupWordSession();
+			const pending = deferred<AiTextResult>();
 			await session.prefill("exchange");
 			generate.mockReturnValueOnce(pending.promise);
 			const request = session.generateAi();
-			const signal = generate.mock.calls[0]![2];
+			const signal = generate.mock.calls[0]![0].signal!;
 			if (action === "reset") session.resetSession();
 			if (action === "clear") session.clear();
 			if (action === "word") await session.prefill("other");
-			if (action === "dispose") session.dispose();
+			if (action === "dispose") {
+				session.dispose();
+				expect(aiListeners.size).toBe(0);
+			}
 			if (action === "config") {
 				setEngine(null);
 				session.refreshSettings();
 			}
+			if (action === "ai-registry") {
+				setEngine({ ...defaultEngine, model: "deepseek-reasoner" });
+				emitAiChange();
+			}
 			expect(signal.aborted).toBe(true);
-			pending.resolve(draft);
+			pending.resolve({
+				text: makeAiResponseText(),
+				configId: "favorite",
+				model: "deepseek-chat",
+			});
 			await request;
 			expect(session.getSnapshot().meaning).not.toBe(draft.meaning);
 		},
@@ -206,7 +286,7 @@ describe("DictionaryFavoriteSession - word draft and AI generation", () => {
 	it("does not let an earlier failed file-open unlock the generation", async () => {
 		const { session, file, generate } = setupWordSession();
 		const opened = deferred<boolean>();
-		const pending = deferred<FavoriteGeneratedDraft>();
+		const pending = deferred<AiTextResult>();
 		await session.prefill("exchange");
 		file.open.mockReturnValueOnce(opened.promise);
 		const opening = session.openSavedFile();
@@ -220,7 +300,11 @@ describe("DictionaryFavoriteSession - word draft and AI generation", () => {
 		expect(session.getSnapshot()).toMatchObject({ status: "generating", meaning: "" });
 		expect(file.open).toHaveBeenCalledOnce();
 		expect(file.save).not.toHaveBeenCalled();
-		pending.resolve(draft);
+		pending.resolve({
+			text: makeAiResponseText(),
+			configId: "favorite",
+			model: "deepseek-chat",
+		});
 		await request;
 	});
 
@@ -237,22 +321,28 @@ describe("DictionaryFavoriteSession - word draft and AI generation", () => {
 
 	it("cannot let an old generation overwrite a reopened session's request", async () => {
 		const { session, generate } = setupWordSession();
-		const old = deferred<FavoriteGeneratedDraft>();
-		const next = deferred<FavoriteGeneratedDraft>();
+		const old = deferred<AiTextResult>();
+		const next = deferred<AiTextResult>();
 		await session.prefill("exchange");
 		generate.mockReturnValueOnce(old.promise).mockReturnValueOnce(next.promise);
 		const first = session.generateAi();
 		session.resetSession();
 		await session.prefill("new");
 		const second = session.generateAi();
-		old.resolve(draft);
+		old.resolve({ text: makeAiResponseText(), configId: "favorite", model: "deepseek-chat" });
 		await first;
 		expect(session.getSnapshot()).toMatchObject({
 			word: "new",
 			status: "generating",
 			meaning: "",
 		});
-		next.resolve({ ...draft, meaning: "adj. 新的" });
+		next.resolve({
+			text: makeAiResponseText({
+				definitions: [{ partOfSpeech: "adj.", meanings: ["新的"] }],
+			}),
+			configId: "favorite",
+			model: "deepseek-chat",
+		});
 		await second;
 		expect(session.getSnapshot().meaning).toBe("adj. 新的");
 	});

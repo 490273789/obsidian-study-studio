@@ -5,8 +5,8 @@ import {
 	FavoriteSaveError,
 	type DictionaryFavoriteStore,
 } from "./favorite-file";
-import { isFavoriteAiWord, type FavoriteDraftGenerator } from "./favorite-ai";
-import { aiFailureCode } from "../../../core/ai";
+import { findFavoriteLlmEngine, generateFavoriteDraft, isFavoriteAiWord } from "./favorite-ai";
+import { aiFailureCode, type AiService } from "../../../core/ai";
 import { aiErrorText } from "../../../core/i18n/ai";
 import type { Language } from "../../../core/shared/types";
 import { dictionaryText } from "./messages";
@@ -15,10 +15,8 @@ import { FavoriteCategoryError, type FavoriteCategoryManager } from "./favorite-
 import { favoriteSaveMessages } from "../strings/dictionary";
 
 export interface FavoriteAiOptions {
-	readonly generator: FavoriteDraftGenerator;
-	/** Null when selection is missing; changes when the selected connection changes. */
-	readonly engineKey: () => string | null;
-	readonly configId?: () => string | null;
+	readonly ai: Pick<AiService, "getSnapshot" | "generate" | "subscribe">;
+	readonly configId: () => string | null;
 	readonly language: () => Language;
 }
 
@@ -38,6 +36,7 @@ export class DictionaryFavoriteSession {
 	private readonly listeners = new Set<() => void>();
 	private disposed = false;
 	private readonly unsubscribeCategories: () => void;
+	private readonly unsubscribeAi: () => void;
 
 	constructor(
 		private readonly categoriesManager: FavoriteCategoryManager,
@@ -57,6 +56,9 @@ export class DictionaryFavoriteSession {
 		this.snapshot = this.buildSnapshot();
 		this.unsubscribeCategories = categoriesManager.subscribe(() => {
 			this.onCategoriesChanged();
+		});
+		this.unsubscribeAi = ai.ai.subscribe(() => {
+			this.onAiSettingsChanged();
 		});
 	}
 
@@ -152,8 +154,8 @@ export class DictionaryFavoriteSession {
 		if (this.disposed || this.isBusy()) return;
 		const strings = dictionaryText(this.ai.language());
 		const word = normalizeDictionaryQuery(this.state.word);
-		const configId = this.ai.configId ? this.ai.configId() : this.ai.engineKey();
-		const engineKey = this.ai.engineKey();
+		const configId = this.ai.configId();
+		const engineKey = this.currentEngineKey();
 		const error = !word
 			? strings.favoriteWordRequired
 			: !isFavoriteAiWord(word)
@@ -174,13 +176,14 @@ export class DictionaryFavoriteSession {
 		this.state.message = strings.favoriteAiGenerating;
 		this.publish();
 		try {
-			const draft = await this.ai.generator.generate(
+			const draft = await generateFavoriteDraft(
+				this.ai.ai,
 				word,
 				configId,
 				request.controller.signal,
 			);
 			if (this.generation !== request || this.disposed) return;
-			if (this.ai.engineKey() !== engineKey) {
+			if (this.currentEngineKey() !== engineKey) {
 				this.cancelGeneration();
 				return;
 			}
@@ -273,7 +276,7 @@ export class DictionaryFavoriteSession {
 
 	refreshSettings(): void {
 		if (this.disposed) return;
-		if (this.generation && this.generation.engineKey !== this.ai.engineKey()) {
+		if (this.generation && this.generation.engineKey !== this.currentEngineKey()) {
 			this.cancelGeneration();
 		}
 		this.onCategoriesChanged();
@@ -321,7 +324,21 @@ export class DictionaryFavoriteSession {
 		this.disposed = true;
 		this.lookupRevision += 1;
 		this.unsubscribeCategories();
+		this.unsubscribeAi();
 		this.listeners.clear();
+	}
+
+	private currentEngineKey(): string | null {
+		const engine = findFavoriteLlmEngine(this.ai.ai, this.ai.configId());
+		return engine ? JSON.stringify(engine) : null;
+	}
+
+	private onAiSettingsChanged(): void {
+		if (this.disposed) return;
+		if (this.generation && this.generation.engineKey !== this.currentEngineKey()) {
+			this.cancelGeneration();
+			this.publish();
+		}
 	}
 
 	private isBusy(): boolean {

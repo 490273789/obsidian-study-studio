@@ -1,4 +1,10 @@
 import { describe, expect, it, vi } from "vite-plus/test";
+import type {
+	AiGenerateRequest,
+	AiService,
+	AiTextResult,
+	LlmEngineConfig,
+} from "../../../../core/ai";
 import { TransportError } from "../../../../core/net/types";
 import { DEFAULT_DICTIONARY_SETTINGS } from "../configuration";
 import {
@@ -13,6 +19,18 @@ import {
 	formatDictionaryFavorite,
 } from "../favorite-file";
 import type { DictionarySettingsStore } from "../types";
+
+function makeBatchAiResponse(word: string): string {
+	return JSON.stringify({
+		definitions: [{ partOfSpeech: "n.", meanings: [`释义 ${word}`] }],
+		phonetic: "test",
+		morphology: [],
+		example: {
+			sentence: `Example for ${word}.`,
+			translation: "这是一个例句。",
+		},
+	});
+}
 
 function setup(content: string, initialWords: string[] = []) {
 	const dictionary = structuredClone(DEFAULT_DICTIONARY_SETTINGS);
@@ -43,13 +61,34 @@ function setup(content: string, initialWords: string[] = []) {
 	const read = vi.spyOn(store, "readWordList");
 	const inspect = vi.spyOn(store, "inspect");
 	const saveNew = vi.spyOn(store, "saveNew");
-	const generate = vi.fn(async (word: string) => ({ meaning: `释义 ${word}`, note: "笔记" }));
+	const generate = vi.fn(async (request: AiGenerateRequest): Promise<AiTextResult> => ({
+		text: makeBatchAiResponse(request.messages[1]?.text ?? ""),
+		configId: "engine",
+		model: "deepseek-chat",
+	}));
+	const llmEngine: LlmEngineConfig = {
+		id: "engine",
+		kind: "llm",
+		name: "Engine",
+		provider: "deepseek",
+		baseUrl: "https://api.deepseek.com",
+		secretId: "sec",
+		model: "deepseek-chat",
+	};
+	const ai: Pick<AiService, "getSnapshot" | "generate"> = {
+		getSnapshot: () => ({
+			settings: { engines: [llmEngine], defaults: { llm: null, asr: null } },
+			models: {},
+			loadingModels: [],
+			testing: [],
+		}),
+		generate,
+	};
 	const controller = new FavoriteBatchController({
 		categories,
 		settings,
 		store,
-		generator: { generate },
-		hasAiConfig: (id) => id === "engine",
+		ai,
 	});
 	return { controller, categories, dictionary, generate, inspect, read, saveNew, store };
 }
@@ -71,15 +110,22 @@ describe("favorite batch", () => {
 		const { controller, generate, saveNew } = setup("APPLE\napple\nbanana\n123\n", ["apple"]);
 		await controller.start("list.txt", "target");
 		expect(generate).toHaveBeenCalledExactlyOnceWith(
-			"banana",
-			"engine",
-			expect.any(AbortSignal),
+			expect.objectContaining({
+				configId: "engine",
+				signal: expect.any(AbortSignal),
+				jsonMode: true,
+				thinkingEnabled: false,
+				messages: [
+					expect.objectContaining({ role: "system" }),
+					{ role: "user", text: "banana" },
+				],
+			}),
 		);
 		expect(saveNew).toHaveBeenCalledExactlyOnceWith({
 			path: "words.md",
 			word: "banana",
-			meaning: "释义 banana",
-			note: "笔记",
+			meaning: "n. 释义 banana",
+			note: "/test/\n\nExample for banana.\n这是一个例句。",
 		});
 		expect(controller.getSnapshot()).toMatchObject({
 			status: "partial",
@@ -200,7 +246,7 @@ describe("favorite batch", () => {
 
 	it("aborts the active AI request and leaves accepted writes to settle", async () => {
 		const { controller, categories, generate, saveNew } = setup("apple\nbanana\n");
-		let resolveGeneration!: (value: { meaning: string; note: string }) => void;
+		let resolveGeneration!: (value: AiTextResult) => void;
 		generate.mockImplementationOnce(
 			() => new Promise((resolve) => (resolveGeneration = resolve)),
 		);
@@ -210,7 +256,11 @@ describe("favorite batch", () => {
 			reason: "busy",
 		});
 		controller.stop();
-		resolveGeneration({ meaning: "迟到释义", note: "" });
+		resolveGeneration({
+			text: makeBatchAiResponse("apple"),
+			configId: "engine",
+			model: "deepseek-chat",
+		});
 		await run;
 		expect(controller.getSnapshot()).toMatchObject({ status: "stopped", saved: 0 });
 		expect(saveNew).not.toHaveBeenCalled();
