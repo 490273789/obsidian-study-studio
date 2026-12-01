@@ -4,23 +4,19 @@ Read this guide before changing pronunciation settings, playback, spelling autop
 
 ## Runtime authority
 
-`src/features/flashcards/domain/pronunciation/pronunciationRuntime.ts` is a plugin-lifetime service owned by the 闪卡 feature (`src/features/flashcards/feature.tsx`), which constructs and disposes it. It is shared with the view boundary by injection.
+`src/features/flashcards/domain/pronunciation/pronunciationRuntime.ts` is a plugin-lifetime service owned by `src/features/flashcards/feature.tsx` and injected into views:
 
-- Its immutable snapshot is the in-process authority for committed pronunciation settings, management activity, voice capability, and playback state.
-- Settings adapters call semantic methods such as `configure()`; they must not mirror or directly mutate pronunciation settings/activity.
-- Configuration is persisted before the committed snapshot is published. The write goes through `host.updateSettings({ pronunciation })`, and the composition root serializes settings commits so a stale write cannot overwrite a newer pronunciation configuration.
-- UI components consume the runtime interface. They must not create a second runtime.
+- Its immutable snapshot is the in-process authority for committed pronunciation settings, management activity, voice capability, and playback state. UI and settings adapters must consume this interface rather than creating a second runtime or mirroring/mutating settings locally.
+- `configure()` persists through `host.updateSettings({ pronunciation })` (serialized at the composition root) before publishing the committed snapshot, and cancels active playback.
 
-## Voice capability and playback rules
+## Voice capability and playback
 
-Pronunciation is local-only using the platform's speech synthesis engine:
+Pronunciation uses the platform's local `SpeechSynthesis` engine only:
 
-1. A matching local English `SpeechSynthesisVoice` (matching preferred accent if specified, or default local English, or any local English voice).
-2. If no local English voice is installed on the device, speech is reported as unavailable (`not-configured`).
+1. Select a local English `SpeechSynthesisVoice` (matching preferred accent if set, else default local English, else any local English voice).
+2. If no local English voice is installed, report unavailable (`not-configured`).
 
-- Stop playback when the current card/session changes, the view closes, or the consumer unmounts.
-- Dispose voice change listeners on plugin unload.
-- Spelling autoplay reads the same runtime snapshot as manual playback and lets `AnswerPresentationTransition` own the presentation wait.
-- A configuration change cancels active playback.
+- Stop playback on card/session change, view close, consumer unmount, or configuration change; dispose `voiceschanged` listeners on plugin unload.
+- Spelling autoplay reads the same runtime snapshot as manual playback and delegates presentation timing to `AnswerPresentationTransition`.
 
-Add focused tests under `src/features/flashcards/domain/pronunciation/__tests__/` and, for spelling integration, `src/features/flashcards/domain/sessions/__tests__/` or `src/features/flashcards/ui/__tests__/`.
+Add focused tests under `src/features/flashcards/domain/pronunciation/__tests__/` (and `sessions/__tests__/` or `ui/__tests__/` for spelling integration).

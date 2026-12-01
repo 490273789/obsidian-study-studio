@@ -1,68 +1,36 @@
 # Testing and Workflow Guide
 
-Read this guide when changing code, choosing validation, touching generated/release files, deploying, or preparing a commit.
+Read this guide when choosing validation, editing build/release files, deploying, or preparing commits.
 
-## Commands
+## Toolchain & scripts
 
-- Stack: TypeScript, React, Obsidian API, Vite Plus (Vite, Vitest, Oxlint, Oxfmt), `ts-fsrs`.
+- Stack: TypeScript, React, Obsidian API, Vite Plus (`vite.config.ts`), `ts-fsrs`. Run commands from the repo root with `pnpm` (pinned in `package.json`, Node pinned in `.node-version`). Keep managed Vite catalog entries in `pnpm-workspace.yaml` when updating Vite Plus.
+- Always invoke `package.json` scripts via `pnpm`: bare `vp dev` starts a web server, and bare `vp build` / `vp test` skip pre/post steps (`pnpm run typecheck` enables `sass-content-mapper` via `tsc --runExternalCode`; `pnpm test` also runs `scripts/verify-commit-msg.test.mjs`).
+- `pnpm run deploy` builds and copies artifacts to the maintainer's iCloud vault — never run it unless explicitly asked.
 
-Run commands from the repository root with pnpm — the only package manager this project uses, pinned through `packageManager` in `package.json`.
+## Editing & generated artifacts
 
-Use the Node.js version pinned in `.node-version`; CI and release builds read the same file. The local Vite Plus dependency supplies build, test, lint, and format tools, configured together in `vite.config.ts`. Keep the managed Vite alias/catalog entries in `pnpm-workspace.yaml` when updating Vite Plus.
+- Edit TypeScript/React under `src/` and styles under `src/core/styles/` or feature `*.module.scss`; regenerate root `main.js` and `styles.css` with `pnpm run build` when distributable artifacts are needed (never hand-edit them).
+- Touch `manifest.json` and `versions.json` only for an intentional release task via `pnpm release <patch|minor|major>` (never call `pnpm run version` directly).
+- Preserve local formatting (tabs, explicit interfaces/types, named helpers) and avoid dependency/lockfile churn outside scope.
 
-```bash
-pnpm install
-pnpm run dev
-pnpm test
-pnpm run test:watch
-pnpm run build
-pnpm run fix
-pnpm run check
-pnpm run check:all
-pnpm run setup-hooks
-```
+## Validation
 
-- `pnpm run build` runs TypeScript checking and the production Vite bundle. It is the minimum validation after code changes.
-- `pnpm run check` runs Vite Plus formatting and lint checks, followed by `pnpm run typecheck`. The typecheck script enables the Sass content mapper with `tsc --runExternalCode`. `pnpm run check:all` adds module-boundary checks, the full Vitest suite, and commit-message tests.
-- `pnpm run dev` runs `vp build --watch --mode development` for the Obsidian plugin. Use the pnpm scripts for composed workflows: bare `vp dev` starts a web server, and bare `vp build` or `vp test` omits the extra steps in the corresponding package script.
-- `pnpm run deploy` builds and copies artifacts to the maintainer's configured iCloud vault. It is machine-specific; never run it unless the user explicitly asks to deploy.
+Run `pnpm run build` at minimum after any code change, then add checks by risk and report every command executed plus any manual check left incomplete:
 
-## Editing and generated files
+| Change                                                                                                | Required validation                                            |
+| ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Domain, parser, identity, storage, sessions, scheduling, spelling, pronunciation, presentation models | Focused tests or `pnpm test`, plus `pnpm run build`            |
+| TypeScript/React patterns, Obsidian API usage, shared modules, or broad/formatting edits              | `pnpm run check`                                               |
+| Pre-commit / full confidence pass                                                                     | `pnpm run check:all` and `pnpm run build`                      |
+| Style-only                                                                                            | `pnpm run build` + visual check (no new test required)         |
+| Settings tab                                                                                          | `pnpm run build` + verify pane is not blank when feasible      |
+| Pronunciation                                                                                         | Tests/build + report local voice / unavailable state exercised |
+| PDF export                                                                                            | Tests/build + report whether a real desktop PDF was inspected  |
 
-- Edit TypeScript/React under `src/` and CSS under `src/core/styles/`.
-- Do not hand-edit generated root `main.js` or `styles.css`; regenerate them with `pnpm run build` when the task requires distributable artifacts.
-- Change `manifest.json` and `versions.json` only for an intentional release/version task. Use `pnpm release <patch|minor|major>` as documented; do not invoke the lifecycle script with `pnpm run version` directly.
-- Preserve the local style: tabs in TypeScript, explicit interfaces/types, and named helpers where surrounding code uses them.
-- Avoid dependency/lockfile churn unless dependency work is in scope.
-
-## Validation matrix
-
-- After any code change, run `pnpm run build` at minimum. Report checks performed and any required checks or relevant manual verification left incomplete. Purely visual and styling changes need no new tests; behavior changes, including UI interactions, need focused tests beside the affected module.
-
-Always run `pnpm run build` after code changes, then add checks based on risk:
-
-| Change                                                                                                              | Required validation                                                       |
-| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Parser, cards, identity, storage, sessions, scheduling, spelling, pronunciation, deck logic, or presentation models | Focused tests or `pnpm test`, plus `pnpm run build`                       |
-| TypeScript/React patterns, Obsidian API usage, or shared modules                                                    | `pnpm run check`                                                          |
-| Broad edits or possible formatting changes                                                                          | `pnpm run check`                                                          |
-| Pre-commit/full confidence pass                                                                                     | `pnpm run check:all` and `pnpm run build`                                 |
-| Style-only                                                                                                          | `pnpm run build` plus visual inspection; no new test required             |
-| Settings tab                                                                                                        | Build plus manual check that the pane is not blank when feasible          |
-| Pronunciation                                                                                                       | Tests/build plus report the fallback path actually exercised              |
-| PDF export                                                                                                          | Relevant tests/build plus report whether a real desktop PDF was inspected |
-
-Keep focused tests in the affected module's `__tests__/` directory. Prefer pure logic tests and public deep-module interfaces. Add explicit mocks when React or Obsidian runtime behavior must be loaded.
-
-Report every validation command run and any manual check that could not be performed.
+Keep focused tests in the affected module's `__tests__/` directory, testing pure logic and public deep-module interfaces (explicit mocks where React/Obsidian runtime is needed).
 
 ## Commits and releases
 
-Follow Conventional Commits.
-
-- Format: `<type>(<scope>): <subject>`.
-- Keep commits atomic and subjects specific, imperative, and without a trailing period.
-- Common types: `feat`, `fix`, `style`, `refactor`, `perf`, `test`, `docs`, `chore`, `revert`.
-- Common scopes: `ui`, `styles`, `cards`, `parser`, `identity`, `session`, `pronunciation`, `deck`, `obsidian`, `settings`, `storage`, `history`, `word-list`, `i18n`, `deps`, `release`.
-- Hooks configured by `scripts/setup-hooks.mjs` enforce pre-commit checks and commit-message format.
-- `pnpm release <patch|minor|major>` runs `scripts/version-bump.mjs` to keep `package.json`, `manifest.json`, and `versions.json` in sync, and creates the Conventional Commit-compatible release commit and tag. Do not add a redundant second release commit.
+- Follow Conventional Commits (`<type>(<scope>): <subject>`, imperative, no trailing period) enforced with pre-commit checks via `scripts/setup-hooks.mjs` and `scripts/verify-commit-msg.mjs` (check that script for valid types and recommended scopes).
+- `pnpm release <patch|minor|major>` runs `scripts/version-bump.mjs` to sync `package.json`, `manifest.json`, and `versions.json`, and creates the release commit and tag (do not add a second release commit).

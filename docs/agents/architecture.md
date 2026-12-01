@@ -1,136 +1,33 @@
 # Architecture Guide
 
-Read this guide for plugin lifecycle, dependency ownership, or changes spanning more than one feature module. Read relevant accepted ADRs in `docs/adr/` before changing their decisions.
+Read this guide for plugin lifecycle, dependency ownership, or changes spanning multiple features. Consult relevant ADRs in `docs/adr/` before changing recorded decisions, and [Module ownership](module-ownership.md) for authority lookup.
 
 ## Runtime composition
 
-- Composition root: `src/core/host/main.ts`; React adapter: `src/features/flashcards/ui/FlashcardApp.tsx`.
+- Composition root: `src/core/host/main.ts` (`StudyStudioPlugin.onload()`). It creates `WorkbenchStore`, plugin-lifetime `AiService`, and `Workbench` (`src/core/host/workbench.ts`) with modules from `src/features/index.ts`, adds the AI engine settings section, registers the settings tab, and calls `workbench.refresh()`.
+- The composition root owns only the settings document, its write queue (`commitSettings(patch)`), shared `AiService` and `WorkbenchStore`, and plugin lifecycle; it never names a feature's views, ribbon, commands, or settings slice.
+- Settings slices (`SettingsSlice`) are registered in `src/core/host/settingsSlices.ts`, which projects owner-scoped capabilities so features never receive the global settings document. `Workbench.settingsChanged(previous, next)` refreshes only owners whose slices changed (shared `language` fans out to all owners).
+- Features use `defineFeatureLifetime` (`src/core/host/featureLifetime.ts`): `start(host, lifetime)` synchronously acquires owned resources, declares static workbench contributions, registers disposables via `lifetime.own()` / `lifetime.defer()`, and returns an optional refresh callback. Never dispose borrowed dependencies or write per-feature nullable `stop()` state machines.
+- `src/core/selectionHelper/` is the workbench-owned selection interaction module running on `WorkbenchModule` without a catalog entry. Features contribute generic `SelectionAction` and `SelectionSlotDefinition` (`acceptsText` + `render`) descriptors through `src/features/index.ts`, without embedding feature lookup rules or reading feature runtimes in core.
+- `src/core/ai/` is the shared AI engine registry (`llm`, `asr`, `translation`). Features store only the selected engine ID. `AiService` resolves and executes LLM text-generation requests only (see [AI service interface](../../src/core/ai/types.ts)); non-LLM connection tests enter via narrow tester ports injected from `src/features/index.ts`.
+- `src/features/translation/domain/translationExecution.ts` owns translation profile selection, request identity, prompt/thinking rules, and dispatch for both the translator session and video tasks; video passes persisted translation identities across the composition seam without interpreting translation settings. Changing engine kind, provider, model, endpoint, credential reference, prompt, or thinking invalidates that identity (incomplete legacy identities are rejected rather than inferred).
+- `src/core/media/transcription/mediaTranscriptionEngine.ts` resolves selected `asr` engines, validates Workspace secrets, and executes transcription for listening practice and video tasks using shared `core/media` protocol validation and fingerprints (fingerprint reads do not require an API key).
+- `src/core/host/reactItemView.tsx` mounts view React trees via `createReactItemView`. Closing a view unmounts React and stops pronunciation without ending active sessions. Plugin unload calls `workbench.dispose()`, stopping all features before `AiService`.
 
-`src/core/host/main.ts` is the composition root and nothing else. `StudyStudioPlugin.onload()`:
+## Source layout & layering
 
-1. Creates `WorkbenchStore` and loads persisted settings/data.
-2. Creates the plugin-lifetime `AiService`.
-3. Creates the `Workbench` (`src/core/host/workbench.ts`) with the module list from
-   `src/features/index.ts`, adds the host-owned AI engine settings section, registers
-   the settings tab, and calls `workbench.refresh()`.
+- `src/core/`: cross-feature infrastructure (`host`, `settings`, `storage`, `net`, `ai`, `media`, `selectionHelper`, `i18n`, `shared`, `styles`, `ui`).
+- `src/features/<id>/`: vertical feature slices (`feature.tsx`, `domain/`, `settings/`, `strings/`, `obsidian/`, `ui/`), composed exclusively in `src/features/index.ts`.
+- `domain/` and `settings/` stay pure (no React imports, no Obsidian I/O); `obsidian/` holds Obsidian adapters; `ui/` holds React views; `feature.tsx` owns feature composition.
+- `scripts/check-module-boundaries.mjs` enforces: no `obsidian` import from `src/features/flashcards/domain/`, no cross-feature imports outside `src/features/index.ts`, no `core/` → `features/*/ui/` imports, and no external imports of storage-private `sessionCommitFormat`.
 
-The settings document itself is composed from the feature-owned slices registered in
-`src/core/host/settingsSlices.ts`. The same registry groups slices by owner and
-projects owner-scoped settings capabilities at the workbench seam, so the
-composition root never enumerates a slice and features never receive the global document.
+## Boundary invariants
 
-`Workbench.refresh()` performs the initial full render. After a local or externally synchronized
-commit, `Workbench.settingsChanged(previous, next)` re-renders only the owners whose slices changed
-and pushes a signal to their open views; the shared `language` context fans out to every owner.
-The composition root owns only the settings document, its write queue (`commitSettings(patch)`),
-the shared `AiService` and `WorkbenchStore`, and the plugin lifecycle; it never names a feature's
-views, chrome, commands, or settings slice.
-
-Each feature owns everything else it needs. `src/core/host/featureLifetime.ts` adapts a feature's
-one-time synchronous acquisition, settings-driven refresh, and LIFO release into the existing
-`WorkbenchModule` seam. `src/features/flashcards/feature.tsx` composes persistence through
-`createFlashcardPersistence`, then constructs `SessionLifecycle`, `CardIdentityContinuity`,
-`DeckHome`, and `PronunciationRuntime` during that acquisition; each consumer receives only its
-own narrow handle (`deckHome`, `sessions`, `continuity`, `tags`) instead of the storage
-implementation. Production-created resources are owned while injected dependencies remain
-borrowed. The storage implementation crosses persistence only through its feature-owned
-`FlashcardAuthority` adapter: it owns migration, learning-state choreography, external reload
-reconciliation, cache ordering, and its own revision; the production adapter alone knows
-WorkbenchStore's generic document mechanics. `AI 翻译`
-and `词典` own their runtimes the same way. Shared services reach a feature through its factory in
-`features/index.ts`, never through the host.
-
-`src/core/selectionHelper/` is the 工作台-owned 选区助手 interaction module, not a 工作台功能. It runs through the same `WorkbenchModule` lifecycle without contributing a catalog entry. Features contribute generic `SelectionAction` commands/slot openers and `SelectionSlotDefinition` (`acceptsText` + `render`) descriptors through `src/features/index.ts`, without embedding feature-specific lookup rules in core or reading feature runtimes from core.
-
-`src/core/ai/` is the single AI engine registry (ADR-0016): engines are typed by capability
-(`llm`, `asr`, `translation`), the workbench host renders one settings section for all of
-them, and every feature stores only the engine id it selected. `AiService` resolves LLM
-engines and owns text-generation requests; it never executes ASR or translation requests.
-Non-LLM connection tests reach it through narrow tester ports injected by the composition
-root.
-
-`src/features/translation/domain/translationExecution.ts` owns translation profile selection,
-effective request identity, prompt/thinking rules, and engine dispatch. The translator
-session and the video composition adapter use this same module with independent settings
-readers; they never share view/session state. A prepared translation rechecks the accepted
-identity immediately before dispatching from the same captured configuration. Video tasks
-pass their persisted translation identity through the composition seam instead of interpreting
-translation settings. Changes to the selected engine's kind, provider, model, endpoint,
-credential reference, prompt, or thinking setting invalidate that identity. Legacy incomplete
-identities are rejected rather than inferred from today's settings; already saved subtitles
-remain.
-
-`src/core/media/transcription/mediaTranscriptionEngine.ts` resolves the selected ASR engine
-from the shared registry, reads its Workspace secret, validates it, and executes
-transcription. Listening practice and the video composition adapter construct their own
-instances with different selection readers; both use the same `core/media` protocol
-validation and fingerprints, preserving draft reuse and drift detection. Reading a
-fingerprint resolves the Workspace value but not the API key, so draft identity checks do not
-require an available key. Draft/session ownership and cross-feature wiring remain unchanged.
-
-For selection-source registration, expiry, or delayed capture ordering, read
-[Selection helper sources](ui-and-obsidian.md#selection-helper-sources).
-
-`src/core/host/reactItemView.tsx` mounts every view's React tree and injects the flashcard services into `FlashcardApp`. Closing a view unmounts its React adapter and stops current pronunciation, but it does not itself end an active session. Plugin unload calls `workbench.dispose()`, which stops every feature before the shared `AiService` is disposed.
-
-## Source layout
-
-The tree is sliced by 工作台功能, not by implementation layer. A feature's domain, settings, strings, Obsidian adapters, and React views all live under one directory:
-
-```text
-src/
-|-- core/                    # everything that is not one feature
-|   |-- host/                # composition root (main.ts), workbench seam, view mount seam, settings tab, AI section, settings-slice registry
-|   |-- settings/            # the SettingsSlice contract and the host slice
-|   |-- selectionHelper/     # 工作台-owned selection interaction, settings, DOM adapter, and UI
-|   |-- storage/             # WorkbenchStore: the single atomic writer of Sync-tracked data.json
-|   |-- ai/                  # shared AI engine service
-|   |-- i18n/                # translator framework, shared strings, AI error strings
-|   |-- shared/              # the settings document type plus generic helpers
-|   |-- styles/              # SCSS entry and global layers
-|   `-- ui/                  # primitives, i18n context, hooks shared by several features
-|-- features/
-|   |-- index.ts             # the only module that lists every feature
-|   |-- flashcards/
-|   |   |-- feature.tsx      # the slice's WorkbenchModule implementation
-|   |   |-- domain/          # cards, decks, history, identity, pronunciation, sessions, wordList
-|   |   |-- settings/        # slice descriptor, study metadata
-|   |   |-- strings/         # dictionary, typed useFlashcardI18n, practice-message defaults
-|   |   |-- obsidian/        # continuity adapters, settings section, and modals
-|   |   `-- ui/              # FlashcardApp, its views, and its flashcard-only primitives
-|   |-- translation/         # same layers: domain / settings / strings / obsidian / ui
-|   |-- sentence-practice/   # same layers: domain / settings / strings / obsidian / ui
-|   `-- dictionary/          # same layers, plus the compiled-engine assets under domain/engine
-`-- core/styles/index.scss   # the SCSS entry; feature styles are listed with feature paths
-```
-
-Read the layering inside a slice the same way as before: `domain/` and `settings/` are pure (`domain/**` never imports React or performs Obsidian I/O), `ui/` is React, `obsidian/` is the Obsidian adapter, and `feature.tsx` is the composition for that slice. Cross-slice imports are forbidden; a primitive shared by two features belongs in `src/core/`.
-
-For module ownership, moving responsibilities, or changing dependencies, see [Module ownership](module-ownership.md).
-
-## Boundary rules
-
-Preserve module boundaries and domain invariants.
-
-- Register Obsidian-facing commands and services in `src/core/host/main.ts`; keep feature behavior in its domain module.
-- 工作台 modules run through the workbench seam (`WorkbenchModule.render(host)`). 工作台功能 reach Obsidian chrome only through `WorkbenchHost` and declare identity through the catalog; the 选区助手 uses the lifecycle without becoming a 工作台功能. `main.ts` and `settingsTab.ts` must not name a feature's views, ribbon, commands, or settings slice: add composition in `src/features/index.ts` instead.
-- New feature lifetimes use `defineFeatureLifetime`: `start(host, lifetime)` synchronously acquires owned resources and declares static workbench contributions, then returns an optional refresh function. Register every feature-created disposable with `lifetime.own()` and listeners, leases, notices, or other release-only resources with `lifetime.defer()`. Do not release injected dependencies, and do not add per-feature nullable runtime/hand-written `stop()` state machines.
-- A feature declares its identity with `host.catalog(entry)` (title, icon, open command id, settings section, availability, how to open). The catalog generates commands and lets the flashcard landing page open sibling features. Flashcards owns the plugin ribbon because it is the plugin landing page; other features do not add ribbon icons.
-- A feature reads settings through `host.settings.read()`, which returns only shared `language` plus the slices assigned to its owner in `SETTINGS_SLICES_BY_OWNER`. It writes only through `host.settings.update(patch)`; unauthorized own keys reject the whole patch before persistence. Only flashcards may change the shared language through `host.settings.setLanguage(language)`.
-- The host applies an authorized patch to the settings committed at write time, so a queued write never resurrects a stale slice. Owner changes notify only that module and its views; language changes notify all owners. A notification failure never rolls back a durable commit.
-- A settings slice is the single authority for the keys it owns. To add or change a slice, edit its owner's `SettingsSlice` descriptor and register it in `src/core/host/settingsSlices.ts`; never add a branch to `WorkbenchStore`, and never read `DEFAULT_SETTINGS` from a normalizer. Slices must return exactly the keys they declare and must not overlap.
-- Every settings section crosses the settings presentation seam as one immutable snapshot plus one `invoke` interface. Feature and host editors own drafts, persistence, notices, subscriptions, and lifecycle; the shared presentation module owns keyed composition, definition and interaction validation, visibility/disabled resolution, and stale-generation rejection.
-- 工作台功能 must not import one another. A primitive shared by two features belongs in `src/core/`, not inside one feature's directory.
-- Keep a feature's files inside its slice: domain, settings, strings, Obsidian adapters, and views all live under `src/features/<id>/`. Only cross-feature infrastructure belongs in `src/core/`.
-- Views are declared with `createReactItemView`, never as hand-written `ItemView` subclasses: the seam owns the mount lifecycle and the error boundary, and always renders the committed settings. `updateSettings` is the host's push signal, not a settings source.
-- React renders immutable snapshots and calls semantic actions. It must not coordinate persistence ordering or reach into raw engine state.
-- `DeckHome`, `SessionLifecycle`, `CardIdentityContinuity`, and `PronunciationRuntime` are deep shared interfaces. Extend their semantic actions/snapshots instead of adding parallel state managers or pass-through wrappers.
-- Pure engines, planners, builders, and presentation models must not import React or perform Obsidian I/O. `scripts/check-module-boundaries.mjs` rejects any `obsidian` import from the flashcards domain.
-- `WorkbenchStore` publishes a monotonic revision after committed changes. Consumers subscribe rather than inventing manual refresh counters.
-- Flashcard learning state crosses a feature-owned `FlashcardAuthority` seam. `FlashcardRepository` must not read generic documents, partition keys, or global settings; it accepts only flashcard study settings and semantic session, continuity, or word-list transitions. A source-token revision echo is not a repository revision; an external `data.json` replacement atomically rebuilds the full snapshot, while a local flashcard-settings-only commit applies the new slice and scheduler without re-deserializing unchanged learning state.
-- Production code obtains persistence only through `createFlashcardPersistence` in `src/features/flashcards/domain/storage/flashcardPersistence.ts`; never construct `FlashcardRepository` outside the storage module. The factory owns `prepare()`/`dispose()`, the `deckHome`, `sessions`, `continuity`, and `tags` handles, and the grouped journal configuration. The repository class is a storage-internal implementation whose broader surface exists only as an internal seam for storage tests; hydration, journal merging, conflict retries, and revision bookkeeping must stay behind the factory's handles.
-- `data.json` is the cross-device authority for settings and learner state. Markdown-derived card text belongs only in `cache/deck-index.json`; missing or corrupt cache data must be rebuilt rather than treated as user-data loss.
-- Outbound work goes through the outbound port: do not call `requestUrl`, `fetch`, or `secretStorage.getSecret` from a feature. A raw host-pinned fetch is the single sanctioned exception and lives behind `requestHostPinned`.
+- Register feature commands, views, and settings through `WorkbenchHost`: declare identity via `host.catalog(entry)` (flashcards owns the single plugin ribbon as the landing page) and views via `createReactItemView` (never hand-written `ItemView` subclasses).
+- Features read settings via `host.settings.read()` (returns shared `language` + own slices) and write via `host.settings.update(patch)` (applied against committed settings at write time; unauthorized keys reject the whole patch). Only flashcards may call `host.settings.setLanguage(language)`.
+- To add or change a settings slice, edit the owner's `SettingsSlice` descriptor and register it in `src/core/host/settingsSlices.ts`; never branch in `WorkbenchStore` or read `DEFAULT_SETTINGS` from a normalizer. Settings sections cross the presentation seam as one immutable snapshot plus `invoke`; editors own drafts, persistence, and notices while the shared presentation module owns composition, validation, and stale-generation rejection.
+- React renders immutable snapshots and dispatches semantic actions; keep persistence ordering and raw engine state out of React. Extend deep shared interfaces (`DeckHome`, `SessionLifecycle`, `CardIdentityContinuity`, `PronunciationRuntime`) instead of adding parallel managers or pass-through wrappers.
+- `WorkbenchStore` publishes a monotonic revision on committed changes and owns atomic `data.json` serialization (settings + cross-device learner state). `cache/deck-index.json` holds rebuildable Markdown-derived card text only.
+- Production flashcard persistence enters solely through `createFlashcardPersistence` (`src/features/flashcards/domain/storage/flashcardPersistence.ts`), returning narrow handles (`deckHome`, `sessions`, `continuity`, `tags`). `FlashcardAuthority` / `FlashcardRepository` stay storage-internal and never expose raw document mechanics or partition keys; an external `data.json` replacement atomically rebuilds the snapshot, while local flashcard-settings-only commits update settings/scheduler without re-deserializing learning state.
+- Outbound network requests and credential reads go through `src/core/net/` (never call `requestUrl`, `fetch`, or `secretStorage.getSecret` directly from a feature); `requestHostPinned` is the single sanctioned raw-fetch exception. Persist only `SecretStorage` IDs in settings.
 - Use `import type` for Obsidian-only or boundary-only types in pure modules and tests whenever runtime loading is unnecessary.
-
-For AI configuration selection, image input, and cancellation, consult the [AI service interface](../../src/core/ai/types.ts).

@@ -1,43 +1,33 @@
 # Study Studio Agent Guide
 
-## What this repository is
+`StudyStudio` — an Obsidian English-learning workbench for Chinese-speaking learners (flashcards, dictionary, AI translation, listening practice, video shadowing, sentence practice).
 
-`StudyStudio` — an Obsidian flashcard plugin for Chinese-first learning.
-
-- Hand-written source lives under `src/`. Root `main.js` and `styles.css` are generated from it — edit the source, never the artifact.
-- Markdown notes are the authority for card content. Plugin data holds derived decks, learning state, settings, history, and continuity metadata.
+- Edit source under `src/`; root `main.js` and `styles.css` are generated artifacts (`pnpm run build`).
+- Markdown notes are authoritative for user content (cards, favorites, sentence logs). `data.json` holds Sync-tracked settings and learner state; `cache/deck-index.json` is a local rebuildable deck index.
 
 ## Working rules
 
 - Reply in Chinese unless the user requests another language.
-- Use Obsidian APIs for vault, view, settings, notices, secrets, requests, and Markdown rendering; do not replace them with browser-only assumptions.
-- Use targeted searches or bounded reads for large generated and data artifacts such as `data.json` and `main.js`; never read them in full.
-- Do not create a commit, bump a version, push, release, or deploy unless the user asks for that action.
+- Use Obsidian APIs for vault, views, settings, notices, secrets, network, and Markdown rendering across desktop and mobile.
+- Consult Context7 first for library, framework, Obsidian API, or CLI syntax and behavior questions.
+- Read large generated or data files (`main.js`, `styles.css`, `data*.json`) only via targeted searches or bounded reads.
+- Run `pnpm run build` at minimum after code changes; use `pnpm` scripts rather than bare `vp dev`/`build`/`test`.
+- Only commit, bump versions, push, release, or deploy when the user explicitly asks.
 
 ## Task guides
 
-Before changing behavior, read only the matching guides under `docs/agents/` for each affected area. Follow further references as needed.
+Read only the matching guide(s) under `docs/agents/` before changing behavior:
 
-- Lifecycle, ownership, cross-module changes → `architecture.md`; consult relevant `docs/adr/` decisions.
-- Card syntax, parsing, source edits/deletion, persistence, migration, identity → `cards-data-and-identity.md`.
-- Study, practice, spelling, scheduling, results, undo, answer transitions → `sessions.md`. The persistence guide loads on a matching Claude Read or a trusted Codex hook for a full, direct `cat src/features/flashcards/domain/sessions/sessionPersistence.ts` from the repo root. For other reads, consult the tracked persistence rule at `.claude/rules/session-persistence.md`.
-- Pronunciation, autoplay, providers, secrets, audio cache → `pronunciation.md`.
-- Listening practice, material editing, subtitles, transcription → `audio-practice.md`.
-- Video playback, focus, shortcuts, floating player, queue → `video-player.md`.
-- React UI, deck home, Obsidian views/settings, localization, modals, CSS → `ui-and-obsidian.md`.
-- Desktop deck PDF export → `pdf-export.md`.
-- Code changes, commands, validation, generated files, commits, releases, deployment → `testing-and-workflow.md`.
-- Dictionary lookup, local dictionaries, sources, sandbox rendering → `dictionary.md`.
-
-For library, framework, SDK, API (including Obsidian), CLI, or cloud-service questions, always consult Context7 first, including for syntax, configuration, migration, setup, usage, and debugging.
-
-## Agent skills
-
-### Issue tracker
-
-For issues and specs, use GitHub Issues. See `docs/agents/issue-tracker.md`.
-
-### Domain docs
-
-For domain terminology, architecture, debugging, TDD, and ADR changes, follow
-the single-context layout in `docs/agents/domain.md`.
+- Architecture, lifecycle, settings slices, AI engines, translation, selection helper, cross-module boundaries → `docs/agents/architecture.md` (and `docs/agents/module-ownership.md` for authority lookup)
+- Cards, Markdown syntax, parsing, source edits, persistence, migration, stable identity → `docs/agents/cards-data-and-identity.md`
+- Sessions, study, practice, spelling, challenge, scheduling, undo, answer presentation, session persistence → `docs/agents/sessions.md`
+- Pronunciation, autoplay, local voices → `docs/agents/pronunciation.md`
+- Listening practice, materials, subtitles, ASR transcription → `docs/agents/audio-practice.md`
+- Video player, floating window, shortcuts, queue, shadowing, video subtitles → `docs/agents/video-player.md`
+- Dictionary, online/local sources, compiled-v2 packages, sandbox, favorites, lookup assistant → `docs/agents/dictionary.md`
+- Sentence practice, AI grading, Markdown practice logs → `docs/adr/0012-sentence-practice-markdown-log.md`
+- UI, React views, `FlashcardShell`, routes, settings tab, modals, i18n, SCSS/CSS Modules → `docs/agents/ui-and-obsidian.md`
+- PDF export (desktop-only deck export) → `docs/agents/pdf-export.md`
+- Workflow, validation matrix, formatting/lint, commits, releases, deploy → `docs/agents/testing-and-workflow.md`
+- Issues, specs, triage labels (GitHub `gh`) → `docs/agents/issue-tracker.md`
+- Domain vocabulary & ADRs → `docs/agents/domain.md` (`GLOSSARY.md`, `docs/adr/`)
