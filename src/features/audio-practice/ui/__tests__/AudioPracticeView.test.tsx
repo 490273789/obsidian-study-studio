@@ -89,6 +89,7 @@ async function setup() {
 			mediaUrl: (path) => path,
 			readText: async () =>
 				"1\n00:00:01,000 --> 00:00:02,000\nFirst sentence\n\n2\n00:00:03,000 --> 00:00:04,000\nSecond sentence",
+			readBinary: async () => new ArrayBuffer(0),
 			writeSubtitle: async () => "generated.srt",
 		},
 	});
@@ -379,7 +380,6 @@ describe("subtitle draft review", () => {
 			totalChunks: 1,
 			duration: 4,
 			failure: null,
-			error: null,
 			notice: null,
 			taskKey: material.id,
 			hasReviewWordTimings: true,

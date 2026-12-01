@@ -13,7 +13,6 @@ import { AudioPracticeRuntime } from "./domain/audioPracticeRuntime";
 import { SubtitleDraftEngine, normalizeGenerationDraft } from "./domain/subtitleDraftEngine";
 import { createBrowserAudioPreparation } from "./domain/transcription/browserAudio";
 import { MediaTranscriptionEngine } from "../../core/media/transcription/mediaTranscriptionEngine";
-import { createAudioSourceFiles } from "./obsidian/audioSourceFiles";
 import { createAudioPracticeRepository } from "./obsidian/repositoryAdapter";
 import { createAudioPracticeCatalog, createAudioPracticeFiles } from "./obsidian/vaultFiles";
 import { AudioPracticeView } from "./ui/AudioPracticeView";
@@ -35,7 +34,6 @@ export function createAudioPracticeFeature(deps: {
 		start(host, lifetime) {
 			const files = createAudioPracticeFiles(host.app);
 			const catalog = createAudioPracticeCatalog(host.app);
-			const source = createAudioSourceFiles(host.app);
 			let mediaWindow: Window = window;
 			const readSettings = () => host.settings.read();
 			const openSettings = () => host.settingsTab.open(SECTION);
@@ -69,7 +67,7 @@ export function createAudioPracticeFeature(deps: {
 				new SubtitleDraftEngine({
 					prepare: createBrowserAudioPreparation(() => mediaWindow),
 					transcription: transcriptionEngine,
-					source,
+					source: files,
 					commitSubtitles: (id, cues, timings) =>
 						runtime.saveSubtitles(id, cues, timings),
 					drafts: {

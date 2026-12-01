@@ -13,14 +13,6 @@ interface PreparedAudio {
 	chunks: AudioChunk[];
 }
 
-export interface GenerationInput {
-	audio: ArrayBuffer;
-	name: string;
-	referenceText?: string;
-	taskKey: string;
-	config?: unknown;
-}
-
 export type PrepareAudio = (audio: ArrayBuffer, signal: AbortSignal) => Promise<PreparedAudio>;
 /**
  * A non-fatal generation outcome shown after review starts. The UI owns the
@@ -53,15 +45,6 @@ export interface GenerationDraftStore {
 export interface AudioSourceStat {
 	readonly size: number;
 	readonly mtime: number;
-}
-
-/**
- * Vault-backed identity of an audio source. Injected so the subtitle workflow
- * never reaches for Obsidian itself.
- */
-export interface AudioSourceFiles {
-	stat(path: string): AudioSourceStat | null;
-	readBinary(path: string): Promise<ArrayBuffer>;
 }
 
 export const MAX_AUDIO_BYTES = 100 * 1024 * 1024;

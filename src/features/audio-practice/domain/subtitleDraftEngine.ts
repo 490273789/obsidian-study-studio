@@ -1,21 +1,31 @@
 import { audioFailure, toAudioFailure, type AudioFailure, type SubtitleProblem } from "./failures";
-import type { AudioMaterial, AudioPracticeMaterialObserver, SubtitleCue } from "./types";
+import type {
+	AudioMaterial,
+	AudioPracticeFiles,
+	AudioPracticeMaterialObserver,
+	SubtitleCue,
+} from "./types";
 import type { MediaTranscriptionEngine } from "../../../core/media/transcription/mediaTranscriptionEngine";
 import {
 	MAX_AUDIO_BYTES,
 	MAX_AUDIO_DURATION_SECONDS,
-	type AudioSourceFiles,
 	type AudioSourceStat,
 	type DraftCue,
 	type GenerationDraft,
 	type GenerationDraftStore,
-	type GenerationInput,
 	type GenerationNotice,
 	type PrepareAudio,
 	type TimedTextWord,
 	type TimedWord,
 	type Transcript,
 } from "./transcriptionTypes";
+
+interface GenerationInput {
+	audio: ArrayBuffer;
+	name: string;
+	referenceText?: string;
+	taskKey: string;
+}
 
 import {
 	tokenizeUnicodeWords,
@@ -152,7 +162,6 @@ export interface SubtitleDraftSnapshot {
 	readonly totalChunks: number;
 	readonly duration: number;
 	readonly failure: AudioFailure | null;
-	readonly error: AudioFailure | null;
 	readonly notice: GenerationNotice | null;
 	readonly taskKey: string | null;
 	readonly hasReviewWordTimings: boolean;
@@ -173,7 +182,7 @@ export interface SubtitleDraftEngineOptions {
 	readonly prepare: PrepareAudio;
 	readonly transcription: SubtitleTranscriptionEngine;
 	readonly drafts?: GenerationDraftStore;
-	readonly source?: AudioSourceFiles;
+	readonly source?: Pick<AudioPracticeFiles, "stat" | "readBinary">;
 	readonly commitSubtitles?: SubtitleDraftCommitHandler;
 }
 
@@ -194,7 +203,6 @@ export class SubtitleDraftEngine {
 		totalChunks: 0,
 		duration: 0,
 		failure: null,
-		error: null,
 		notice: null,
 		taskKey: null,
 		hasReviewWordTimings: false,
@@ -203,9 +211,7 @@ export class SubtitleDraftEngine {
 	private sourceValidated = true;
 	private validationToken = 0;
 	private saving = false;
-	private draftError: AudioFailure | null = null;
 	private controller: AbortController | null = null;
-	private input: GenerationInput | null = null;
 	private draft: GenerationDraft | null = null;
 	private writes: Promise<void> = Promise.resolve();
 	private restoreRevision = 0;
@@ -213,7 +219,7 @@ export class SubtitleDraftEngine {
 
 	constructor(private readonly options: SubtitleDraftEngineOptions) {}
 
-	private get source(): AudioSourceFiles | undefined {
+	private get source(): Pick<AudioPracticeFiles, "stat" | "readBinary"> | undefined {
 		return this.options.source;
 	}
 
@@ -252,7 +258,6 @@ export class SubtitleDraftEngine {
 	}
 
 	dismissFailure(): void {
-		this.draftError = null;
 		this.publish({ failure: null });
 	}
 
@@ -286,8 +291,11 @@ export class SubtitleDraftEngine {
 		if (!material) {
 			this.validationToken++;
 			this.sourceValidated = true;
-			this.draftError = null;
-			if (this.snapshot.status !== "idle" || this.snapshot.taskKey !== null) {
+			if (
+				this.snapshot.status !== "idle" ||
+				this.snapshot.taskKey !== null ||
+				this.snapshot.failure !== null
+			) {
 				this.publish({ status: "idle", cues: [], taskKey: null, failure: null });
 			}
 			return;
@@ -340,28 +348,35 @@ export class SubtitleDraftEngine {
 		const source = this.source;
 		const transcription = this.transcription;
 		if (!material) {
-			this.draftError = { kind: "missing-file" };
-			this.publish({});
+			this.publish({ status: "error", failure: { kind: "missing-file" } });
 			return false;
 		}
 		if (!transcription || !source) return false;
-		this.draftError = null;
 		try {
 			await transcription.getSignature();
 		} catch (error) {
-			this.draftError = toAudioFailure(error);
-			this.publish({});
+			this.publish({
+				status: "error",
+				taskKey: material.id,
+				failure: toAudioFailure(error),
+			});
 			return false;
 		}
 		const stat = source.stat(material.audioPath);
 		if (!stat) {
-			this.draftError = { kind: "missing-file" };
-			this.publish({});
+			this.publish({
+				status: "error",
+				taskKey: material.id,
+				failure: { kind: "missing-file" },
+			});
 			return false;
 		}
 		if (stat.size > MAX_AUDIO_BYTES) {
-			this.draftError = { kind: "audio-too-large", maxBytes: MAX_AUDIO_BYTES };
-			this.publish({});
+			this.publish({
+				status: "error",
+				taskKey: material.id,
+				failure: { kind: "audio-too-large", maxBytes: MAX_AUDIO_BYTES },
+			});
 			return false;
 		}
 		try {
@@ -375,6 +390,7 @@ export class SubtitleDraftEngine {
 			const token = ++this.validationToken;
 			this.sourceValidated = false;
 			await this.generate(input, options);
+			if (this.snapshot.status !== "review") return false;
 			if (
 				token === this.validationToken &&
 				this.snapshot.taskKey === material.id &&
@@ -385,8 +401,11 @@ export class SubtitleDraftEngine {
 			}
 			return true;
 		} catch (error) {
-			this.draftError = toAudioFailure(error);
-			this.publish({});
+			this.publish({
+				status: "error",
+				taskKey: material.id,
+				failure: toAudioFailure(error),
+			});
 			return false;
 		}
 	}
@@ -396,21 +415,18 @@ export class SubtitleDraftEngine {
 		if (isDraftGeneratingStatus(this.snapshot.status)) return false;
 		if (!material) return false;
 		if (this.snapshot.taskKey !== material.id) {
-			this.draftError = { kind: "stale-material" };
-			this.publish({});
+			this.publish({ failure: { kind: "stale-material" } });
 			return false;
 		}
 		if (!this.sourceValidated) {
-			this.draftError = { kind: "source-changed" };
-			this.publish({});
+			this.publish({ failure: { kind: "source-changed" } });
 			return false;
 		}
 		const source = this.source;
 		const commit = this.commitSubtitles;
 		if (!source || !commit) return false;
 		this.saving = true;
-		this.draftError = null;
-		this.publish({ status: "saving" });
+		this.publish({ status: "saving", failure: null });
 		try {
 			const stat = source.stat(material.audioPath);
 			if (!stat) throw audioFailure({ kind: "missing-file" });
@@ -430,7 +446,7 @@ export class SubtitleDraftEngine {
 			await commit(material.id, cues, timings);
 			return true;
 		} catch (error) {
-			this.draftError = toAudioFailure(error);
+			this.publish({ status: "review", failure: toAudioFailure(error) });
 			return false;
 		} finally {
 			this.saving = false;
@@ -459,7 +475,6 @@ export class SubtitleDraftEngine {
 		this.snapshot = {
 			...this.snapshot,
 			...patch,
-			error: this.draftError,
 			cues,
 			hasReviewWordTimings,
 		};
@@ -479,7 +494,6 @@ export class SubtitleDraftEngine {
 	async restore(taskKey: string): Promise<boolean> {
 		if (this.disposed || this.controller) return false;
 		const revision = ++this.restoreRevision;
-		this.input = null;
 		this.draft = null;
 		this.publish({
 			status: "idle",
@@ -509,11 +523,13 @@ export class SubtitleDraftEngine {
 		return true;
 	}
 
-	async generate(input: GenerationInput, options: { force?: boolean } = {}): Promise<void> {
+	private async generate(
+		input: GenerationInput,
+		options: { force?: boolean } = {},
+	): Promise<void> {
 		if (this.disposed) throw audioFailure({ kind: "cancelled" });
 		if (this.controller) throw audioFailure({ kind: "unknown" });
 		this.restoreRevision++;
-		this.input = input;
 		const controller = new AbortController();
 		this.controller = controller;
 		const { signal } = controller;
@@ -627,11 +643,6 @@ export class SubtitleDraftEngine {
 		}
 	}
 
-	retry(): Promise<void> {
-		if (!this.input) return Promise.resolve();
-		return this.generate(this.input);
-	}
-
 	cancel(): void {
 		this.controller?.abort();
 		if (this.controller) this.publish({ status: "cancelled", failure: null });
@@ -641,7 +652,6 @@ export class SubtitleDraftEngine {
 		if (this.snapshot.taskKey === taskKey) {
 			this.restoreRevision++;
 			this.cancel();
-			this.input = null;
 			this.draft = null;
 			this.publish({
 				status: "idle",

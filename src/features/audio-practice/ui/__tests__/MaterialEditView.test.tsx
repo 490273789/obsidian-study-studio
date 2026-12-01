@@ -138,7 +138,6 @@ function harness() {
 		totalChunks: 0,
 		duration: 0,
 		failure: null,
-		error: null,
 		notice: null,
 		taskKey: null,
 	};

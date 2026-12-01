@@ -8,12 +8,11 @@ import {
 	tokenizeUnicodeWords,
 } from "../subtitleDraftEngine";
 import { MediaFailureError } from "../../../../core/media/failures";
+import type { AudioMaterial, AudioPracticeFiles } from "../types";
 import type {
 	AudioChunk,
-	AudioSourceFiles,
 	GenerationDraft,
 	GenerationDraftStore,
-	GenerationInput,
 	TimedWord,
 	Transcript,
 } from "../transcriptionTypes";
@@ -22,12 +21,15 @@ function createMockAudio(bytes = 100): ArrayBuffer {
 	return new ArrayBuffer(bytes);
 }
 
-const mockConfig = {
-	provider: "bailian" as const,
-	workspaceId: "test-workspace",
-	secretId: "sec-1",
-	model: "fun-asr-flash",
-};
+function createMaterial(id: string, originalText = ""): AudioMaterial {
+	return {
+		id,
+		title: id,
+		audioPath: `${id}.mp3`,
+		subtitlePath: null,
+		originalText,
+	};
+}
 
 describe("subtitleDraftEngine - Unicode tokenization & alignment", () => {
 	const words: TimedWord[] = [
@@ -238,25 +240,25 @@ describe("SubtitleDraftEngine - Deep Module Lifecycle & Actions", () => {
 			}),
 		};
 
+		const source: Pick<AudioPracticeFiles, "stat" | "readBinary"> = {
+			stat: vi.fn(() => ({ size: 100, mtime: 10 })),
+			readBinary: vi.fn(async () => createMockAudio()),
+		};
+
 		const engine = new SubtitleDraftEngine({
 			prepare,
 			transcription,
 			drafts: draftStore,
+			source,
 		});
 
-		return { engine, prepare, transcribe, transcription, draftStore, savedDrafts };
+		return { engine, prepare, transcribe, transcription, draftStore, savedDrafts, source };
 	}
 
 	it("executes the full generation pipeline and delivers precomputed highlightable cues in snapshot", async () => {
 		const { engine } = setupEngine();
-		const input: GenerationInput = {
-			audio: createMockAudio(),
-			name: "test.mp3",
-			taskKey: "material-1",
-			config: mockConfig,
-		};
 
-		await engine.generate(input);
+		expect(await engine.generateForMaterial(createMaterial("material-1"))).toBe(true);
 
 		const snapshot = engine.getSnapshot();
 		expect(snapshot.status).toBe("review");
@@ -270,24 +272,25 @@ describe("SubtitleDraftEngine - Deep Module Lifecycle & Actions", () => {
 	});
 
 	it("reuses a complete draft when fingerprint and signature match", async () => {
-		const { engine, prepare, transcribe, transcription, draftStore, savedDrafts } =
+		const { engine, prepare, transcribe, transcription, draftStore, savedDrafts, source } =
 			setupEngine();
-		const input: GenerationInput = {
-			audio: createMockAudio(),
-			name: "test.mp3",
-			taskKey: "complete-reuse",
-		};
-		await engine.generate(input);
+		const material = createMaterial("complete-reuse");
+		expect(await engine.generateForMaterial(material)).toBe(true);
 		transcribe.mockClear();
-		const resumed = new SubtitleDraftEngine({ prepare, transcription, drafts: draftStore });
-		await resumed.generate(input);
+		const resumed = new SubtitleDraftEngine({
+			prepare,
+			transcription,
+			drafts: draftStore,
+			source,
+		});
+		expect(await resumed.generateForMaterial(material)).toBe(true);
 		expect(resumed.getSnapshot().status).toBe("review");
 		expect(transcribe).not.toHaveBeenCalled();
-		expect(savedDrafts.get(input.taskKey)?.configFingerprint).toBe("sig-test");
+		expect(savedDrafts.get(material.id)?.configFingerprint).toBe("sig-test");
 	});
 
 	it("continues an incomplete draft from its first unfinished chunk", async () => {
-		const { engine, prepare, transcribe, transcription, draftStore, savedDrafts } =
+		const { engine, prepare, transcribe, transcription, draftStore, savedDrafts, source } =
 			setupEngine();
 		prepare.mockResolvedValue({
 			duration: 20,
@@ -296,36 +299,31 @@ describe("SubtitleDraftEngine - Deep Module Lifecycle & Actions", () => {
 				{ index: 1, start: 10, end: 20, wav: createMockAudio() },
 			],
 		});
-		const input: GenerationInput = {
-			audio: createMockAudio(),
-			name: "test.mp3",
-			taskKey: "incomplete-resume",
-		};
-		await engine.generate(input);
-		const saved = savedDrafts.get(input.taskKey)!;
-		savedDrafts.set(input.taskKey, {
+		const material = createMaterial("incomplete-resume");
+		expect(await engine.generateForMaterial(material)).toBe(true);
+		const saved = savedDrafts.get(material.id)!;
+		savedDrafts.set(material.id, {
 			...saved,
 			complete: false,
 			results: saved.results.slice(0, 1),
 		});
 		transcribe.mockClear();
-		const resumed = new SubtitleDraftEngine({ prepare, transcription, drafts: draftStore });
-		await resumed.generate(input);
+		const resumed = new SubtitleDraftEngine({
+			prepare,
+			transcription,
+			drafts: draftStore,
+			source,
+		});
+		expect(await resumed.generateForMaterial(material)).toBe(true);
 		expect(transcribe).toHaveBeenCalledOnce();
 		expect(transcribe.mock.calls[0]?.[0]).toMatchObject({ index: 1 });
-		expect(savedDrafts.get(input.taskKey)?.configFingerprint).toBe("sig-test");
+		expect(savedDrafts.get(material.id)?.configFingerprint).toBe("sig-test");
 	});
 
 	it("dispatches atomic draft actions through the single act() seam", async () => {
 		const { engine } = setupEngine();
-		const input: GenerationInput = {
-			audio: createMockAudio(),
-			name: "test.mp3",
-			taskKey: "material-1",
-			config: mockConfig,
-		};
 
-		await engine.generate(input);
+		await engine.generateForMaterial(createMaterial("material-1"));
 
 		let snapshot = engine.getSnapshot();
 		const firstId = snapshot.cues[0]!.id;
@@ -362,14 +360,8 @@ describe("SubtitleDraftEngine - Deep Module Lifecycle & Actions", () => {
 
 	it("produces validated cues and aligned word timings for persistent storage", async () => {
 		const { engine } = setupEngine();
-		const input: GenerationInput = {
-			audio: createMockAudio(),
-			name: "test.mp3",
-			taskKey: "material-1",
-			config: mockConfig,
-		};
 
-		await engine.generate(input);
+		await engine.generateForMaterial(createMaterial("material-1"));
 		engine.act({ type: "confirm-all-cues" });
 
 		const validated = engine.validatedCues();
@@ -428,7 +420,7 @@ describe("SubtitleDraftEngine - Material Lifecycle Integration", () => {
 
 		let statVal =
 			options.sourceStat === undefined ? { size: 100, mtime: 10 } : options.sourceStat;
-		const source: AudioSourceFiles = {
+		const source: Pick<AudioPracticeFiles, "stat" | "readBinary"> = {
 			stat: vi.fn(() => statVal),
 			readBinary: vi.fn(async () => options.audioBuffer ?? createMockAudio(100)),
 		};
@@ -478,6 +470,7 @@ describe("SubtitleDraftEngine - Material Lifecycle Integration", () => {
 			transcribe,
 			source,
 			transcription,
+			draftStore,
 			commitSubtitles,
 			sampleMaterial,
 			setStat: (next: { size: number; mtime: number } | null) => {
@@ -497,12 +490,13 @@ describe("SubtitleDraftEngine - Material Lifecycle Integration", () => {
 				throw new MediaFailureError({ kind: "config-drift" });
 			}),
 		};
-		const engine = new SubtitleDraftEngine({ prepare, transcription });
-		await engine.generate({
-			audio: createMockAudio(),
-			name: "test.mp3",
-			taskKey: "drift-test",
-		});
+		const source: Pick<AudioPracticeFiles, "stat" | "readBinary"> = {
+			stat: () => ({ size: 100, mtime: 1 }),
+			readBinary: async () => createMockAudio(),
+		};
+		const engine = new SubtitleDraftEngine({ prepare, transcription, source });
+		const success = await engine.generateForMaterial(createMaterial("drift-test"));
+		expect(success).toBe(false);
 		expect(engine.getSnapshot().status).toBe("error");
 		expect(engine.getSnapshot().failure).toEqual({ kind: "config-drift" });
 	});
@@ -518,20 +512,58 @@ describe("SubtitleDraftEngine - Material Lifecycle Integration", () => {
 		expect(snap.cues).toHaveLength(2);
 	});
 
-	it("fails generation with missing-file when audio stat returns null", async () => {
+	it("fails generation with status error when preflight config lookup fails", async () => {
+		const { engine, sampleMaterial } = setupLifecycleEngine({
+			prepareConfigError: new MediaFailureError({ kind: "config-invalid", field: "engine" }),
+		});
+		const success = await engine.generateForMaterial(sampleMaterial);
+		expect(success).toBe(false);
+		expect(engine.getSnapshot()).toMatchObject({
+			status: "error",
+			taskKey: sampleMaterial.id,
+			failure: { kind: "config-invalid", field: "engine" },
+		});
+	});
+
+	it("fails generation with missing-file and status error when audio stat returns null", async () => {
 		const { engine, sampleMaterial } = setupLifecycleEngine({ sourceStat: null });
 		const success = await engine.generateForMaterial(sampleMaterial);
 		expect(success).toBe(false);
-		expect(engine.getSnapshot().error).toEqual({ kind: "missing-file" });
+		expect(engine.getSnapshot()).toMatchObject({
+			status: "error",
+			failure: { kind: "missing-file" },
+		});
 	});
 
-	it("fails generation with audio-too-large when file size exceeds MAX_AUDIO_BYTES", async () => {
+	it("fails generation with audio-too-large and status error when file size exceeds MAX_AUDIO_BYTES", async () => {
 		const { engine, sampleMaterial } = setupLifecycleEngine({
 			sourceStat: { size: 100 * 1024 * 1024 + 1, mtime: 1 },
 		});
 		const success = await engine.generateForMaterial(sampleMaterial);
 		expect(success).toBe(false);
-		expect(engine.getSnapshot().error?.kind).toBe("audio-too-large");
+		expect(engine.getSnapshot().status).toBe("error");
+		expect(engine.getSnapshot().failure?.kind).toBe("audio-too-large");
+	});
+
+	it("surfaces no-speech and draft-save-failed on snapshot.failure in review and clears via dismissFailure", async () => {
+		const { engine, sampleMaterial, transcribe, draftStore } = setupLifecycleEngine();
+		transcribe.mockResolvedValueOnce({ cues: [], words: [] });
+		expect(await engine.generateForMaterial(sampleMaterial)).toBe(true);
+		expect(engine.getSnapshot()).toMatchObject({
+			status: "review",
+			failure: { kind: "no-speech" },
+		});
+		engine.dismissFailure();
+		expect(engine.getSnapshot().failure).toBeNull();
+
+		draftStore.save = vi.fn().mockRejectedValueOnce(new Error("disk full"));
+		engine.act({ type: "add-cue" });
+		await vi.waitFor(() =>
+			expect(engine.getSnapshot()).toMatchObject({
+				status: "review",
+				failure: { kind: "draft-save-failed" },
+			}),
+		);
 	});
 
 	it("commits subtitles and validated word timings for material", async () => {
@@ -558,11 +590,11 @@ describe("SubtitleDraftEngine - Material Lifecycle Integration", () => {
 		expect(engine.getSnapshot()).toMatchObject({
 			status: "review",
 			cues: reviewedCues,
-			error: { kind: "persist-failed" },
+			failure: { kind: "persist-failed" },
 		});
 
 		expect(await engine.commitForMaterial(sampleMaterial)).toBe(true);
-		expect(engine.getSnapshot()).toMatchObject({ status: "review", error: null });
+		expect(engine.getSnapshot()).toMatchObject({ status: "review", failure: null });
 	});
 
 	it("rejects commit when draft validation is invalidated", async () => {
@@ -575,7 +607,7 @@ describe("SubtitleDraftEngine - Material Lifecycle Integration", () => {
 		const committed = await engine.commitForMaterial(sampleMaterial);
 		expect(committed).toBe(false);
 		expect(commitSubtitles).not.toHaveBeenCalled();
-		expect(engine.getSnapshot().error).toEqual({ kind: "source-changed" });
+		expect(engine.getSnapshot().failure).toEqual({ kind: "source-changed" });
 	});
 
 	it("rejects commit when audio file mtime changes concurrently during read", async () => {
@@ -593,7 +625,7 @@ describe("SubtitleDraftEngine - Material Lifecycle Integration", () => {
 		const committed = await engine.commitForMaterial(sampleMaterial);
 		expect(committed).toBe(false);
 		expect(commitSubtitles).not.toHaveBeenCalled();
-		expect(engine.getSnapshot().error).toEqual({ kind: "source-changed" });
+		expect(engine.getSnapshot().failure).toEqual({ kind: "source-changed" });
 	});
 
 	it("syncWithMaterial restores draft and validates source fingerprint", async () => {

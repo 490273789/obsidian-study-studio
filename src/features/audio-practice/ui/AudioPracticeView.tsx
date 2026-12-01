@@ -437,9 +437,9 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 							{audioFailureCopy(language, snapshot.failure).message}
 						</p>
 					)}
-					{draft.error && !reviewOpen && (
+					{draft.failure && (!material || (draft.status !== "error" && !reviewOpen)) && (
 						<p role="alert" className={styles.alert}>
-							{audioFailureCopy(language, draft.error).message}
+							{audioFailureCopy(language, draft.failure).message}
 						</p>
 					)}
 				</main>
@@ -579,7 +579,7 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 					onPreview={(start, end) => runtime.preview(start, end)}
 					t={t}
 					busy={busy}
-					error={draft.error ? audioFailureCopy(language, draft.error).message : null}
+					error={draft.failure ? audioFailureCopy(language, draft.failure).message : null}
 					onRequestClose={() => {
 						setReviewOpen(false);
 					}}

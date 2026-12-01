@@ -59,6 +59,7 @@ async function setup() {
 		stat: () => ({ size: 1024, mtime: 10 }),
 		mediaUrl: (path) => path,
 		readText: async () => subtitle,
+		readBinary: async () => new ArrayBuffer(0),
 		writeSubtitle: async () => "generated.srt",
 		subscribe: (listener) => {
 			fileChange = listener;
@@ -632,6 +633,7 @@ async function materialEditHarness() {
 		stat: (path: string) => stats.get(path) ?? null,
 		mediaUrl: (path: string) => path,
 		readText: vi.fn(async (path: string) => subtitles[path] ?? ""),
+		readBinary: async () => new ArrayBuffer(0),
 		writeSubtitle: async () => "generated.srt",
 		subscribe: (listener: (change: AudioFileChange) => void) => {
 			fileChange = listener;
@@ -1043,6 +1045,7 @@ function draftHarness(
 		stat: () => ({ size: 1024, mtime: 10 }),
 		mediaUrl: (p: string) => p,
 		readText: vi.fn(async () => savedSubtitleText),
+		readBinary: async () => new ArrayBuffer(0),
 		writeSubtitle: vi.fn(async (_audioPath: string, content: string) => {
 			savedSubtitleText = content;
 			return "a.srt";
@@ -1060,7 +1063,6 @@ function draftHarness(
 		totalChunks: 0,
 		duration: 0,
 		failure: null,
-		error: null,
 		notice: null,
 		taskKey: null,
 		hasReviewWordTimings: false,
@@ -1271,6 +1273,7 @@ describe("audio practice runtime attachObserver", () => {
 			stat: () => ({ size: 100, mtime: 1 }),
 			mediaUrl: (path) => path,
 			readText: async () => "",
+			readBinary: async () => new ArrayBuffer(0),
 			writeSubtitle: async () => "sub.srt",
 		};
 		const runtime = new AudioPracticeRuntime({

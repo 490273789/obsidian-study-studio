@@ -50,6 +50,7 @@ export type AudioFileChange =
 	| { kind: "create" | "change" | "delete"; path: string };
 export interface AudioPracticeFiles {
 	readText(path: string): Promise<string>;
+	readBinary(path: string): Promise<ArrayBuffer>;
 	stat(path: string): { readonly size: number; readonly mtime: number } | null;
 	mediaUrl(path: string): string;
 	exists(path: string): boolean;
