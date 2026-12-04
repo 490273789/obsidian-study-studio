@@ -237,7 +237,8 @@ class MockButtonComponent {
 		this.buttonEl.disabled = value;
 		return this;
 	}
-	setWarning(): this {
+	setDestructive(): this {
+		this.buttonEl.addClass("mod-destructive");
 		return this;
 	}
 	setCta(): this {
@@ -328,10 +329,25 @@ class MockSetting {
 	}
 }
 
-class MockSecretComponent extends MockValueComponent {
+class MockSecretComponent {
+	private readonly inputEl: MockElement;
+
 	constructor(_app: unknown, parent: MockElement) {
-		const input = parent.createEl("input", { cls: "mock-secret" });
-		super(input, () => input.value);
+		this.inputEl = parent.createEl("input", { cls: "mock-secret" });
+	}
+
+	setValue(value: string): this {
+		this.inputEl.value = value;
+		return this;
+	}
+	setDisabled(value: boolean): this {
+		this.inputEl.disabled = value;
+		return this;
+	}
+	onChange(handler: (value: string | null) => void): this {
+		this.inputEl.addEventListener("change", () => handler(this.inputEl.value));
+		this.inputEl.addEventListener("clear", () => handler(null));
+		return this;
 	}
 }
 
@@ -991,5 +1007,47 @@ describe("renderSettingsControls", () => {
 		expect(named(help, "Shortcuts:").tagName).toBe("p");
 		const listItems = findAll(help, (node) => node.tagName === "li");
 		expect(listItems.map((li) => li.textContent)).toEqual(["Space: Show", "1: Again"]);
+	});
+
+	it("normalizes null from SecretComponent onChange to empty string", async () => {
+		const onChange = vi.fn();
+		const presentation = defineSettings("example", (page) => {
+			page.group("ai", "AI", (group) => {
+				group.secret("api-key", { name: "API Key" }, { value: "secret-1", onChange });
+			});
+		});
+		const container = new MockElement("div", new MockDocument());
+		renderSettingsControls({} as never, container as never, presentation);
+
+		const secretInput = one(container, "mock-secret");
+		secretInput.emit("clear");
+		await settle();
+
+		expect(onChange).toHaveBeenCalledWith("");
+		expect(
+			findAll(container, (node) => node.classList.contains("fc-settings-action-error")),
+		).toEqual([]);
+	});
+
+	it("calls setDestructive on warning and danger buttons", () => {
+		const presentation = defineSettings("example", (page) => {
+			page.group("danger", "Danger", (group) => {
+				group.button(
+					"warn",
+					{ name: "Warn" },
+					{ label: "Warn action", tone: "warning", onPress: vi.fn() },
+				);
+				group.button(
+					"delete",
+					{ name: "Delete" },
+					{ label: "Delete action", tone: "danger", onPress: vi.fn() },
+				);
+			});
+		});
+		const container = new MockElement("div", new MockDocument());
+		renderSettingsControls({} as never, container as never, presentation);
+
+		expect(named(container, "Warn action").classList.contains("mod-destructive")).toBe(true);
+		expect(named(container, "Delete action").classList.contains("mod-destructive")).toBe(true);
 	});
 });

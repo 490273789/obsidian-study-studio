@@ -167,7 +167,7 @@ class FavoriteCategoryDeleteModal extends Modal {
 			.addButton((button) => button.setButtonText(this.t.cancel).onClick(() => this.close()))
 			.addButton((button) =>
 				button
-					.setWarning()
+					.setDestructive()
 					.setButtonText(this.t.favoriteCategoryDelete)
 					.onClick(() => {
 						button.setDisabled(true);

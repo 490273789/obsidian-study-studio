@@ -171,7 +171,7 @@ class SettingsControlRenderer {
 				.setDisabled(control.disabled)
 				.onClick(() => this.dispatch(presentation, control.action, undefined));
 			if (control.tone === "warning" || control.tone === "danger") {
-				button.setWarning();
+				button.setDestructive();
 			} else if (control.tone === "primary") {
 				button.setCta();
 			}
@@ -430,7 +430,7 @@ class SettingsControlRenderer {
 			.setValue(control.value)
 			.setDisabled(control.disabled)
 			.onChange((value) => {
-				void this.dispatch(presentation, control.action, value);
+				void this.dispatch(presentation, control.action, value ?? "");
 			});
 	}
 

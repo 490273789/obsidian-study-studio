@@ -125,7 +125,7 @@
 		color: var(--fc-button-text);
 	}
 
-	&:is(.mod-cta, .mod-warning) {
+	&:is(.mod-cta, .mod-warning, .mod-destructive) {
 		border-color: var(--fc-button-border);
 		background: var(--fc-button-bg);
 		color: var(--fc-button-text);

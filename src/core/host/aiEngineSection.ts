@@ -96,7 +96,7 @@ class AiEngineDeleteModal extends Modal {
 			)
 			.addButton((button) =>
 				button
-					.setWarning()
+					.setDestructive()
 					.setButtonText(this.strings.action)
 					.onClick(() => this.finish(true)),
 			);

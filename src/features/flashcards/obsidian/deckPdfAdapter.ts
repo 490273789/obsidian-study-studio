@@ -191,10 +191,8 @@ export function createObsidianDeckPdfPort(
 		},
 
 		yieldToUi() {
-			const sourceWindow = sourceDocument.defaultView;
-			if (!sourceWindow) return Promise.resolve();
 			return new Promise<void>((resolve) => {
-				sourceWindow.setTimeout(resolve, 0);
+				globalThis.setTimeout(resolve, 0);
 			});
 		},
 

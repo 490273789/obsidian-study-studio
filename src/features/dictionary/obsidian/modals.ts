@@ -28,7 +28,7 @@ class LocalDictionaryDeleteModal extends Modal {
 			)
 			.addButton((button) =>
 				button
-					.setWarning()
+					.setDestructive()
 					.setButtonText(this.strings.localDeleteAction)
 					.onClick(() => this.finish(true)),
 			);

@@ -180,4 +180,14 @@ describe("createObsidianDeckPdfPort", () => {
 		expect(destroyed).toBe(true);
 		expect(removedDirs).toHaveLength(2);
 	});
+
+	it("yields via globalThis.setTimeout instead of sourceDocument.defaultView.setTimeout", async () => {
+		const windowSetTimeout = vi.fn();
+		const { document } = createFakeDocument({ setTimeout: windowSetTimeout });
+		const port = createObsidianDeckPdfPort({} as App, document);
+
+		await port.yieldToUi?.();
+
+		expect(windowSetTimeout).not.toHaveBeenCalled();
+	});
 });
