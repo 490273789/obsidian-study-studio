@@ -6,6 +6,7 @@ Read this guide when choosing validation, editing build/release files, deploying
 
 - Stack: TypeScript, React, Obsidian API, Vite Plus (`vite.config.ts`), `ts-fsrs`. Run commands from the repo root with `pnpm` (pinned in `package.json`, Node pinned in `.node-version`). Keep managed Vite catalog entries in `pnpm-workspace.yaml` when updating Vite Plus.
 - Always invoke `package.json` scripts via `pnpm`: bare `vp dev` starts a web server, and bare `vp build` / `vp test` skip pre/post steps (`pnpm run typecheck` enables `sass-content-mapper` via `tsc --runExternalCode`; `pnpm test` also runs `scripts/verify-commit-msg.test.mjs`).
+- For Vite+ configuration or toolchain troubleshooting, consult local docs at `node_modules/vite-plus/docs`, use `vp toolchain` / `vp env doctor` for version/environment diagnostics, and use `vpx <file>` for ad-hoc TypeScript scripts instead of adding `tsx`/`ts-node`.
 - `pnpm run deploy` builds and copies artifacts to the maintainer's iCloud vault — never run it unless explicitly asked.
 
 ## Editing & generated artifacts

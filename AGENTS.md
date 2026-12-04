@@ -28,6 +28,6 @@ Read only the matching guide(s) under `docs/agents/` before changing behavior:
 - Sentence practice, AI grading, Markdown practice logs → `docs/adr/0012-sentence-practice-markdown-log.md`
 - UI, React views, `FlashcardShell`, routes, settings tab, modals, i18n, SCSS/CSS Modules → `docs/agents/ui-and-obsidian.md`
 - PDF export (desktop-only deck export) → `docs/agents/pdf-export.md`
-- Workflow, validation matrix, formatting/lint, commits, releases, deploy → `docs/agents/testing-and-workflow.md`
+- Workflow, toolchain, validation matrix, formatting/lint, commits, releases, deploy → `docs/agents/testing-and-workflow.md`
 - Issues, specs, triage labels (GitHub `gh`) → `docs/agents/issue-tracker.md`
 - Domain vocabulary & ADRs → `docs/agents/domain.md` (`GLOSSARY.md`, `docs/adr/`)
