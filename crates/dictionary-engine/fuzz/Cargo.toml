@@ -31,4 +31,3 @@ path = 'fuzz_targets/record_blocks.rs'
 test = false
 doc = false
 bench = false
-

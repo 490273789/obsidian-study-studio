@@ -127,8 +127,8 @@ export default defineConfig(({ mode }) => {
 				"src/features/dictionary/domain/engine",
 			],
 			options: {
-				// Vite Plus's type engine cannot enable --runExternalCode for content mappers.
-				// The typecheck script runs the TypeScript CLI with the mapper enabled.
+				// The standalone tsrs CLI enables content mappers with --runExternalCode.
+				// vp check cannot pass this flag to its type checker.
 				typeAware: false,
 				typeCheck: false,
 			},
