@@ -1,4 +1,4 @@
-import type { ShadowAudioChunk, ShadowVideoSource } from "../domain/shadowSubtitlesJobs";
+import type { ShadowAudioChunk, ShadowVideoSource } from "../domain/types";
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import type * as FileSystem from "node:fs/promises";
 

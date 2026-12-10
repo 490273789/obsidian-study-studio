@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { emptyShadowDocument } from "../../domain/shadowSubtitles";
-import type { ShadowPracticeRecord, ShadowingTake } from "../../domain/types";
+import {
+	emptyShadowDocument,
+	type ShadowPracticeRecord,
+	type ShadowingTake,
+} from "../../domain/types";
 import {
 	ObsidianShadowVaultStore,
 	type ShadowVaultAdapter,

@@ -302,3 +302,88 @@ export type ShadowingWorkspaceViewAction =
 	| { readonly type: "mark-difficult" }
 	| { readonly type: "open-record"; readonly record: ShadowingRecordRow }
 	| { readonly type: "delete-record"; readonly record: ShadowingRecordRow };
+
+export interface ShadowSubtitleCue {
+	id: string;
+	start: number;
+	end: number;
+	text: string;
+	translation: string;
+	revision: number;
+	textEdited: boolean;
+	translationEdited: boolean;
+}
+
+export interface ShadowSubtitleDocument {
+	sourceId: string;
+	revision: number;
+	cues: ShadowSubtitleCue[];
+	previous: ShadowSubtitleCue[] | null;
+	candidate: ShadowSubtitleCue[] | null;
+}
+
+export interface ShadowTranscriptionCue {
+	start: number;
+	end: number;
+	text: string;
+}
+
+export function emptyShadowDocument(sourceId: string): ShadowSubtitleDocument {
+	return { sourceId, revision: 0, cues: [], previous: null, candidate: null };
+}
+
+export interface ShadowVideoSource {
+	id: string;
+	path: string;
+	name?: string;
+}
+
+export interface ShadowSubtitleJobConfig {
+	serviceSignature: string;
+	sourceSignature: string;
+}
+
+export interface ShadowAudioChunk {
+	audio: ArrayBuffer;
+	duration: number;
+	totalDuration: number;
+	sourceSignature: string;
+}
+
+export interface ShadowSubtitleCheckpoint {
+	source: ShadowVideoSource;
+	config: ShadowSubtitleJobConfig;
+	nextOffset: number;
+	totalDuration: number;
+	status: "queued" | "running" | "paused" | "failed" | "complete";
+	error: string | null;
+}
+
+export interface ShadowSubtitleStore {
+	load(sourceId: string): Promise<ShadowSubtitleDocument | null>;
+	save(document: ShadowSubtitleDocument): Promise<void>;
+}
+
+export interface ShadowSubtitleCheckpointStore {
+	load(): ShadowSubtitleCheckpoint[];
+	save(checkpoints: ShadowSubtitleCheckpoint[]): void;
+}
+
+export interface ShadowSubtitlePorts {
+	extract(
+		source: ShadowVideoSource,
+		offset: number,
+		signal: AbortSignal,
+	): Promise<ShadowAudioChunk>;
+	transcribe(
+		audio: ArrayBuffer,
+		task: ShadowSubtitleCheckpoint,
+		signal: AbortSignal,
+	): Promise<readonly ShadowTranscriptionCue[]>;
+	translate?(text: string, task: ShadowSubtitleCheckpoint, signal: AbortSignal): Promise<string>;
+	store: ShadowSubtitleStore;
+	checkpoints: ShadowSubtitleCheckpointStore;
+	sourceSignature?(source: ShadowVideoSource): string | Promise<string>;
+	serviceSignature?(source: ShadowVideoSource): string | Promise<string>;
+	reportError?(error: unknown): void;
+}

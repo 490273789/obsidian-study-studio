@@ -1,11 +1,11 @@
 import type { App } from "obsidian";
 import { isRecord } from "../../../core/shared/isRecord";
-import type { ShadowSubtitleDocument } from "../domain/shadowSubtitles";
-import type { ShadowSubtitleStore } from "../domain/shadowSubtitlesJobs";
 import {
 	validShadowVaultFolder,
 	type ShadowPracticeRecord,
 	type ShadowPracticeRecordsPort,
+	type ShadowSubtitleDocument,
+	type ShadowSubtitleStore,
 	type ShadowingTake,
 } from "../domain/types";
 

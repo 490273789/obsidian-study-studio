@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { ShadowSubtitleCheckpoint } from "../../domain/shadowSubtitlesJobs";
+import type { ShadowSubtitleCheckpoint } from "../../domain/types";
 import {
 	ObsidianShadowCheckpointStore,
 	ObsidianVideoSourceIdentityStore,

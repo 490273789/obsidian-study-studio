@@ -14,7 +14,7 @@
 
 ## 影子跟读与字幕任务
 
-- `domain/shadowingWorkspaceSession.ts` 的 `ShadowingWorkspaceSession` 是跟读与字幕域的唯一深模块，内部拥有 `VideoSubtitleJobs` 文档事务协调、范围播放、计时/倒计时、录音/回听/失败保存队列，以及字幕选区、微调范围与修正草稿。主视图与浮动视图共享同一实例。
+- `domain/shadowingWorkspaceSession.ts` 的 `ShadowingWorkspaceSession` 是跟读与字幕域的唯一深模块，内部通过私有 `domain/shadowSubtitles.ts`（`ShadowSubtitles`）统一拥有字幕文档事务、字幕任务与字幕修正草稿，结合范围播放、计时/倒计时、录音/回听/失败保存队列及字幕选区。主视图与浮动视图共享同一实例。
 - 存储分离：字幕文档、难段与用户保留录音由 `ObsidianShadowVaultStore`（`obsidian/shadowVaultStore.ts`）存放在首次选定的资料库目录；启用列表、ffmpeg 路径、外部视频路径与任务检查点（`ObsidianShadowCheckpointStore`）保存在设备本地。`VideoPlayerRuntime` 与 `ObsidianVideoSourceIdentityStore` 负责稳定视频源身份映射。
 - `src/features/video-player/obsidian/videoShadowingDesktopAdapter.ts` 负责桌面环境持久化、presenter 窗口交接/停练与末视图清理、Electron `require` 探测、麦克风录音器单例，以及经 `VideoFilePickerPort` 完成的原子选片与身份分配（`pickAndAddSources` / `pickAndReplaceSource`），并对外收敛 `shadowingSession` 等单一接缝。
 - `VideoPlayerRuntime.playRange` 只实现有界播放。字幕与跟读按视频单独启用且默认关闭；关闭时隐藏字幕控件并取消当前跟读会话。Presenter 交接停止活动跟读，但关闭 view 不销毁插件生命周期的字幕任务。跨功能能力仅经 `src/features/index.ts` 注入，禁止导入听说练习或翻译内部模块。
@@ -23,11 +23,11 @@
 
 ## 字幕修正与播放呈现
 
-- 修正草稿与选区按视频保存在 `ShadowingWorkspaceSession` 内部，切换视频可恢复，关闭/释放 session 统一清理。编辑从 `VideoSubtitleJobs` 捕获目标与字幕版本，仅保存成功才退出编辑，忙碌时阻止重复提交与字段修改。
+- 修正草稿与选区按视频保存在 `ShadowingWorkspaceSession` 内部（由 `ShadowSubtitles` 统一管理），切换视频可恢复，关闭/释放 session 统一清理。编辑在 `ShadowSubtitles` 内直接核对字幕版本，仅保存成功才退出编辑，忙碌时阻止重复提交与字段修改。
 - 当前字幕或文档换代使旧编辑目标过期，其他字幕变化不使其过期；保存失败的修正不得进入共享文档或后续后台保存。切换/关闭 view 不取消已接受的保存，关闭后失败通过 Notice 提示；冲突恢复须明确确认丢弃草稿并重载，不提供强制覆盖。
 - `queueExpanded` 与 `floatingRect` 的持久值属于 runtime/store；`PlayerViewInteraction` 仅持有 `presentation.kind`、`maximized` 与手势期临时 rect，拖拽/缩放结束时才写入 `setFloatingRect`（避免每帧落盘），viewport resize 时重夹并按需持久化。
 
 ## 测试
 
 - `ui/__tests__/playerViewInteraction.test.ts` 验证 surface 焦点、快捷键、交互目标、dock/floating、拖拽持久化与 presenter 交接；`VideoPlayerView.test.tsx` 只断言结构与 intent/refs 接线，不用 React hook mock 替代 DOM fake。
-- 通过真实 `ShadowingWorkspaceSession` 接口配合内存存储验证状态流转，保留 `subtitleEditing.test.ts` / `shadowSubtitles.test.ts` / `videoPlayerRuntime.test.ts` 内部接缝测试。
+- 通过真实 `ShadowingWorkspaceSession` 接口配合内存存储验证状态流转、字幕任务与修正冲突（`shadowingWorkspaceSession.test.ts` 与 `shadowingWorkspaceSubtitles.test.ts`），辅以 `videoPlayerRuntime.test.ts` 内部接缝测试。

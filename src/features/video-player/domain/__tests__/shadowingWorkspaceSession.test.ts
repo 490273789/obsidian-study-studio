@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import type { ShadowSubtitleDocument } from "../shadowSubtitles";
-import type { ShadowSubtitleCheckpoint } from "../shadowSubtitlesJobs";
 import { ShadowingWorkspaceSession } from "../shadowingWorkspaceSession";
 import { VideoPlayerRuntime, emptyState } from "../videoPlayerRuntime";
 import type {
 	ShadowPracticeRecord,
 	ShadowPracticeRecordsPort,
 	ShadowRecorderPort,
+	ShadowSubtitleCheckpoint,
+	ShadowSubtitleDocument,
 	VideoMediaPort,
 } from "../types";
 
@@ -549,7 +549,7 @@ describe("ShadowingWorkspaceSession", () => {
 		});
 		expect(state.session.getSnapshot().editor?.text).toBe("first edit");
 
-		// Save edit through real internal VideoSubtitleJobs + store
+		// Save edit through internal ShadowSubtitles + store
 		await state.session.act({
 			type: "save-cue-edit",
 			expectedEditor: snap.editor,

@@ -1,5 +1,5 @@
 import { MediaFailureError } from "../../../core/media/failures";
-import type { ShadowTranscriptionCue } from "./shadowSubtitles";
+import type { ShadowTranscriptionCue } from "./types";
 
 export type VideoShadowingCue = Readonly<ShadowTranscriptionCue>;
 

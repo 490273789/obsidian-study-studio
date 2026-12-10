@@ -1,14 +1,12 @@
 import { isRecord } from "../../../core/shared/isRecord";
 import type { App } from "obsidian";
-import type {
-	ShadowSubtitleCheckpoint,
-	ShadowSubtitleCheckpointStore,
-} from "../domain/shadowSubtitlesJobs";
 import {
 	VIDEO_PLAYBACK_RATES,
 	type DeviceVideoPlayerStateV1,
 	type FloatingRect,
 	type LocalVideoSource,
+	type ShadowSubtitleCheckpoint,
+	type ShadowSubtitleCheckpointStore,
 	type VideoPlayerDocumentStore,
 	type VideoSourceIdentityPort,
 } from "../domain/types";
