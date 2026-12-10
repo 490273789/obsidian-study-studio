@@ -1,8 +1,7 @@
 import { audioFailure, type AudioFailure, toAudioFailure } from "./failures";
 import { emptyProgress, normalizeAudioPracticeData } from "./repository";
 import { parseSubtitles, serializeSrt, validateCues } from "../../../core/media/subtitles";
-import { sameFileStat } from "./subtitleDraftEngine";
-import type { TimedTextWord } from "./transcriptionTypes";
+import { sameFileStat, type TimedTextWord } from "./transcriptionTypes";
 import {
 	AUDIO_PLAYBACK_RATES,
 	type AudioMaterial,

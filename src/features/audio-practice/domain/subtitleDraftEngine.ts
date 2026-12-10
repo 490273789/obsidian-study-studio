@@ -9,7 +9,7 @@ import type { MediaTranscriptionEngine } from "../../../core/media/transcription
 import {
 	MAX_AUDIO_BYTES,
 	MAX_AUDIO_DURATION_SECONDS,
-	type AudioSourceStat,
+	sameFileStat,
 	type DraftCue,
 	type GenerationDraft,
 	type GenerationDraftStore,
@@ -183,11 +183,6 @@ export interface SubtitleDraftEngineOptions {
 	readonly drafts?: GenerationDraftStore;
 	readonly source?: Pick<AudioPracticeFiles, "stat" | "readBinary">;
 	readonly commitSubtitles?: SubtitleDraftCommitHandler;
-}
-
-export function sameFileStat(a: AudioSourceStat | null, b: AudioSourceStat | null): boolean {
-	if (!a || !b) return false;
-	return a.size === b.size && a.mtime === b.mtime;
 }
 
 /**

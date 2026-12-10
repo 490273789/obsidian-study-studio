@@ -13,7 +13,8 @@ import { AudioPracticeRuntime } from "./domain/audioPracticeRuntime";
 import { SubtitleDraftEngine, normalizeGenerationDraft } from "./domain/subtitleDraftEngine";
 import { createBrowserAudioPreparation } from "./domain/transcription/browserAudio";
 import { MediaTranscriptionEngine } from "../../core/media/transcription/mediaTranscriptionEngine";
-import { createAudioPracticeRepository } from "./obsidian/repositoryAdapter";
+import { normalizeAudioPracticeData } from "./domain/repository";
+import type { AudioPracticeRepository } from "./domain/types";
 import { createAudioPracticeCatalog, createAudioPracticeFiles } from "./obsidian/vaultFiles";
 import { AudioPracticeView } from "./ui/AudioPracticeView";
 import { audioPracticeStrings } from "./strings/audioPractice";
@@ -23,6 +24,27 @@ import type { AudioPracticeSettings } from "./settings/slice";
 export const AUDIO_PRACTICE_VIEW = "study-studio-audio-practice";
 const SECTION = "audio-practice";
 const DRAFT_PREFIX = "study-studio.audio-practice.draft.";
+const PARTITION = "audioPractice";
+
+function createAudioPracticeRepository(store: WorkbenchStore): AudioPracticeRepository {
+	const source = {};
+	return {
+		load: () => normalizeAudioPracticeData(store.getPartition(PARTITION)),
+		save: (data) =>
+			store.savePartition(PARTITION, data, { source, expectedRevision: store.getRevision() }),
+		subscribeExternal: (listener) =>
+			store.subscribe((change) => {
+				if (
+					change.kind === "external" ||
+					(change.source !== source &&
+						(change.kind === "document" ||
+							(change.kind === "partition" && change.partitionKey === PARTITION)))
+				) {
+					listener();
+				}
+			}),
+	};
+}
 
 export function createAudioPracticeFeature(deps: {
 	ai: AiService;

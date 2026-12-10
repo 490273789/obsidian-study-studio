@@ -17,7 +17,7 @@
 
 - `AudioPracticeCatalog`（路径枚举与订阅）和 `AudioPracticeFiles`（单文件读写/存在性/媒体 URL/字幕写入）由 `obsidian/vaultFiles.ts` 的同一 adapter 实现；domain 层不接触 `app.vault`。
 - 播放、材料切换/删除与字幕持久化归 `AudioPracticeRuntime`；字幕生成、对齐、草稿审核与编辑归 `SubtitleDraftEngine`；视图交互节流、完成态推导、实际计时、快捷键、可见性暂停与居中滚动归 `PracticeViewInteraction`（`ui/practiceViewInteraction.ts`）；`ReviewDialog`（`ui/ReviewDialog.tsx`）直接与 `SubtitleDraftEngine` 交互。
-- `SubtitleDraftEngine` 由 `feature.tsx` 的 feature lifetime 直接拥有，先构造 `runtime` 再构造 `generation`，通过 `runtime.attachObserver(generation.asMaterialObserver())` 单向挂载，并通过回调 `commitSubtitles` 写回；`AudioPracticeRuntime` 不代理草稿方法、快照不混入 `draft`。生成/忙碌态判断收敛在 `SubtitleDraftEngine` 导出的状态谓词，view 由此推导禁用态，不把生成状态复制进编辑会话。
+- `SubtitleDraftEngine` 由 `feature.tsx` 的 feature lifetime 直接拥有（见 [ADR 0013](../../docs/adr/0013-audio-practice-runtime-and-subtitle-draft-separation.md)），先构造 `runtime` 再构造 `generation`，通过 `runtime.attachObserver(generation.asMaterialObserver())` 单向挂载，并通过回调 `commitSubtitles` 写回；`AudioPracticeRuntime` 不代理草稿方法、不反向导入 `subtitleDraftEngine.ts`、快照也不混入 `draft`。生成/忙碌态判断收敛在 `SubtitleDraftEngine` 导出的状态谓词，view 由此推导禁用态，不把生成状态复制进编辑会话。
 
 ## 转写配置与迁移
 
@@ -28,4 +28,4 @@
 
 ## 测试
 
-按模块职责在 `ui/__tests__/`、`domain/__tests__/`、`settings/__tests__/` 与 `core/media/transcription/__tests__/` 补充针对性测试；编辑会话测试不 mock React，重点覆盖会话竞态、失败归属、Unicode 分词对齐、分块流水线、指纹校验与快捷键/节流交互。
+按模块职责在 `ui/__tests__/`、`domain/__tests__/`、`settings/__tests__/` 与 `core/media/transcription/__tests__/` 补充针对性测试；编辑会话测试不 mock React，重点覆盖会话竞态、失败归属、Unicode 分词对齐、分块流水线、`AudioPracticeRuntime` 与 `SubtitleDraftEngine` 真实联动（`audioPracticeSubtitleCoupling.test.ts`）、指纹校验与快捷键/节流交互。
