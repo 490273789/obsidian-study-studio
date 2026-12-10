@@ -13,20 +13,14 @@ import {
 	type CompiledPackageProgressPhase,
 	type CompiledPackageSourceFormat,
 	type CompiledPackageStatus,
-} from "./compiled-package";
-import {
-	LocalDictionaryUnsupportedError,
+	type CompiledPackageStorage,
 	type LocalDictionaryImportPlan,
 	type LocalDictionaryImportTransaction,
-	type LocalDictionaryImporter,
 	type LocalDictionaryRemoval,
 	type LocalDictionaryStagedPackage,
-} from "./importer";
+} from "./compiled-package";
 
-export type LocalDictionaryStager = Pick<
-	LocalDictionaryImporter,
-	"cancelActive" | "stageImport" | "stageRemoval"
->;
+export type LocalDictionaryStager = CompiledPackageStorage;
 
 interface LocalDictionaryListFile {
 	readonly name: string;
@@ -432,7 +426,6 @@ function failure(
 }
 
 function storageFailure(error: unknown): LocalDictionaryAdministrationFailure {
-	if (error instanceof LocalDictionaryUnsupportedError) return failure("unsupported");
 	if (!(error instanceof CompiledPackageError)) return failure("storage-failed");
 	if (error.code === "recovery-incomplete") return failure("recovery-incomplete", "incomplete");
 	if (error.code === "collision") return failure("storage-failed");

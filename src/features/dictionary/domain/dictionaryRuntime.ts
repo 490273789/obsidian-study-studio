@@ -12,8 +12,8 @@ import { FavoriteBatchController } from "./favorite-batch";
 import { DictionaryFavoriteSession } from "./favoriteSession";
 import { FavoriteCategoryManager } from "./favorite-categories";
 import { createMemoryDictionaryFavoriteStore, type DictionaryFavoriteStore } from "./favorite-file";
+import { createCompiledPackageStorage } from "./compiled-package";
 import { HujiangDictionarySource } from "./hujiang";
-import { LocalDictionaryImporter } from "./importer";
 import { LocalDictionaryAdministrationModule } from "./local-administration";
 import { dictionaryText } from "./messages";
 import {
@@ -35,6 +35,7 @@ interface DictionaryRuntimeOptions {
 	net: OutboundPort;
 	notify: (message: string) => void;
 	plugin: Plugin;
+	resolveDesktopStorageRoot?: () => string | null;
 	settings: DictionarySettingsStore;
 }
 
@@ -81,7 +82,9 @@ export class DictionaryRuntime {
 		});
 		this.administration = new LocalDictionaryAdministrationModule(
 			options.settings,
-			new LocalDictionaryImporter(options.app, options.plugin),
+			createCompiledPackageStorage({
+				resolveRootPath: options.resolveDesktopStorageRoot ?? (() => null),
+			}),
 			() => this.handleLocalDictionariesChanged(),
 			{
 				adapter: options.app.vault.adapter,

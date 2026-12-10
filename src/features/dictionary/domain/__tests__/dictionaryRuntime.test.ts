@@ -5,9 +5,9 @@ import { DEFAULT_DICTIONARY_SETTINGS } from "../configuration";
 import { createMemoryDictionaryFavoriteStore, formatDictionaryFavorite } from "../favorite-file";
 import type { DictionarySettingsStore } from "../types";
 
+vi.mock("obsidian", () => ({ normalizePath: (value: string) => value }));
 vi.mock("../dictionary.worker?worker&inline", () => ({ default: class {} }));
 vi.mock("../compiled-source", () => ({ CompiledDictionarySource: class {} }));
-vi.mock("../importer", () => ({ LocalDictionaryImporter: class {} }));
 vi.mock("../local-administration", () => ({
 	LocalDictionaryAdministrationModule: class {
 		refreshCatalog() {}

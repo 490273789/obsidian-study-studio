@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { CompiledPackageError } from "../compiled-package/types";
-import type {
-	LocalDictionaryImportPlan,
-	LocalDictionaryImportTransaction,
-	LocalDictionaryRemoval,
-} from "../importer";
+import {
+	CompiledPackageError,
+	type LocalDictionaryImportPlan,
+	type LocalDictionaryImportTransaction,
+	type LocalDictionaryRemoval,
+} from "../compiled-package";
 import {
 	LocalDictionaryAdministrationModule,
 	type LocalDictionaryImportProgressListener,

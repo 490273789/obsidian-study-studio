@@ -1,5 +1,6 @@
 import type { DataAdapter } from "obsidian";
 import type { CompiledDictionarySettings } from "../types";
+import type { CompiledDictionaryMetadata, DictionaryCompileRequest } from "./internal";
 
 declare const compiledPackageQueryPlanBrand: unique symbol;
 
@@ -31,6 +32,7 @@ export type CompiledPackageErrorCode =
 	| "limit-exceeded"
 	| "recovery-incomplete"
 	| "storage-failed"
+	| "unsupported"
 	| "unsupported-format";
 
 export class CompiledPackageError extends Error {
@@ -60,25 +62,62 @@ export interface CompiledPackageReader {
 
 export type CompiledPackageStatus = "ready" | "missing" | "incomplete" | "corrupt" | "incompatible";
 
-export interface CompiledPackagePublishRequest {
-	readonly dictionaryDirectory: string;
+export interface LocalDictionaryImportPlan {
 	readonly files: readonly File[];
 	readonly format: CompiledPackageSourceFormat;
+	readonly id: string;
 }
 
-export interface CompiledPackagePublication {
-	readonly metadata: CompiledDictionarySettings;
-	commit(): void;
+export interface LocalDictionaryStagedPackage {
+	readonly compiled: CompiledDictionarySettings;
+	readonly id: string;
+}
+
+export interface LocalDictionaryImportTransaction {
+	readonly packages: readonly LocalDictionaryStagedPackage[];
+	/** May fail (e.g. pending recovery); callers must await and map the failure. */
+	commit(): Promise<void>;
 	rollback(): Promise<void>;
 }
 
-export interface CompiledPackagePublisher {
+export interface LocalDictionaryRemoval {
+	/** Marks the isolated package as deleted. Cleanup after that point is best-effort. */
+	commit(): Promise<void>;
+	/** Restores the isolated package while removal is still staged. */
+	rollback(): Promise<void>;
+}
+
+export interface CompiledPackageSink {
+	write(path: string, data: Uint8Array): Promise<void>;
+}
+
+export interface CompiledPackageCompileOptions {
+	readonly onProgress?: CompiledPackageProgressListener;
+	readonly signal?: AbortSignal;
+}
+
+export interface CompiledPackageCompiler {
 	close(): void;
-	publish(
-		request: CompiledPackagePublishRequest,
+	compile(
+		request: DictionaryCompileRequest,
+		sink: CompiledPackageSink,
+		options?: CompiledPackageCompileOptions,
+	): Promise<CompiledDictionaryMetadata>;
+}
+
+export interface CompiledPackageStorage {
+	cancelActive(): void;
+	stageImport(
+		imports: readonly LocalDictionaryImportPlan[],
 		onProgress?: CompiledPackageProgressListener,
 		signal?: AbortSignal,
-	): Promise<CompiledPackagePublication>;
+	): Promise<LocalDictionaryImportTransaction>;
+	stageRemoval(dictionaryId: string): Promise<LocalDictionaryRemoval>;
+}
+
+export interface CompiledPackageStorageOptions {
+	readonly resolveRootPath: () => string | null;
+	readonly compiler?: CompiledPackageCompiler;
 }
 
 export interface OpenCompiledPackageRequest {

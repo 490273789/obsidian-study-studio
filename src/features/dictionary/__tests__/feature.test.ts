@@ -10,6 +10,7 @@ import type React from "react";
 
 const noticeSpy = vi.hoisted(() => vi.fn());
 vi.mock("obsidian", () => ({
+	FileSystemAdapter: class {},
 	ItemView: class {},
 	Notice: class {
 		constructor(message: string) {

@@ -86,16 +86,6 @@ export interface CompiledDictionaryManifest {
 	readonly stylesheet?: string | null;
 }
 
-export class DictionaryCompileError extends Error {
-	constructor(
-		readonly code: DictionaryCompileErrorCode,
-		message: string,
-	) {
-		super(message);
-		this.name = "DictionaryCompileError";
-	}
-}
-
 export function normalizeCompiledLookupKey(value: string): string {
 	return lowercaseCodePoints(value.normalize("NFKC"))
 		.replace(/[().,\-&、 '/\\@_$!]/g, "")

@@ -1,5 +1,5 @@
 import React from "react";
-import { Notice, type Plugin } from "obsidian";
+import { FileSystemAdapter, Notice, Platform, type Plugin } from "obsidian";
 import { BookOpen } from "lucide-react";
 import type { AiService } from "../../core/ai";
 import type { OutboundPort } from "../../core/net";
@@ -244,6 +244,10 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 					favoriteStore: new ObsidianDictionaryFavoriteStore(host.app, deps.sourceEdits),
 					app: host.app,
 					plugin: deps.plugin,
+					resolveDesktopStorageRoot: () =>
+						Platform.isDesktopApp && host.app.vault.adapter instanceof FileSystemAdapter
+							? `${host.app.vault.adapter.getBasePath()}/${host.app.vault.configDir}/plugins/${deps.plugin.manifest.id}/dictionaries`
+							: null,
 					settings: createDictionarySettingsStore(host.settings),
 					ai: deps.ai,
 					language: () => host.settings.read().language,
