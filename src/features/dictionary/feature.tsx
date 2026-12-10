@@ -18,17 +18,22 @@ import { ObsidianDictionaryFavoriteStore } from "./obsidian/favoriteStore";
 import { DictionarySettingsEditor } from "./obsidian/settingsEditor";
 import { createDictionarySettingsStore } from "./obsidian/settingsStore";
 import { LookupAssistantCard } from "./ui/LookupAssistantCard";
+import { DEFAULT_LOOKUP_ASSISTANT_SETTINGS } from "./domain/configuration";
 import {
 	isEnglishWordOrPhrase,
 	LookupAssistantSession,
+	orderSelectionDictionaries,
 	resolveSelectionSourceIds,
 } from "./domain/lookupAssistantSession";
+import { DEFAULT_OPEN_MAIN_SHORTCUT, parseOpenMainShortcut } from "./domain/openMainShortcut";
+import type { LookupAssistantSettings } from "./domain/types";
 import { selectionHelperStrings } from "../../core/selectionHelper/strings/selectionPopup";
 import type {
-	SelectionDictionarySource,
 	SelectionSlotAction,
 	SelectionSlotDefinition,
+	SelectionSlotSettingsContext,
 } from "../../core/selectionHelper/domain/types";
+import type { SettingsGroupBuilder } from "../../core/settings/presentation";
 import { createReactItemView } from "../../core/host/reactItemView";
 import { defineFeatureLifetime } from "../../core/host/featureLifetime";
 import { cls } from "../../core/shared/classNames";
@@ -49,22 +54,14 @@ const DICTIONARY_SECTION_ID = "dictionary";
 const VIEW_TYPE_DICTIONARY = "flashcard-dictionary-view";
 export const VIEW_TYPE_DICTIONARY_FAVORITE = "flashcard-dictionary-favorite-view";
 
-export interface LookupAssistantPreferences {
-	readonly selectedDictionaries?: readonly string[];
-	readonly dictionaryOrder?: readonly string[];
-	readonly openMainShortcut?: string;
-}
-
 interface DictionaryFeatureDeps {
 	sourceEdits?: CardSourceMutation;
 	ai: AiService;
 	net: OutboundPort;
 	plugin: Plugin;
-	readonly readLookupPreferences?: () => LookupAssistantPreferences;
 }
 
 export interface DictionaryFeature extends WorkbenchModule<"dictionary"> {
-	readonly sources: () => readonly SelectionDictionarySource[];
 	readonly lookupSlot: SelectionSlotDefinition;
 	readonly selectionAction: SelectionSlotAction;
 }
@@ -82,6 +79,7 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 		runtime: DictionaryRuntime;
 		favorites: DictionaryFavoritePresentation;
 	} | null = null;
+	let lookupSettingsSaving = false;
 	const searchFocus = new Map<HTMLElement, () => void>();
 
 	const openSettings = (host: DictionaryWorkbenchHost): void => {
@@ -136,7 +134,11 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 		}
 	};
 
-	const sources = (): readonly SelectionDictionarySource[] => {
+	const enabledLookupSources = (): {
+		id: string;
+		label: string;
+		kind: "dictionary" | "ai";
+	}[] => {
 		if (!active) return [];
 		return active.runtime.settings
 			.getDictionarySettings()
@@ -148,14 +150,16 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 			}));
 	};
 
-	const lookupPreferences = (): LookupAssistantPreferences =>
-		deps.readLookupPreferences?.() ?? {};
+	const lookupPreferences = (): LookupAssistantSettings =>
+		active
+			? active.host.settings.read().dictionary.lookupAssistant
+			: DEFAULT_LOOKUP_ASSISTANT_SETTINGS;
 
 	const createLookupAssistantSession = (word: string) => {
 		const prefs = lookupPreferences();
 		return new LookupAssistantSession({
 			initialWord: word,
-			availableSources: sources(),
+			availableSources: enabledLookupSources(),
 			selectedDictionaries: prefs.selectedDictionaries,
 			dictionaryOrder: prefs.dictionaryOrder,
 			createQuerySession: (query, sourceIds) =>
@@ -163,14 +167,139 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 		});
 	};
 
+	const contributeLookupSettings = (
+		group: SettingsGroupBuilder,
+		context: SelectionSlotSettingsContext,
+	): void => {
+		if (!active) return;
+		const prefs = lookupPreferences();
+		const sources = enabledLookupSources();
+		const strings = selectionHelperStrings(context.language);
+		const disabled = context.disabled || lookupSettingsSaving;
+
+		const saveLookupAssistant = async (patch: Partial<LookupAssistantSettings>) => {
+			if (!active || lookupSettingsSaving) return;
+			lookupSettingsSaving = true;
+			context.refresh();
+			try {
+				const current = active.host.settings.read().dictionary;
+				await active.host.settings.update({
+					dictionary: {
+						...current,
+						lookupAssistant: { ...current.lookupAssistant, ...patch },
+					},
+				});
+			} finally {
+				lookupSettingsSaving = false;
+				context.refresh();
+			}
+		};
+
+		const setOpenMainShortcut = async (value: string) => {
+			const shortcut = parseOpenMainShortcut(value);
+			if (!shortcut) {
+				new Notice(strings.shortcutInvalid);
+				context.refresh();
+				return;
+			}
+			await saveLookupAssistant({ openMainShortcut: shortcut });
+		};
+
+		const toggleDictionary = async (id: string, enabled: boolean) => {
+			const configured = lookupPreferences().selectedDictionaries;
+			const base =
+				configured.length > 0 ? [...configured] : sources.map((source) => source.id);
+			const selectedDictionaries = enabled
+				? Array.from(new Set([...base, id]))
+				: base.filter((item) => item !== id);
+			await saveLookupAssistant({ selectedDictionaries });
+		};
+
+		const moveDictionary = async (fromIndex: number, toIndex: number) => {
+			const currentOrder = lookupPreferences().dictionaryOrder;
+			const dictionaryOrder = orderSelectionDictionaries(sources, currentOrder).map(
+				(source) => source.id,
+			);
+			const [moved] = dictionaryOrder.splice(fromIndex, 1);
+			if (!moved) return;
+			dictionaryOrder.splice(toIndex, 0, moved);
+			// Keep preferences for dictionaries that are temporarily unavailable.
+			const available = new Set(dictionaryOrder);
+			await saveLookupAssistant({
+				dictionaryOrder: [
+					...dictionaryOrder,
+					...currentOrder.filter((id) => !available.has(id)),
+				],
+			});
+		};
+
+		group.row(
+			"open-main-shortcut",
+			{
+				name: strings.openMainShortcut,
+				description: strings.openMainShortcutDesc,
+			},
+			(row) => {
+				row.keybinding("binding", {
+					value: prefs.openMainShortcut,
+					disabled,
+					emptyLabel: DEFAULT_OPEN_MAIN_SHORTCUT,
+					recordingLabel: strings.shortcutRecording,
+					conflictMessage: strings.shortcutInvalid,
+					unavailableValues: [],
+					onChange: setOpenMainShortcut,
+				});
+				row.button("reset", {
+					label: strings.shortcutReset,
+					disabled: disabled || prefs.openMainShortcut === DEFAULT_OPEN_MAIN_SHORTCUT,
+					onPress: () => setOpenMainShortcut(DEFAULT_OPEN_MAIN_SHORTCUT),
+				});
+			},
+		);
+
+		if (sources.length === 0) return;
+		const selectedSet = new Set(
+			prefs.selectedDictionaries.length > 0
+				? prefs.selectedDictionaries
+				: sources.map((source) => source.id),
+		);
+		group.reorderable(
+			"dictionary-selection",
+			{
+				name: strings.dictSelectionHeading,
+				description: strings.dictSelectionDesc,
+			},
+			{
+				allowDrag: true,
+				disabled,
+				items: orderSelectionDictionaries(sources, prefs.dictionaryOrder).map(
+					(dictionary) => ({
+						id: dictionary.id,
+						label: dictionary.label,
+						kindLabel: "",
+						enabled: selectedSet.has(dictionary.id),
+						onToggle: (enabled) => toggleDictionary(dictionary.id, enabled),
+					}),
+				),
+				onMove: moveDictionary,
+				tooltips: {
+					drag: strings.dictDrag,
+					moveUp: strings.dictMoveUp,
+					moveDown: strings.dictMoveDown,
+				},
+			},
+		);
+	};
+
 	const lookupSlot: SelectionSlotDefinition = {
 		acceptsText: isEnglishWordOrPhrase,
+		contributeSettings: contributeLookupSettings,
 		render: (props) => {
 			return (
 				<LookupAssistantCard
 					{...props}
 					createSession={createLookupAssistantSession}
-					openMainShortcut={lookupPreferences().openMainShortcut ?? ""}
+					openMainShortcut={lookupPreferences().openMainShortcut}
 					openFavorite={async (word) => {
 						if (!active) return;
 						await active.favorites.open(word);
@@ -195,7 +324,7 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 			const prefs = lookupPreferences();
 			return (
 				resolveSelectionSourceIds(
-					sources(),
+					enabledLookupSources(),
 					prefs.selectedDictionaries,
 					prefs.dictionaryOrder,
 				).length > 0
@@ -313,6 +442,7 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 				editor.hide();
 				searchFocus.clear();
 				stopDictionaryAudio();
+				lookupSettingsSaving = false;
 				active = null;
 			});
 
@@ -434,5 +564,5 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 		},
 	});
 
-	return { ...module, sources, lookupSlot, selectionAction };
+	return { ...module, lookupSlot, selectionAction };
 }

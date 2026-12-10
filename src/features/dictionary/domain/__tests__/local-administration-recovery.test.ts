@@ -78,6 +78,11 @@ class FakeSettingsStore implements DictionarySettingsStore {
 			favoriteAiConfigId: null,
 			history: [],
 			localDictionaries: this.state.localDictionaries,
+			lookupAssistant: {
+				openMainShortcut: "Ctrl+Enter",
+				selectedDictionaries: [],
+				dictionaryOrder: [],
+			},
 			sources: this.state.sources,
 			youdao: {
 				accessMode: "official",

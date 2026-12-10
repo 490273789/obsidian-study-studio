@@ -1,5 +1,6 @@
 import { settingsRecord, type SettingsSlice } from "../../../core/settings/slice";
 import { isRecord } from "../../../core/shared/isRecord";
+import { DEFAULT_OPEN_MAIN_SHORTCUT, normalizeOpenMainShortcut } from "./openMainShortcut";
 import {
 	type CompiledDictionarySettings,
 	type DictionarySettings,
@@ -8,6 +9,7 @@ import {
 	type DictionarySourceSettings,
 	type LocalDictionaryFileSettings,
 	type LocalDictionarySettings,
+	type LookupAssistantSettings,
 	type PersistedYoudaoDictionarySettings,
 	type PortableDictionarySettings,
 } from "./types";
@@ -336,6 +338,39 @@ function normalizeYoudao(value: unknown): PersistedYoudaoDictionarySettings {
 	};
 }
 
+function normalizeLookupSourceIds(value: unknown): string[] {
+	if (!Array.isArray(value)) return [];
+	return [
+		...new Set(
+			value.filter(
+				(item): item is string => typeof item === "string" && item.trim().length > 0,
+			),
+		),
+	];
+}
+
+function normalizeLookupAssistantSettings(
+	value: unknown,
+	legacySelectionPopup?: unknown,
+): LookupAssistantSettings {
+	const source = isRecord(value)
+		? value
+		: isRecord(legacySelectionPopup)
+			? legacySelectionPopup
+			: {};
+	return {
+		openMainShortcut: normalizeOpenMainShortcut(source.openMainShortcut),
+		selectedDictionaries: normalizeLookupSourceIds(source.selectedDictionaries),
+		dictionaryOrder: normalizeLookupSourceIds(source.dictionaryOrder),
+	};
+}
+
+export const DEFAULT_LOOKUP_ASSISTANT_SETTINGS: LookupAssistantSettings = {
+	openMainShortcut: DEFAULT_OPEN_MAIN_SHORTCUT,
+	selectedDictionaries: [],
+	dictionaryOrder: [],
+};
+
 export const DEFAULT_DICTIONARY_SETTINGS: DictionarySettings = {
 	ai: { configId: null },
 	enabled: false,
@@ -351,6 +386,11 @@ export const DEFAULT_DICTIONARY_SETTINGS: DictionarySettings = {
 	favoriteAiConfigId: null,
 	history: [],
 	localDictionaries: [],
+	lookupAssistant: {
+		openMainShortcut: DEFAULT_OPEN_MAIN_SHORTCUT,
+		selectedDictionaries: [],
+		dictionaryOrder: [],
+	},
 	sources: [
 		{ enabled: true, id: "youdao", kind: "youdao", label: "有道词典" },
 		{ enabled: true, id: "cambridge", kind: "cambridge", label: "剑桥词典" },
@@ -370,7 +410,10 @@ export const DEFAULT_DICTIONARY_SETTINGS: DictionarySettings = {
  * catalog entries are dropped rather than silently repaired, matching the
  * catalog-authority invariant.
  */
-export function normalizeDictionarySettings(value: unknown): DictionarySettings {
+export function normalizeDictionarySettings(
+	value: unknown,
+	legacySelectionPopup?: unknown,
+): DictionarySettings {
 	const candidate = isRecord(value) ? value : {};
 	const ai = isRecord(candidate.ai) ? candidate.ai : {};
 	const localDictionaries = normalizeLocalDictionaries(candidate.localDictionaries);
@@ -399,6 +442,10 @@ export function normalizeDictionarySettings(value: unknown): DictionarySettings 
 			: favoriteCategories[0]!.id,
 		history: normalizeDictionaryWords(candidate.history, DICTIONARY_HISTORY_LIMIT),
 		localDictionaries,
+		lookupAssistant: normalizeLookupAssistantSettings(
+			candidate.lookupAssistant,
+			legacySelectionPopup,
+		),
 		sources: normalizeDictionarySources(candidate.sources, localDictionaries),
 		youdao: normalizeYoudao(candidate.youdao),
 	};
@@ -415,9 +462,12 @@ export const dictionarySettingsSlice: SettingsSlice<{ dictionary: DictionarySett
 
 	defaults: () => ({ dictionary: structuredClone(DEFAULT_DICTIONARY_SETTINGS) }),
 
-	normalize: (raw) => ({
-		dictionary: normalizeDictionarySettings(settingsRecord(raw).dictionary),
-	}),
+	normalize: (raw) => {
+		const record = settingsRecord(raw);
+		return {
+			dictionary: normalizeDictionarySettings(record.dictionary, record.selectionPopup),
+		};
+	},
 
 	clone: (document) => ({ dictionary: structuredClone(document.dictionary) }),
 };

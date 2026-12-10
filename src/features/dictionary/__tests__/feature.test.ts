@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { BookOpen } from "lucide-react";
+import { defineSettings } from "../../../core/settings/presentation";
 import { DEFAULT_SETTINGS } from "../../../core/host/settingsSlices";
 import { dictionaryStrings } from "../strings/dictionary";
 import { createDictionaryFeature, VIEW_TYPE_DICTIONARY_FAVORITE } from "../feature";
@@ -317,37 +318,51 @@ describe("dictionary feature", () => {
 		feature.stop();
 	});
 
-	it("keeps sources empty before start and enforces lookup preferences on its selection action and slot", () => {
-		let prefs: {
-			selectedDictionaries?: readonly string[];
-			dictionaryOrder?: readonly string[];
-			openMainShortcut?: string;
-		} = {
-			selectedDictionaries: [],
-			dictionaryOrder: [],
-			openMainShortcut: "Alt+Enter",
-		};
+	it("enforces lookup preferences from dictionary settings on its selection action, slot, and settings contribution", async () => {
 		const feature = createDictionaryFeature({
 			ai: {} as never,
 			net: {} as never,
 			plugin: {} as never,
-			readLookupPreferences: () => prefs,
 		});
 
-		expect(feature.sources()).toEqual([]);
 		expect(typeof feature.lookupSlot.render).toBe("function");
 		expect(feature.lookupSlot.acceptsText?.("hello")).toBe(true);
 		expect(feature.lookupSlot.acceptsText?.("不是英文句子。")).toBe(false);
 		expect(feature.selectionAction.isEligible({ text: "hello", x: 0, y: 0 })).toBe(false);
 
-		const fake = createFakeWorkbenchHost("dictionary", enabledSettings);
+		const fake = createFakeWorkbenchHost("dictionary", {
+			...enabledSettings,
+			dictionary: {
+				...enabledSettings.dictionary,
+				lookupAssistant: {
+					openMainShortcut: "Alt+Enter",
+					selectedDictionaries: [],
+					dictionaryOrder: [],
+				},
+			},
+		});
 		feature.render(fake.host);
 
-		expect(feature.sources()).toEqual([{ id: "dict-1", label: "Dict 1", kind: "dictionary" }]);
 		expect(feature.selectionAction.isEligible({ text: "hello", x: 0, y: 0 })).toBe(true);
-		prefs = { ...prefs, selectedDictionaries: ["dict-1"] };
+		await fake.host.settings.update({
+			dictionary: {
+				...fake.host.settings.read().dictionary,
+				lookupAssistant: {
+					...fake.host.settings.read().dictionary.lookupAssistant,
+					selectedDictionaries: ["dict-1"],
+				},
+			},
+		});
 		expect(feature.selectionAction.isEligible({ text: "hello", x: 0, y: 0 })).toBe(true);
-		prefs = { ...prefs, selectedDictionaries: ["missing"] };
+		await fake.host.settings.update({
+			dictionary: {
+				...fake.host.settings.read().dictionary,
+				lookupAssistant: {
+					...fake.host.settings.read().dictionary.lookupAssistant,
+					selectedDictionaries: ["missing"],
+				},
+			},
+		});
 		expect(feature.selectionAction.isEligible({ text: "hello", x: 0, y: 0 })).toBe(false);
 		expect(feature.selectionAction.isEligible({ text: "不是英文句子。", x: 0, y: 0 })).toBe(
 			false,
@@ -366,9 +381,204 @@ describe("dictionary feature", () => {
 		});
 
 		feature.stop();
-		expect(feature.sources()).toEqual([]);
 		expect(feature.selectionAction.isEligible({ text: "hello", x: 0, y: 0 })).toBe(false);
 	});
+
+	it("saves, resets, and validates the main-tab shortcut via lookupSlot settings", async () => {
+		const feature = createDictionaryFeature({
+			ai: {} as never,
+			net: {} as never,
+			plugin: {} as never,
+		});
+		const fake = createFakeWorkbenchHost("dictionary", enabledSettings);
+		const refresh = vi.fn();
+		const present = () =>
+			defineSettings("selection-helper", (page) => {
+				page.group("general", "划词助手", (group) => {
+					feature.lookupSlot.contributeSettings?.(group, {
+						language: "zh",
+						disabled: false,
+						refresh,
+					});
+				});
+			});
+
+		feature.render(fake.host);
+		const initial = present();
+		const binding = initial.snapshot.groups[0]!.rows[0]!.controls[0];
+		if (binding?.kind !== "keybinding") throw new Error("Expected keybinding");
+		await initial.invoke({ action: binding.action, value: "Alt+K" });
+		expect(fake.host.settings.read().dictionary.lookupAssistant.openMainShortcut).toBe("Alt+K");
+
+		const refreshed = present();
+		const reset = refreshed.snapshot.groups[0]!.rows[0]!.controls[1];
+		if (reset?.kind !== "button") throw new Error("Expected reset button");
+		await refreshed.invoke({ action: reset.action, value: undefined });
+		expect(fake.host.settings.read().dictionary.lookupAssistant.openMainShortcut).toBe(
+			"Ctrl+Enter",
+		);
+
+		refresh.mockClear();
+		noticeSpy.mockClear();
+		const invalidTarget = present();
+		const invalidBinding = invalidTarget.snapshot.groups[0]!.rows[0]!.controls[0];
+		if (invalidBinding?.kind !== "keybinding") throw new Error("Expected keybinding");
+		await invalidTarget.invoke({ action: invalidBinding.action, value: "InvalidKey" });
+		expect(noticeSpy).toHaveBeenCalledOnce();
+		expect(refresh).toHaveBeenCalledOnce();
+		expect(fake.host.settings.read().dictionary.lookupAssistant.openMainShortcut).toBe(
+			"Ctrl+Enter",
+		);
+
+		feature.stop();
+	});
+
+	it("preserves saved dictionary order, appends new sources, and updates selection independently", async () => {
+		const feature = createDictionaryFeature({
+			ai: {} as never,
+			net: {} as never,
+			plugin: {} as never,
+		});
+		const fake = createFakeWorkbenchHost("dictionary", {
+			...enabledSettings,
+			dictionary: {
+				...enabledSettings.dictionary,
+				lookupAssistant: {
+					openMainShortcut: "Ctrl+Enter",
+					selectedDictionaries: ["a"],
+					dictionaryOrder: ["b", "missing", "a", "b"],
+				},
+			},
+		});
+		feature.render(fake.host);
+		const runtime = runtimeSpies.instances[0] as {
+			settings: { getDictionarySettings: ReturnType<typeof vi.fn> };
+		};
+		runtime.settings.getDictionarySettings.mockReturnValue({
+			sources: ["a", "b", "new"].map((id) => ({
+				id,
+				label: id,
+				kind: "dictionary",
+				enabled: true,
+			})),
+		});
+
+		const refresh = vi.fn();
+		const present = () =>
+			defineSettings("selection-helper", (page) => {
+				page.group("general", "划词助手", (group) => {
+					feature.lookupSlot.contributeSettings?.(group, {
+						language: "zh",
+						disabled: false,
+						refresh,
+					});
+				});
+			});
+
+		const initial = present();
+		const list = initial.snapshot.groups[0]!.rows[1]!.controls[0];
+		if (list?.kind !== "reorderable") throw new Error("Expected reorderable list");
+		expect(list.allowDrag).toBe(true);
+		expect(list.items.map(({ id, enabled }) => ({ id, enabled }))).toEqual([
+			{ id: "b", enabled: false },
+			{ id: "a", enabled: true },
+			{ id: "new", enabled: false },
+		]);
+
+		await initial.invoke({ action: list.moveAction, value: { fromIndex: 2, toIndex: 0 } });
+		expect(fake.host.settings.read().dictionary.lookupAssistant).toEqual({
+			openMainShortcut: "Ctrl+Enter",
+			selectedDictionaries: ["a"],
+			dictionaryOrder: ["new", "b", "a", "missing"],
+		});
+
+		const updated = present();
+		const reordered = updated.snapshot.groups[0]!.rows[1]!.controls[0];
+		if (reordered?.kind !== "reorderable") throw new Error("Expected reorderable list");
+		await updated.invoke({
+			action: reordered.items[0]!.toggleAction,
+			value: true,
+		});
+		expect(fake.host.settings.read().dictionary.lookupAssistant).toEqual({
+			openMainShortcut: "Ctrl+Enter",
+			selectedDictionaries: ["a", "new"],
+			dictionaryOrder: ["new", "b", "a", "missing"],
+		});
+		expect(refresh).toHaveBeenCalled();
+
+		feature.stop();
+	});
+
+	it.each([false, true])(
+		"locks lookup-assistant edits while sorting persists and unlocks after settlement (failure: %s)",
+		async (failure) => {
+			const feature = createDictionaryFeature({
+				ai: {} as never,
+				net: {} as never,
+				plugin: {} as never,
+			});
+			const fake = createFakeWorkbenchHost("dictionary", enabledSettings);
+			const update = fake.updateSettings.getMockImplementation()! as (
+				patch: Parameters<typeof fake.host.settings.update>[0],
+			) => Promise<void>;
+			let settle!: () => void;
+			fake.updateSettings.mockImplementationOnce(async (patch) => {
+				await new Promise<void>((resolve, reject) => {
+					settle = () => (failure ? reject(new Error("save failed")) : resolve());
+				});
+				await update(patch);
+			});
+
+			feature.render(fake.host);
+			const runtime = runtimeSpies.instances[0] as {
+				settings: { getDictionarySettings: ReturnType<typeof vi.fn> };
+			};
+			runtime.settings.getDictionarySettings.mockReturnValue({
+				sources: ["a", "b"].map((id) => ({
+					id,
+					label: id,
+					kind: "dictionary",
+					enabled: true,
+				})),
+			});
+
+			const present = () =>
+				defineSettings("selection-helper", (page) => {
+					page.group("general", "划词助手", (group) => {
+						feature.lookupSlot.contributeSettings?.(group, {
+							language: "zh",
+							disabled: false,
+							refresh: vi.fn(),
+						});
+					});
+				});
+
+			const presentation = present();
+			const list = presentation.snapshot.groups[0]!.rows[1]!.controls[0];
+			if (list?.kind !== "reorderable") throw new Error("Expected reorderable list");
+
+			const pending = presentation.invoke({
+				action: list.moveAction,
+				value: { fromIndex: 0, toIndex: 1 },
+			});
+			await Promise.resolve();
+			const busy = present().snapshot.groups[0]!.rows[1]!.controls[0];
+			expect(busy?.disabled).toBe(true);
+			await presentation.invoke({ action: list.items[0]!.toggleAction, value: false });
+			expect(fake.updateSettings).toHaveBeenCalledOnce();
+
+			settle();
+			expect((await pending).status).toBe(failure ? "failed" : "applied");
+			expect(present().snapshot.groups[0]!.rows[1]!.controls[0]?.disabled).toBe(false);
+			expect(fake.host.settings.read().dictionary.lookupAssistant).toEqual({
+				openMainShortcut: "Ctrl+Enter",
+				selectedDictionaries: [],
+				dictionaryOrder: failure ? [] : ["b", "a"],
+			});
+
+			feature.stop();
+		},
+	);
 
 	it("registers its two views, its chrome, and its settings section", () => {
 		const feature = createDictionaryFeature({

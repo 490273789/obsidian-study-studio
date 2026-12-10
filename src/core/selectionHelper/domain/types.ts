@@ -1,3 +1,4 @@
+import type { SettingsGroupBuilder } from "../../settings/presentation";
 import type { Language } from "../../shared/types";
 
 export type SelectionHelperModifier = "none" | "alt" | "shift" | "ctrl";
@@ -7,12 +8,6 @@ export interface SelectionHelperSettings {
 	enabled: boolean;
 	/** Modifier key required to trigger the helper after selecting text. */
 	modifier: SelectionHelperModifier;
-	/** Shortcut to open the current lookup in the main dictionary tab. */
-	openMainShortcut: string;
-	/** Persisted IDs of dictionary sources selected for inline lookup (legacy/optional). */
-	selectedDictionaries?: string[];
-	/** Popup-specific source order, independent of selection and the main dictionary catalog (legacy/optional). */
-	dictionaryOrder?: string[];
 }
 
 export interface SelectionSource {
@@ -84,12 +79,6 @@ export interface SelectionCommandAction extends SelectionActionBase {
 
 export type SelectionAction = SelectionSlotAction | SelectionCommandAction;
 
-export interface SelectionDictionarySource {
-	id: string;
-	label: string;
-	kind: "ai" | "dictionary";
-}
-
 export interface SelectionSlotProps {
 	readonly text: string;
 	readonly language: Language;
@@ -100,9 +89,19 @@ export interface SelectionSlotProps {
 
 export type SelectionSlotRenderer = (props: SelectionSlotProps) => React.ReactNode;
 
+export interface SelectionSlotSettingsContext {
+	readonly language: Language;
+	readonly disabled: boolean;
+	refresh(): void;
+}
+
 export interface SelectionSlotDefinition {
 	readonly acceptsText?: (text: string) => boolean;
 	readonly render: SelectionSlotRenderer;
+	readonly contributeSettings?: (
+		group: SettingsGroupBuilder,
+		context: SelectionSlotSettingsContext,
+	) => void;
 }
 
 export type SelectionHelperMode = "actions" | "slot";

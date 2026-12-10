@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } 
 import { Bookmark, RotateCcw, Sparkles } from "lucide-react";
 import { cls } from "../../../core/shared/classNames";
 import type { SelectionSlotProps } from "../../../core/selectionHelper/domain/types";
-import { matchesOpenMainShortcut } from "../../../core/selectionHelper/settings/openMainShortcut";
+import { matchesOpenMainShortcut } from "../domain/openMainShortcut";
 import type { LookupAssistantSession } from "../domain/lookupAssistantSession";
 import { dictionaryStrings } from "../strings/dictionary";
 import { selectionHelperStrings } from "../../../core/selectionHelper/strings/selectionPopup";

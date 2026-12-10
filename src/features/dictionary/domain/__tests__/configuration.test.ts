@@ -2,9 +2,11 @@ import { describe, expect, it } from "vite-plus/test";
 import {
 	DEFAULT_DICTIONARY_FAVORITE_PATH,
 	DEFAULT_DICTIONARY_SETTINGS,
+	DEFAULT_LOOKUP_ASSISTANT_SETTINGS,
 	DEFAULT_YOUDAO_DICTIONARIES,
 	DICTIONARY_HISTORY_LIMIT,
 	DICTIONARY_QUERY_MAX_LENGTH,
+	dictionarySettingsSlice,
 	normalizeDictionaryFavoritePath,
 	normalizeDictionaryQuery,
 	normalizeDictionarySettings,
@@ -552,5 +554,78 @@ describe("favorite AI engine selection", () => {
 		expect(
 			normalizeDictionarySettings({ favoriteAiConfigId: 42 }).favoriteAiConfigId,
 		).toBeNull();
+	});
+});
+
+describe("lookupAssistant settings and legacy migration", () => {
+	it("normalizes lookupAssistant defaults, shortcuts, selectedDictionaries, and dictionaryOrder", () => {
+		expect(DEFAULT_DICTIONARY_SETTINGS.lookupAssistant).toEqual(
+			DEFAULT_LOOKUP_ASSISTANT_SETTINGS,
+		);
+		expect(
+			normalizeDictionarySettings({
+				lookupAssistant: {
+					openMainShortcut: "Meta+Shift+K",
+					selectedDictionaries: ["youdao", 123, "cambridge", "youdao", ""],
+					dictionaryOrder: ["local", "youdao", "local", "", 1],
+				},
+			}).lookupAssistant,
+		).toEqual({
+			openMainShortcut: "Shift+Meta+K",
+			selectedDictionaries: ["youdao", "cambridge"],
+			dictionaryOrder: ["local", "youdao"],
+		});
+		expect(
+			normalizeDictionarySettings({
+				lookupAssistant: {
+					openMainShortcut: "Enter",
+					selectedDictionaries: "youdao",
+					dictionaryOrder: "local",
+				},
+			}).lookupAssistant,
+		).toEqual({
+			openMainShortcut: "Ctrl+Enter",
+			selectedDictionaries: [],
+			dictionaryOrder: [],
+		});
+	});
+
+	it("migrates legacy selectionPopup lookup preferences into dictionary.lookupAssistant when absent", () => {
+		const migrated = dictionarySettingsSlice.normalize({
+			selectionPopup: {
+				enabled: true,
+				modifier: "alt",
+				openMainShortcut: "Alt+K",
+				selectedDictionaries: ["cambridge"],
+				dictionaryOrder: ["cambridge", "youdao"],
+			},
+		});
+		expect(migrated.dictionary.lookupAssistant).toEqual({
+			openMainShortcut: "Alt+K",
+			selectedDictionaries: ["cambridge"],
+			dictionaryOrder: ["cambridge", "youdao"],
+		});
+	});
+
+	it("prefers dictionary.lookupAssistant over legacy selectionPopup preferences when both are present", () => {
+		const normalized = dictionarySettingsSlice.normalize({
+			dictionary: {
+				lookupAssistant: {
+					openMainShortcut: "Ctrl+M",
+					selectedDictionaries: ["youdao"],
+					dictionaryOrder: ["youdao"],
+				},
+			},
+			selectionPopup: {
+				openMainShortcut: "Alt+K",
+				selectedDictionaries: ["cambridge"],
+				dictionaryOrder: ["cambridge"],
+			},
+		});
+		expect(normalized.dictionary.lookupAssistant).toEqual({
+			openMainShortcut: "Ctrl+M",
+			selectedDictionaries: ["youdao"],
+			dictionaryOrder: ["youdao"],
+		});
 	});
 });

@@ -88,7 +88,6 @@ export function createWorkbenchModules(deps: WorkbenchModuleDeps): AnyWorkbenchM
 		net: deps.net,
 		plugin: deps.plugin,
 		sourceEdits: flashcards.sourceEditAdapter,
-		readLookupPreferences: () => deps.store.getSettings().selectionPopup,
 	});
 	const videoPlayer = createVideoPlayerFeature({
 		ai: deps.ai,
@@ -109,7 +108,6 @@ export function createWorkbenchModules(deps: WorkbenchModuleDeps): AnyWorkbenchM
 			dictionary: dictionary.lookupSlot,
 		},
 		defaultSlotId: "dictionary",
-		dictionarySources: dictionary.sources,
 	});
 
 	return [

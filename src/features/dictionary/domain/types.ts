@@ -200,6 +200,15 @@ export interface FavoriteCategory {
 	path: string;
 }
 
+export interface LookupAssistantSettings {
+	/** Shortcut to open the current selection lookup in the main dictionary tab. */
+	openMainShortcut: string;
+	/** Persisted IDs of dictionary sources selected for inline lookup. */
+	selectedDictionaries: string[];
+	/** Popup-specific source order, independent of selection and the main dictionary catalog. */
+	dictionaryOrder: string[];
+}
+
 export interface DictionarySettings {
 	ai: AiDictionarySettings;
 	enabled: boolean;
@@ -210,6 +219,7 @@ export interface DictionarySettings {
 	favoriteAiConfigId: string | null;
 	history: string[];
 	localDictionaries: LocalDictionarySettings[];
+	lookupAssistant: LookupAssistantSettings;
 	sources: DictionarySourceSettings[];
 	youdao: PersistedYoudaoDictionarySettings;
 }

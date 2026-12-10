@@ -1,20 +1,12 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 import { SelectionHelper } from "../selectionHelper";
-import type {
-	SelectionAction,
-	SelectionCandidate,
-	SelectionDictionarySource,
-	SelectionHelperSettings,
-} from "../types";
+import type { SelectionAction, SelectionCandidate, SelectionHelperSettings } from "../types";
 
 describe("SelectionHelper", () => {
 	it("explicitly opens dictionary slot despite disabled automatic capture", () => {
 		const settings: SelectionHelperSettings = {
 			enabled: false,
 			modifier: "alt",
-			openMainShortcut: "Ctrl+Enter",
-			dictionaryOrder: [],
-			selectedDictionaries: [],
 		};
 		const { helper } = setup({ settings });
 		const source = helper.openSource({});
@@ -114,9 +106,6 @@ describe("SelectionHelper", () => {
 			settings: {
 				enabled: true,
 				modifier: "alt",
-				openMainShortcut: "Ctrl+Enter",
-				dictionaryOrder: [],
-				selectedDictionaries: [],
 			},
 		});
 		const first = helper.openSource({});
@@ -135,13 +124,7 @@ describe("SelectionHelper", () => {
 
 	it("reflects lookup action eligibility based on active sources configuration", () => {
 		const { helper } = setup({
-			settings: {
-				enabled: true,
-				modifier: "none",
-				openMainShortcut: "Ctrl+Enter",
-				dictionaryOrder: [],
-				selectedDictionaries: ["missing"],
-			},
+			selectedIds: ["missing"],
 		});
 		select(helper, candidate("hello"));
 		expect(helper.getSnapshot().eligibleActionIds).not.toContain("lookup");
@@ -194,9 +177,6 @@ describe("SelectionHelper", () => {
 			settings: {
 				enabled: true,
 				modifier: "alt",
-				openMainShortcut: "Ctrl+Enter",
-				dictionaryOrder: [],
-				selectedDictionaries: [],
 			},
 		});
 		select(helper, candidate("hello", { altKey: false }));
@@ -310,9 +290,6 @@ describe("SelectionHelper", () => {
 			settings: {
 				enabled: true,
 				modifier,
-				openMainShortcut: "Ctrl+Enter",
-				dictionaryOrder: [],
-				selectedDictionaries: [],
 			},
 		});
 		select(helper, candidate("hello", { [key]: false }));
@@ -330,7 +307,7 @@ describe("SelectionHelper", () => {
 			execute: executeMock,
 		};
 		const helper = new SelectionHelper({
-			settings: () => ({ enabled: true, modifier: "none", openMainShortcut: "Ctrl+Enter" }),
+			settings: () => ({ enabled: true, modifier: "none" }),
 			actions: [customAction],
 		});
 
@@ -362,7 +339,7 @@ describe("SelectionHelper", () => {
 			isEligible: () => true,
 		};
 		const helper = new SelectionHelper({
-			settings: () => ({ enabled: true, modifier: "none", openMainShortcut: "Ctrl+Enter" }),
+			settings: () => ({ enabled: true, modifier: "none" }),
 			actions: [slotAction],
 		});
 
@@ -392,6 +369,7 @@ describe("SelectionHelper", () => {
 function setup(
 	overrides: {
 		settings?: SelectionHelperSettings;
+		selectedIds?: readonly string[];
 		openPrefilled?: (text: string) => Promise<void>;
 	} = {},
 ) {
@@ -400,11 +378,8 @@ function setup(
 		({
 			enabled: true,
 			modifier: "none",
-			openMainShortcut: "Ctrl+Enter",
-			dictionaryOrder: [],
-			selectedDictionaries: [],
 		} satisfies SelectionHelperSettings);
-	let sources: SelectionDictionarySource[] = [
+	let sources: { id: string; label: string; kind: "dictionary" | "ai" }[] = [
 		{ id: "a", label: "A", kind: "dictionary" },
 		{ id: "b", label: "B", kind: "ai" },
 	];
@@ -418,7 +393,7 @@ function setup(
 		keyEquivalents: ["1"],
 		isEligible: (ctx) => {
 			if (!acceptsSlotText(ctx.text)) return false;
-			const selected = settings.selectedDictionaries;
+			const selected = overrides.selectedIds;
 			if (!selected || selected.length === 0) return sources.length > 0;
 			const allowed = new Set(selected);
 			return sources.some((source) => allowed.has(source.id));
@@ -439,7 +414,7 @@ function setup(
 			actions: [lookupAction, translateAction],
 			slotAcceptors: { dictionary: acceptsSlotText },
 		}),
-		setSources: (next: SelectionDictionarySource[]) => {
+		setSources: (next: { id: string; label: string; kind: "dictionary" | "ai" }[]) => {
 			sources = next;
 		},
 	};

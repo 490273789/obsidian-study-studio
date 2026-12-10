@@ -2,11 +2,7 @@ import { Platform } from "obsidian";
 import { defineFeatureLifetime } from "../host/featureLifetime";
 import type { WorkbenchModule } from "../host/workbench";
 import { SelectionHelper } from "./domain/selectionHelper";
-import type {
-	SelectionAction,
-	SelectionDictionarySource,
-	SelectionSlotDefinition,
-} from "./domain/types";
+import type { SelectionAction, SelectionSlotDefinition } from "./domain/types";
 import { SelectionListener } from "./obsidian/selectionListener";
 import {
 	SELECTION_HELPER_SECTION_ID,
@@ -19,7 +15,6 @@ interface SelectionHelperModuleDeps {
 	actions?: readonly SelectionAction[];
 	slots?: Record<string, SelectionSlotDefinition>;
 	defaultSlotId?: string;
-	dictionarySources?: () => readonly SelectionDictionarySource[];
 }
 
 /** The 工作台-owned 选区助手 module and its settings section. */
@@ -153,7 +148,7 @@ export function createSelectionHelperModule(
 			host.settingsSection(
 				createSelectionHelperSettingsSection({
 					host,
-					dictionarySources: deps.dictionarySources,
+					slots: deps.slots,
 					getWebStatus: webStatus,
 				}),
 			);

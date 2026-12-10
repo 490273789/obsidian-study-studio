@@ -68,7 +68,6 @@ describe("selection windows", () => {
 				},
 			],
 			slots: { dictionary: { render: () => null } },
-			dictionarySources: () => [],
 		});
 		module.render(fake.host);
 		expect(instances.listeners.map((i) => i.deps.document)).toEqual([main, popout]);
