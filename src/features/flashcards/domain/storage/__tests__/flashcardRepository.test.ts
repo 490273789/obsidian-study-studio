@@ -164,9 +164,7 @@ describe("FlashcardRepository", () => {
 		).toMatchObject({ kind: "failed", retryable: false });
 		expect(repo.getSpellingProgress()).toBe(committed);
 
-		vi.spyOn((repo as any).documents, "commit").mockRejectedValueOnce(
-			new Error("unexpected boom"),
-		);
+		vi.spyOn(repo as any, "commitDocument").mockRejectedValueOnce(new Error("unexpected boom"));
 		expect(
 			await repo.commitSession(
 				spellingCommit({ cardId: "c1", correct: false, attemptedAt: 300 }),
@@ -937,5 +935,51 @@ describe("FlashcardRepository", () => {
 		expect(JSON.stringify(committed)).toBe(committedJson);
 		expect(store.getPartition("learning")).not.toBe(committed);
 		repo.dispose();
+	});
+
+	it("dedupes source-change notifications and rejects queued work after dispose", async () => {
+		const authority = new MemoryFlashcardAuthority(DEFAULT_SETTINGS);
+		const repo = new FlashcardRepository({ authority, deckIndexCache: null });
+		await repo.loadDeckIndex();
+
+		const revisions = vi.fn();
+		const sources = vi.fn();
+		repo.subscribe(revisions);
+		repo.subscribeSourceChanges(sources);
+
+		const state = await repo.createContinuityStateStore().load();
+		state.decks.set(
+			"deck-1",
+			makeDeck("deck-1", [makeCard("c1", State.New, new Date("2026-03-01T00:00:00Z"), 0)]),
+		);
+		await repo.createContinuityStateStore().commit(state);
+		expect(revisions).toHaveBeenCalledTimes(1);
+		expect(sources).toHaveBeenCalledTimes(1);
+
+		// A pure card review bumps revision but does not re-emit unchanged structure/challenge revisions.
+		await repo.commitSession(
+			answerCommit({
+				deckId: "deck-1",
+				cardId: "c1",
+				fsrsCard: { ...createEmptyCard(new Date("2026-03-02T00:00:00Z")), reps: 1 },
+			}),
+		);
+		expect(revisions).toHaveBeenCalledTimes(2);
+		expect(sources).toHaveBeenCalledTimes(1);
+
+		repo.dispose();
+		await expect(
+			repo.commitSession(
+				answerCommit({
+					deckId: "deck-1",
+					cardId: "c1",
+					fsrsCard: { ...createEmptyCard(new Date("2026-03-03T00:00:00Z")), reps: 2 },
+				}),
+			),
+		).resolves.toMatchObject({
+			kind: "failed",
+			message: "Flashcard persistence is disposed",
+			retryable: false,
+		});
 	});
 });
