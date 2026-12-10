@@ -181,6 +181,20 @@ const zh = {
 	localRecoveryRequired: "本地词典恢复未完成；请重新加载插件后再管理本地词典。",
 	localSourceMissing: "找不到这个本地词典。",
 	localUnsupported: "当前设备无法导入本地词典，请在桌面端操作。",
+	lookupAssistantSettings: {
+		openMainShortcut: "在词典主标签打开的快捷键",
+		openMainShortcutDesc:
+			"点击按键框录制组合键；仅在查词弹窗获得焦点时生效，需包含 Ctrl、Alt 或 Command。",
+		shortcutRecording: "请按快捷键…",
+		shortcutInvalid: "快捷键需包含 Ctrl、Alt 或 Command，且不能使用 Esc。",
+		shortcutReset: "恢复默认",
+		dictSelectionHeading: "划词展示字典",
+		dictSelectionDesc:
+			"选择在划词浮窗中展示哪些字典，拖拽或使用上下按钮调整展示顺序。若全部勾选或全部未选，则默认展示所有已启用的字典。",
+		dictDrag: "拖拽调整划词字典顺序",
+		dictMoveUp: "上移",
+		dictMoveDown: "下移",
+	},
 	moreDefinitions: (count: number) => `展开其余 ${count} 条释义`,
 	compiledChecking: "正在检查 compiled-v2 同步完整性…",
 	compiledCorrupt: "compiled-v2 文件长度或校验失败，请在桌面端重新导入。",
@@ -419,6 +433,20 @@ const en: typeof zh = {
 		"Local dictionary recovery did not finish; reload the plugin before managing local dictionaries.",
 	localSourceMissing: "This local dictionary no longer exists.",
 	localUnsupported: "Local dictionaries can only be imported on desktop.",
+	lookupAssistantSettings: {
+		openMainShortcut: "Open in dictionary tab shortcut",
+		openMainShortcutDesc:
+			"Record a key combination. Active only while the lookup popup has focus; requires Ctrl, Alt, or Command.",
+		shortcutRecording: "Press shortcut…",
+		shortcutInvalid: "Shortcut needs Ctrl, Alt, or Command and cannot use Esc.",
+		shortcutReset: "Reset to default",
+		dictSelectionHeading: "Popup Dictionaries",
+		dictSelectionDesc:
+			"Select dictionaries for the popup. Drag or use the move buttons to change their display order. If none are explicitly selected, all enabled dictionaries will be shown.",
+		dictDrag: "Drag to reorder popup dictionaries",
+		dictMoveUp: "Move up",
+		dictMoveDown: "Move down",
+	},
 	moreDefinitions: (count: number) => `Show the remaining ${count} definitions`,
 	compiledChecking: "Checking compiled-v2 sync integrity…",
 	compiledCorrupt: "compiled-v2 length or checksum verification failed; re-import on desktop.",

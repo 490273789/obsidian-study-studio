@@ -580,6 +580,43 @@ describe("dictionary feature", () => {
 		},
 	);
 
+	it("preserves concurrent dictionary updates when saving lookupAssistant preferences", async () => {
+		const feature = createDictionaryFeature({
+			ai: {} as never,
+			net: {} as never,
+			plugin: {} as never,
+		});
+		const fake = createFakeWorkbenchHost("dictionary", enabledSettings);
+		const update = fake.updateSettings.getMockImplementation()! as (
+			patch: Parameters<typeof fake.host.settings.update>[0],
+		) => Promise<void>;
+		fake.updateSettings.mockImplementationOnce(async (patch) => {
+			await update(({ dictionary }) => ({
+				dictionary: { ...dictionary, history: ["concurrent"] },
+			}));
+			await update(patch);
+		});
+
+		feature.render(fake.host);
+		const presentation = defineSettings("selection-helper", (page) => {
+			page.group("general", "划词助手", (group) => {
+				feature.lookupSlot.contributeSettings?.(group, {
+					language: "zh",
+					disabled: false,
+					refresh: vi.fn(),
+				});
+			});
+		});
+		const binding = presentation.snapshot.groups[0]!.rows[0]!.controls[0];
+		if (binding?.kind !== "keybinding") throw new Error("Expected keybinding");
+
+		await presentation.invoke({ action: binding.action, value: "Alt+K" });
+		expect(fake.host.settings.read().dictionary.history).toEqual(["concurrent"]);
+		expect(fake.host.settings.read().dictionary.lookupAssistant.openMainShortcut).toBe("Alt+K");
+
+		feature.stop();
+	});
+
 	it("registers its two views, its chrome, and its settings section", () => {
 		const feature = createDictionaryFeature({
 			ai: {} as never,

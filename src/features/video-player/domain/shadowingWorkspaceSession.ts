@@ -1,6 +1,6 @@
 import { errorMessage } from "../../../core/shared/utils";
 import type { VideoPlayerRuntime } from "./videoPlayerRuntime";
-import { ShadowSubtitles } from "./shadowSubtitles";
+import { reportSubtitlePublicationError, ShadowSubtitles } from "./shadowSubtitles";
 import type {
 	ShadowingMode,
 	ShadowingRange,
@@ -851,17 +851,8 @@ export class ShadowingWorkspaceSession {
 			try {
 				listener();
 			} catch (error) {
-				this.reportPublicationError(error);
+				reportSubtitlePublicationError(this.options.subtitles.reportError, error);
 			}
-		}
-	}
-
-	private reportPublicationError(error: unknown): void {
-		try {
-			if (this.options.subtitles.reportError) this.options.subtitles.reportError(error);
-			else console.error("Video subtitle publication failed", error);
-		} catch (reportError) {
-			console.error("Video subtitle error reporting failed", reportError, error);
 		}
 	}
 

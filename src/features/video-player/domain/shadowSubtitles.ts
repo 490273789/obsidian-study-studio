@@ -245,7 +245,12 @@ export class ShadowSubtitles {
 				if (!editor.canSave) return;
 				return this.runDraftWork(source, draft, async () => {
 					const saved = await this.commitCueEdit(source.id, draft);
-					if (this.draftSources.get(source.id) !== source) return;
+					if (this.draftSources.get(source.id) !== source) {
+						if (!saved) {
+							throw new Error("字幕已变化，请重新打开修正。");
+						}
+						return;
+					}
 					if (!saved) {
 						draft.saveConflict = true;
 						return;
@@ -702,12 +707,7 @@ export class ShadowSubtitles {
 		try {
 			this.ports.checkpoints.save(structuredClone(this.tasks));
 		} catch (error) {
-			try {
-				if (this.ports.reportError) this.ports.reportError(error);
-				else console.error("Video subtitle publication failed", error);
-			} catch (reportError) {
-				console.error("Video subtitle error reporting failed", reportError, error);
-			}
+			reportSubtitlePublicationError(this.ports.reportError, error);
 		}
 	}
 
@@ -1005,6 +1005,19 @@ function indexUniqueCues(
 	const byId = new Map<string, ShadowSubtitleCue | null>();
 	for (const cue of cues) byId.set(cue.id, byId.has(cue.id) ? null : cue);
 	return byId;
+}
+
+/** Reports subtitle publication/checkpoint errors without crashing the caller. */
+export function reportSubtitlePublicationError(
+	reportError: ((error: unknown) => void) | undefined,
+	error: unknown,
+): void {
+	try {
+		if (reportError) reportError(error);
+		else console.error("Video subtitle publication failed", error);
+	} catch (reportingError) {
+		console.error("Video subtitle error reporting failed", reportingError, error);
+	}
 }
 
 function sameCue(left: ShadowSubtitleCue, right: ShadowSubtitleCue): boolean {

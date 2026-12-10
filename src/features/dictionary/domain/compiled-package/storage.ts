@@ -238,8 +238,8 @@ export function createCompiledPackageStorage(
 			const collisions = await Promise.all(
 				imports.map(async (item) =>
 					Boolean(
-						(await pathExists(lstat, `${root}/${item.id}`, storageError)) ||
-						(await pathExists(lstat, `${root}/.import-${item.id}`, storageError)),
+						(await pathExists(lstat, `${root}/${item.id}`)) ||
+						(await pathExists(lstat, `${root}/.import-${item.id}`)),
 					),
 				),
 			);
@@ -352,10 +352,7 @@ async function publishPackage(
 	const published = `${dictionaryDirectory}/${COMPILED_DICTIONARY_DIRECTORY}`;
 	const { lstat, mkdir, readFile, rename, rm, statfs, writeFile } =
 		await import("node:fs/promises");
-	if (
-		(await pathExists(lstat, staging, storageError)) ||
-		(await pathExists(lstat, published, storageError))
-	) {
+	if ((await pathExists(lstat, staging)) || (await pathExists(lstat, published))) {
 		throw new CompiledPackageError("collision");
 	}
 	const filesystem = await statfs(dictionaryDirectory).catch((error: unknown) => {
@@ -404,11 +401,7 @@ async function publishPackage(
 		await rename(staging, published);
 		return metadata;
 	} catch (error) {
-		try {
-			await rm(staging, { force: true, recursive: true });
-		} catch {
-			throw new CompiledPackageError("recovery-incomplete");
-		}
+		await cleanupStaging(staging, rm);
 		const failure = storageError(error);
 		if (failure.code === "recovery-incomplete") throw failure;
 		if (signal?.aborted) throw new CompiledPackageError("cancelled");
@@ -587,13 +580,12 @@ function hasErrorCode(error: unknown, code: string): boolean {
 async function pathExists(
 	lstat: (path: string) => Promise<unknown>,
 	path: string,
-	mapError: (error: unknown) => Error,
 ): Promise<boolean> {
 	try {
 		await lstat(path);
 		return true;
 	} catch (error) {
 		if (hasErrorCode(error, "ENOENT")) return false;
-		throw mapError(error);
+		throw storageError(error);
 	}
 }

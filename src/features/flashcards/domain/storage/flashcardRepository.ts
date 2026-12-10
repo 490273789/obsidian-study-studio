@@ -245,7 +245,7 @@ export class FlashcardRepository
 				// The cache was hydrated from the last merged learning document;
 				// reapply journal card states that have not been merged yet.
 				if (this.pendingJournal.length > 0) {
-					this.applyJournalEntriesToMemory(this.pendingJournal, false);
+					this.applyJournalCardUpdatesToMemory(this.pendingJournal);
 				}
 			}
 			this.deckIndexLoaded = true;
@@ -436,14 +436,7 @@ export class FlashcardRepository
 			let receipt!: SessionPersistenceReceipt;
 			await this.enqueueOperation(async () => {
 				if (this.journal !== null && isPureJournalWriteSet(writeSet)) {
-					await this.commitJournalTransition(
-						writeSet,
-						(journalSeq) => this.buildWriteSetCandidate(writeSet, journalSeq),
-						() => {
-							receipt = { challengeProgressRevision: this.challengeProgressRevision };
-							this.publishRevision();
-						},
-					);
+					receipt = await this.commitJournalTransition(this.journal, writeSet);
 					return;
 				}
 				await this.commitDocument(
@@ -855,30 +848,37 @@ export class FlashcardRepository
 		this.deckIndexLoaded = true;
 	}
 
-	private applyJournalEntriesToMemory(
+	private decodeJournalCardUpdates(
 		entries: readonly SessionJournalEntry[],
-		includeSpellingAttempts: boolean,
-	): void {
-		const cardUpdates: {
-			deckId: string;
-			cardId: string;
-			fsrsCard: Card;
-		}[] = [];
+	): { deckId: string; cardId: string; fsrsCard: Card }[] {
+		const cardUpdates: { deckId: string; cardId: string; fsrsCard: Card }[] = [];
+		for (const entry of entries) {
+			if (entry.kind !== "card-update") continue;
+			cardUpdates.push({
+				deckId: entry.cardUpdate.deckId,
+				cardId: entry.cardUpdate.cardId,
+				fsrsCard: this.codec.decodeFsrsCard(entry.cardUpdate.fsrsCard),
+			});
+		}
+		return cardUpdates;
+	}
+
+	private applyJournalCardUpdatesToMemory(entries: readonly SessionJournalEntry[]): void {
+		const cardUpdates = this.decodeJournalCardUpdates(entries);
+		if (cardUpdates.length > 0) {
+			this.deckIndex.applyCardUpdates(cardUpdates);
+		}
+	}
+
+	private applyJournalEntriesToMemory(entries: readonly SessionJournalEntry[]): void {
+		const cardUpdates = this.decodeJournalCardUpdates(entries);
 		const spellingAttempts: {
 			cardId: string;
 			correct: boolean;
 			attemptedAt: number;
 		}[] = [];
 		for (const entry of entries) {
-			if (entry.kind === "card-update") {
-				cardUpdates.push({
-					deckId: entry.cardUpdate.deckId,
-					cardId: entry.cardUpdate.cardId,
-					fsrsCard: this.codec.decodeFsrsCard(entry.cardUpdate.fsrsCard),
-				});
-				continue;
-			}
-			if (!includeSpellingAttempts) continue;
+			if (entry.kind !== "spelling-attempt") continue;
 			spellingAttempts.push({
 				cardId: entry.spellingAttempt.cardId,
 				correct: entry.spellingAttempt.correct,
@@ -1107,7 +1107,7 @@ export class FlashcardRepository
 		}
 		this.pendingJournal = pending;
 		this.journalFileDirty = true;
-		this.applyJournalEntriesToMemory(pending, true);
+		this.applyJournalEntriesToMemory(pending);
 	}
 
 	private async mergeJournalNow(): Promise<void> {
@@ -1123,7 +1123,7 @@ export class FlashcardRepository
 		}
 		const appliedSequences = new Set(this.pendingJournal.map((entry) => entry.seq));
 		const unseen = pending.filter((entry) => !appliedSequences.has(entry.seq));
-		if (unseen.length > 0) this.applyJournalEntriesToMemory(unseen, true);
+		if (unseen.length > 0) this.applyJournalEntriesToMemory(unseen);
 		const highestWritten = entries.reduce(
 			(maximum, entry) => Math.max(maximum, entry.seq),
 			Math.max(this.watermarkSeq, this.lastWrittenSeq),
@@ -1157,16 +1157,14 @@ export class FlashcardRepository
 	}
 
 	private async commitJournalTransition(
+		journal: SessionJournalStore,
 		transition: SessionWriteSet,
-		buildFallback: (journalSeq: number) => AuthorityCandidate,
-		onApplied?: () => void,
-	): Promise<void> {
-		const journal = this.journal;
-		if (!journal) {
-			await this.commitAuthorityCandidate(() => buildFallback(this.watermarkSeq));
-			onApplied?.();
-			return;
-		}
+	): Promise<SessionPersistenceReceipt> {
+		const finish = (): SessionPersistenceReceipt => {
+			const receipt = { challengeProgressRevision: this.challengeProgressRevision };
+			this.publishRevision();
+			return receipt;
+		};
 		if (this.journalFileDirty && this.pendingJournal.length === 0) {
 			try {
 				await this.mergeJournalNow();
@@ -1175,9 +1173,10 @@ export class FlashcardRepository
 					"Failed to settle the local session journal; committing the full document instead:",
 					error,
 				);
-				await this.commitAuthorityCandidate(() => buildFallback(this.watermarkSeq));
-				onApplied?.();
-				return;
+				await this.commitAuthorityCandidate(() =>
+					this.buildWriteSetCandidate(transition, this.watermarkSeq),
+				);
+				return finish();
 			}
 		}
 		const entries = this.createJournalEntries(transition);
@@ -1190,19 +1189,18 @@ export class FlashcardRepository
 			);
 			const adoptedSeq = this.lastWrittenSeq;
 			await this.commitAuthorityCandidate(() =>
-				buildFallback(Math.max(adoptedSeq, this.watermarkSeq)),
+				this.buildWriteSetCandidate(transition, Math.max(adoptedSeq, this.watermarkSeq)),
 			);
 			await this.adoptJournalFromDocument(adoptedSeq);
-			onApplied?.();
-			return;
+			return finish();
 		}
 		const highest = entries[entries.length - 1]?.seq;
 		if (highest !== undefined) this.lastWrittenSeq = Math.max(this.lastWrittenSeq, highest);
 		this.pendingJournal.push(...entries);
 		this.journalFileDirty = true;
-		this.applyJournalEntriesToMemory(entries, true);
+		this.applyJournalEntriesToMemory(entries);
 		this.scheduleIdleMerge();
-		onApplied?.();
+		const receipt = finish();
 		if (this.pendingJournal.length >= this.flushThreshold) {
 			try {
 				await this.mergeJournalNow();
@@ -1210,6 +1208,7 @@ export class FlashcardRepository
 				console.warn("Failed to merge the session journal into data.json:", error);
 			}
 		}
+		return receipt;
 	}
 
 	private filterPendingJournalEntries(

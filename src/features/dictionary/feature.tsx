@@ -174,7 +174,7 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 		if (!active) return;
 		const prefs = lookupPreferences();
 		const sources = enabledLookupSources();
-		const strings = selectionHelperStrings(context.language);
+		const strings = dictionaryStrings(context.language).lookupAssistantSettings;
 		const disabled = context.disabled || lookupSettingsSaving;
 
 		const saveLookupAssistant = async (patch: Partial<LookupAssistantSettings>) => {
@@ -182,13 +182,12 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 			lookupSettingsSaving = true;
 			context.refresh();
 			try {
-				const current = active.host.settings.read().dictionary;
-				await active.host.settings.update({
+				await active.host.settings.update(({ dictionary }) => ({
 					dictionary: {
-						...current,
-						lookupAssistant: { ...current.lookupAssistant, ...patch },
+						...dictionary,
+						lookupAssistant: { ...dictionary.lookupAssistant, ...patch },
 					},
-				});
+				}));
 			} finally {
 				lookupSettingsSaving = false;
 				context.refresh();

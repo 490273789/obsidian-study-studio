@@ -78,6 +78,7 @@ interface FixtureOptions {
 	extraSources?: readonly { id: string; path: string; document?: ShadowSubtitleDocument }[];
 	initialCheckpoints?: ShadowSubtitleCheckpoint[];
 	subtitles?: Partial<Omit<ShadowSubtitlePorts, "store" | "checkpoints">>;
+	reportDetachedFailure?: (error: unknown) => void;
 }
 
 function fixture(options: FixtureOptions = {}) {
@@ -167,6 +168,9 @@ function fixture(options: FixtureOptions = {}) {
 			if (value) enabled.add(id);
 			else enabled.delete(id);
 		},
+		...(options.reportDetachedFailure
+			? { reportDetachedFailure: options.reportDetachedFailure }
+			: {}),
 	});
 	session.subscribe(() => {
 		publications.push(
@@ -917,5 +921,31 @@ describe("ShadowingWorkspaceSession subtitle tasks and editing", () => {
 		} finally {
 			consoleError.mockRestore();
 		}
+	});
+
+	it("notifies detached failure when a cue save hits a version conflict after session disposal", async () => {
+		const reportDetachedFailure = vi.fn();
+		const initial = initialDocument();
+		initial.previous = structuredClone(initial.cues);
+		const ctx = track(fixture({ initial, reportDetachedFailure }));
+		await until(() => ctx.session.getSnapshot().cues.length === 2);
+
+		await openEditor(ctx.session, "import-0", { text: "Conflicting save" });
+		const restoreGate = ctx.holdNextSave();
+		const restoring = ctx.session.act({ type: "restore-previous" });
+		await until(() => ctx.writes.length === 1);
+
+		const conflictingSave = ctx.session.act({ type: "save-cue-edit" });
+		ctx.session.dispose();
+
+		restoreGate.resolve(undefined);
+		await restoring;
+		await conflictingSave;
+
+		expect(reportDetachedFailure).toHaveBeenCalledOnce();
+		expect(reportDetachedFailure.mock.calls[0]![0]).toBeInstanceOf(Error);
+		expect((reportDetachedFailure.mock.calls[0]![0] as Error).message).toBe(
+			"字幕已变化，请重新打开修正。",
+		);
 	});
 });
