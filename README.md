@@ -89,6 +89,8 @@ n. 苹果
 
 ## 🔧 开发
 
+使用 Codex 协作开发时，可查阅 [Study Studio Skills 使用手册](docs/agents/skills.md)，按任务选择技能并复制提问示例。
+
 开发工具链使用 Vite Plus。Node.js 的精确版本见 `.node-version`，pnpm 的精确版本见 `package.json` 的 `packageManager`；本地开发与 CI 使用相同版本。
 
 ```bash
