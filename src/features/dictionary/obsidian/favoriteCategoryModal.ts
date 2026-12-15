@@ -57,6 +57,7 @@ export class FavoriteCategoryModal extends Modal {
 	}
 
 	override onOpen(): void {
+		this.modalEl.addClass("mod-flashcard");
 		const { strings: t } = this;
 		this.setTitle(
 			this.mode.kind === "create" ? t.favoriteCategoryCreate : t.favoriteCategoryEdit,
@@ -158,6 +159,7 @@ class FavoriteCategoryDeleteModal extends Modal {
 		super(app);
 	}
 	override onOpen(): void {
+		this.modalEl.addClass("mod-flashcard");
 		this.setTitle(this.t.favoriteCategoryDelete);
 		this.contentEl.createEl("p", {
 			text: this.t.favoriteCategoryDeleteConfirm(this.category.name),

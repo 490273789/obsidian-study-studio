@@ -8,6 +8,7 @@ export class LogPathPickerModal extends FuzzySuggestModal<string> {
 		private readonly onChoose: (path: string) => void,
 	) {
 		super(app);
+		this.modalEl.addClass("mod-flashcard");
 		this.setPlaceholder(placeholder);
 	}
 

@@ -31,7 +31,7 @@
 	}
 
 	&:focus-visible {
-		outline: 2px solid var(--interactive-accent);
+		outline: 2px solid var(--fc-focus-ring);
 		outline-offset: 2px;
 	}
 }
@@ -56,8 +56,8 @@
 
 :global(button.flashcard-btn).ratingBtn {
 	--fc-button-accent: var(--fc-rating-color);
-	--fc-button-bg: var(--fc-surface-card);
-	--fc-button-bg-hover: color-mix(in srgb, var(--fc-rating-color) 10%, var(--fc-surface-card));
+	--fc-button-bg: color-mix(in srgb, var(--fc-rating-color) 9%, var(--fc-surface-card));
+	--fc-button-bg-hover: color-mix(in srgb, var(--fc-rating-color) 16%, var(--fc-surface-card));
 	--fc-button-border: var(--fc-line-soft);
 	--fc-button-border-hover: color-mix(in srgb, var(--fc-rating-color) 65%, var(--fc-line));
 	--fc-button-text: var(--fc-text);
@@ -78,7 +78,7 @@
 	&:hover:not(:disabled),
 	&:focus-visible {
 		.ratingDuration {
-			color: var(--fc-rating-text-color, var(--fc-rating-color));
+			color: var(--fc-rating-color);
 		}
 		.ratingDot {
 			opacity: 1;
@@ -146,33 +146,18 @@
 
 .rating1 {
 	--fc-rating-color: var(--fc-red);
-	--fc-rating-text-color: var(--fc-red);
-
-	:global(.theme-light) & {
-		--fc-rating-text-color: #c62828;
-	}
 }
 
 .rating2 {
 	--fc-rating-color: var(--fc-orange);
-	--fc-rating-text-color: var(--fc-orange);
-
-	:global(.theme-light) & {
-		--fc-rating-text-color: #b45309;
-	}
 }
 
-.rating3 {
+:global(button.flashcard-btn).rating3 {
 	--fc-rating-color: var(--fc-primary);
-	--fc-rating-text-color: var(--fc-primary);
 	--fc-button-border: color-mix(in srgb, var(--fc-primary) 42%, var(--fc-line-soft));
-	--fc-button-bg: color-mix(in srgb, var(--fc-primary) 7%, var(--fc-surface-card));
-	--fc-button-bg-hover: color-mix(in srgb, var(--fc-primary) 14%, var(--fc-surface-card));
+	--fc-button-bg: var(--fc-primary-bg);
+	--fc-button-bg-hover: var(--fc-primary-selected);
 	--fc-button-border-hover: var(--fc-primary);
-
-	:global(.theme-light) & {
-		--fc-rating-text-color: var(--fc-primary-text-light);
-	}
 
 	.ratingDot {
 		opacity: 1;
@@ -183,34 +168,24 @@
 	}
 
 	.ratingDuration {
-		color: var(--fc-rating-text-color);
+		color: var(--fc-rating-color);
 		font-weight: var(--fc-weight-medium);
 	}
 
 	.ratingInterval {
 		background: color-mix(in srgb, var(--fc-primary) 12%, var(--fc-surface-sunken));
 		border-color: color-mix(in srgb, var(--fc-primary) 30%, var(--fc-line-soft));
-		color: var(--fc-rating-text-color);
+		color: var(--fc-rating-color);
 		font-weight: var(--fc-weight-medium);
 	}
 }
 
 .rating4 {
 	--fc-rating-color: var(--fc-lime);
-	--fc-rating-text-color: var(--fc-lime);
-
-	:global(.theme-light) & {
-		--fc-rating-text-color: #15803d;
-	}
 }
 
 .rating5 {
 	--fc-rating-color: var(--fc-violet);
-	--fc-rating-text-color: var(--fc-violet);
-
-	:global(.theme-light) & {
-		--fc-rating-text-color: #6d28d9;
-	}
 }
 
 @container session (max-width: #{breakpoints.$phone}) {

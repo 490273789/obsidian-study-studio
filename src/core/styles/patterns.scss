@@ -111,7 +111,7 @@
 		display: block;
 		height: 100%;
 		border-radius: inherit;
-		background: var(--fc-primary);
+		background: var(--fc-progress);
 		transition: var(--fc-transition-progress);
 	}
 
@@ -186,7 +186,7 @@
 		transform: translateY(-1px);
 
 		&::before {
-			background: var(--fc-primary);
+			background: var(--fc-progress);
 		}
 	}
 
@@ -200,7 +200,7 @@
 }
 
 .fc-rail-row[data-state="active"]::before {
-	background: var(--fc-primary);
+	background: var(--fc-progress);
 }
 
 .fc-rail-row[data-state="fresh"]::before {

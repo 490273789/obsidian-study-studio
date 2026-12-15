@@ -19,6 +19,7 @@ export class CardIdentityMigrationModal extends Modal {
 		private readonly onCancel?: () => void,
 	) {
 		super(app);
+		this.modalEl.classList.add("mod-flashcard");
 	}
 
 	onOpen(): void {
@@ -70,6 +71,7 @@ export class CardIdentityRepairModal extends Modal {
 		private readonly onInvalid: () => void,
 	) {
 		super(app);
+		this.modalEl.classList.add("mod-flashcard");
 	}
 
 	onOpen(): void {

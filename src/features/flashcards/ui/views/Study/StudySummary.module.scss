@@ -40,13 +40,13 @@
 	--_rating-color: var(--fc-orange);
 }
 .ratingItem3 {
-	--_rating-color: var(--fc-blue);
+	--_rating-color: var(--fc-primary);
 }
 .ratingItem4 {
 	--_rating-color: var(--fc-lime);
 }
 .ratingItem5 {
-	--_rating-color: color-mix(in srgb, var(--fc-primary) 48%, var(--fc-text));
+	--_rating-color: var(--fc-violet);
 }
 .ratingItemZero {
 	--_rating-color: var(--fc-muted);

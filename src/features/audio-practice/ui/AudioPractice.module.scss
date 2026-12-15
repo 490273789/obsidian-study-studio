@@ -370,10 +370,6 @@
 	font-weight: var(--fc-weight-semibold);
 }
 
-:global(.theme-light) .countBadge {
-	color: var(--fc-primary-text-light);
-}
-
 .statusStrip {
 	display: flex;
 	align-items: center;
@@ -393,10 +389,6 @@
 		.statusIcon {
 			color: var(--fc-primary);
 		}
-	}
-
-	:global(.theme-light) &[data-tone="busy"] .statusIcon {
-		color: var(--fc-primary-text-light);
 	}
 
 	&[data-tone="error"] {
@@ -750,26 +742,12 @@
 }
 
 .cueWordSpoken {
-	color: var(--fc-primary);
+	color: var(--fc-blue);
 	font-weight: var(--fc-weight-semibold);
 	text-decoration: underline;
-	text-decoration-color: color-mix(in srgb, var(--fc-primary) 42%, transparent);
+	text-decoration-color: color-mix(in srgb, var(--fc-blue) 42%, transparent);
 	text-underline-offset: 4px;
 	text-decoration-thickness: 1.5px;
-}
-
-:global(.theme-light) .cueWordSpoken {
-	color: var(--fc-primary-text-light);
-	text-decoration-color: color-mix(in srgb, var(--fc-primary-text-light) 42%, transparent);
-}
-
-/* The active-row tint lowers cyan contrast below body-text AA; the row already
- * carries a rail and a tint, so the timestamp falls back to the text ink here. */
-:global(.theme-light) .cueActive {
-	.cueIndex,
-	.cueTime {
-		color: var(--fc-primary-text-light);
-	}
 }
 
 .draftWordFallback {
@@ -938,8 +916,8 @@
 			height: 4px !important;
 			background: linear-gradient(
 				to right,
-				var(--fc-primary) 0%,
-				var(--fc-primary) var(--slider-progress, 0%),
+				var(--fc-primary-fill) 0%,
+				var(--fc-primary-fill) var(--slider-progress, 0%),
 				var(--fc-line-strong) var(--slider-progress, 0%),
 				var(--fc-line-strong) 100%
 			) !important;
@@ -1115,12 +1093,6 @@
 	}
 }
 
-:global(.theme-light) :is(.activeRateBadge, .activeOffsetBadge) {
-	color: var(--fc-primary-text-light);
-	border-color: color-mix(in srgb, var(--fc-primary-text-light) 32%, transparent);
-	background: color-mix(in srgb, var(--fc-primary-text-light) 10%, var(--fc-surface-card));
-}
-
 .offsetControl {
 	display: inline-flex;
 	align-items: center;
@@ -1210,10 +1182,6 @@
 	display: inline-flex;
 	flex: none;
 	color: var(--fc-primary);
-}
-
-:global(.theme-light) .summaryIcon {
-	color: var(--fc-primary-text-light);
 }
 
 .summaryText {

@@ -1,0 +1,76 @@
+@use "sass:color";
+
+// 主操作、辅助、点缀、画布、正文、次要文字、强调文字、暗色画布与卡片、暗色三原色。
+// 选择器和预览共用这一份色值，避免预览与实际主题偏离。
+$palettes: (
+	"mint" #52dccd #8dcffd #c5b3ff #eff9f7 #223331 #516965 #006d65 #181f1f #232b2b #77e7d7 #a2d7ff
+		#cfbeff,
+	"soda" #54cff5 #82e8dc #ffe183 #edf8fc #253337 #526772 #006589 #191f21 #232b2e #73dafb #8deee2
+		#ffe699,
+	"iris" #96b8ff #cbb6ff #72e3d6 #f2f5fc #2c313b #596478 #3e5f99 #1d1e21 #27292e #acc9ff #d7c4ff
+		#89eadc,
+	"lime" #69deb5 #c5ee85 #88ceff #f3faf1 #26372d #536b5d #146c4f #1b201d #252c28 #85ebc6 #d2f29d
+		#9bd6ff,
+	"peach" #7acbff #ffbb8c #ffafc7 #fff8f3 #343235 #6a6260 #22658c #211e1c #2e2926 #94d6ff #ffcba4
+		#ffbfd4,
+	"lilac" #c3acff #99d9ff #ffaed3 #f9f5fd #34303b #685f73 #675285 #201e22 #2d292f #d1bfff #afe1ff
+		#ffc1dd
+);
+
+@function channels($value) {
+	@return color.channel($value, "red"), color.channel($value, "green"),
+		color.channel($value, "blue");
+}
+
+@mixin accents($primary, $secondary, $tertiary) {
+	--fc-primary-fill: #{$primary};
+	--fc-secondary-fill: #{$secondary};
+	--fc-tertiary-fill: #{$tertiary};
+	--fc-cyan-rgb: #{channels($primary)};
+	--fc-blue-rgb: #{channels($secondary)};
+	--fc-magenta-rgb: #{channels($tertiary)};
+}
+
+@mixin swatch($primary, $secondary, $tertiary) {
+	--ss-swatch-1: #{$primary};
+	--ss-swatch-2: #{$secondary};
+	--ss-swatch-3: #{$tertiary};
+}
+
+$dark: ':is([data-ss-mode="dark"], .theme-dark:not([data-ss-mode="light"]))';
+
+@mixin theme {
+	@each $id, $a, $b, $c, $paper, $ink, $muted, $link, $night, $panel, $da, $db, $dc in $palettes {
+		$selector: '[data-ss-palette="#{$id}"]';
+		@if $id == "iris" {
+			$selector: ":is(#{$selector}, :not([data-ss-palette]))";
+		}
+
+		body#{$selector} & {
+			@include accents($a, $b, $c);
+			--fc-surface-canvas: #{$paper};
+			--fc-text: #{$ink};
+			--fc-muted: #{$muted};
+			--fc-primary: #{$link};
+		}
+
+		body#{$selector}#{$dark} & {
+			@include accents($da, $db, $dc);
+			--fc-surface-canvas: #{$night};
+			--fc-surface-card: #{$panel};
+			--fc-bg-elevated-rgb: #{channels($panel)};
+			--fc-text: #f4f5f5;
+			--fc-muted: #bec7c9;
+			--fc-primary: var(--fc-primary-fill);
+		}
+	}
+}
+
+@each $id, $a, $b, $c, $paper, $ink, $muted, $link, $night, $panel, $da, $db, $dc in $palettes {
+	.flashcard-settings-tab [data-ss-swatch="#{$id}"] {
+		@include swatch($a, $b, $c);
+	}
+	body#{$dark} .flashcard-settings-tab [data-ss-swatch="#{$id}"] {
+		@include swatch($da, $db, $dc);
+	}
+}

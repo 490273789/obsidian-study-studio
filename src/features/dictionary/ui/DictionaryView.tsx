@@ -37,7 +37,7 @@ export interface DictionaryViewProps {
 	onOpenBatchFavorite: () => void;
 	onOpenSettings: () => void;
 	onPlayAudio: (url: string) => Promise<void>;
-	/** Obsidian theme, seeded before the sandbox document loads. */
+	/** Appearance mode, seeded before the sandbox document loads. */
 	theme: "dark" | "light";
 }
 

@@ -563,7 +563,7 @@
 }
 
 .pronunciationLabel {
-	color: var(--fc-primary-text-light);
+	color: var(--fc-primary);
 	font-size: var(--fc-font-xs);
 	font-weight: var(--fc-weight-semibold);
 }
@@ -654,7 +654,7 @@
 		border: 1px solid color-mix(in srgb, var(--fc-primary) 26%, var(--fc-line-soft));
 		border-radius: var(--fc-radius-sm);
 		background: color-mix(in srgb, var(--fc-primary) 8%, var(--fc-surface-card));
-		color: var(--fc-primary-text-light);
+		color: var(--fc-primary);
 		font-size: var(--fc-font-xs);
 		font-weight: var(--fc-weight-semibold);
 		text-transform: none;
@@ -735,7 +735,7 @@
 	height: 22px;
 	border-radius: var(--fc-radius-pill);
 	background: color-mix(in srgb, var(--fc-primary) 14%, var(--fc-surface-card));
-	color: var(--fc-primary-text-light);
+	color: var(--fc-primary);
 	font-family: var(--fc-font-data);
 	font-size: var(--fc-font-xs);
 	font-weight: var(--fc-weight-bold);
@@ -743,10 +743,10 @@
 
 .aiPos {
 	padding: 2px var(--fc-space-2);
-	border: 1px solid color-mix(in srgb, var(--fc-primary) 24%, var(--fc-line-soft));
+	border: 1px solid color-mix(in srgb, var(--fc-violet) 24%, var(--fc-line-soft));
 	border-radius: var(--fc-radius-sm);
-	background: var(--fc-surface-card);
-	color: var(--fc-primary-text-light);
+	background: color-mix(in srgb, var(--fc-tertiary-fill) 18%, var(--fc-surface-card));
+	color: var(--fc-violet);
 	font-size: var(--fc-font-xs);
 	font-weight: var(--fc-weight-semibold);
 }
@@ -1001,10 +1001,8 @@
 :global(.modal).favoriteModal {
 	width: min(600px, 90vw);
 	max-height: 85vh;
-	// Themes can give native modals a translucent background with stronger selectors.
-	// Preserve the theme's RGB channels while explicitly discarding its alpha.
-	background: var(--background-primary) !important;
-	background: rgb(from var(--background-primary) r g b / 1) !important;
+	// Keep the reading surface opaque under translucent host themes.
+	background: var(--fc-surface-raised) !important;
 	opacity: 1 !important;
 	backdrop-filter: none !important;
 	-webkit-backdrop-filter: none !important;
@@ -1022,15 +1020,14 @@
 :global(.modal).batchModal {
 	width: min(640px, 90vw);
 	max-height: 85vh;
-	background: var(--background-primary) !important;
-	background: rgb(from var(--background-primary) r g b / 1) !important;
+	background: var(--fc-surface-raised) !important;
 
 	:global(.modal-content) {
 		min-height: 0;
 		overflow-y: auto;
 	}
 	:global(.setting-item-control) input[type="text"]:focus {
-		border-color: var(--interactive-accent);
+		border-color: var(--fc-focus-ring);
 		outline: none;
 		box-shadow: none;
 	}
@@ -1198,7 +1195,7 @@
 	min-height: 0 !important;
 	padding: 0 var(--fc-space-2) !important;
 	font-size: var(--fc-font-xs) !important;
-	color: var(--fc-primary-text-light) !important;
+	color: var(--fc-primary) !important;
 	background: transparent !important;
 	border: 1px solid transparent !important;
 	border-radius: var(--fc-radius-sm) !important;
@@ -1259,7 +1256,7 @@
 	margin: -2px -4px;
 	font-family: inherit;
 	font-size: var(--fc-font-xs);
-	color: var(--fc-primary-text-light);
+	color: var(--fc-primary);
 	background: transparent;
 	border: none;
 	border-radius: var(--fc-radius-xs);
@@ -1269,7 +1266,7 @@
 		background-color 150ms ease;
 
 	&:hover:not(:disabled) {
-		color: var(--fc-primary-hover);
+		color: var(--fc-text);
 		background: var(--fc-surface-hover);
 		text-decoration: underline;
 		text-underline-offset: 2px;

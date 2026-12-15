@@ -1,4 +1,5 @@
 @use "./breakpoints.scss";
+@use "./palettes.scss";
 @use "./mixins.scss" as *;
 
 /*
@@ -11,6 +12,7 @@
 	.flashcard-settings-tab,
 	.flashcard-modal-backdrop,
 	.fc-selection-popup-container,
+	.mod-flashcard,
 	.fc-overlay
 ) {
 	--fc-font-2xs: 10px;
@@ -58,104 +60,113 @@
 	--fc-layout-max-width: #{breakpoints.$tablet};
 	--fc-mobile-bottom-padding: 46px;
 
-	/* ── 文本层级 ───────────────────────────────────────────── */
-	--fc-text: var(--text-normal);
-	--fc-muted: var(--text-muted);
-	--fc-faint: var(--text-faint);
-
-	/* ── 语义状态色（主色=青，危险=红；其余为无语义调色板）────────── */
-	--fc-cyan: var(--interactive-accent);
-	--fc-blue: var(--color-blue);
-	--fc-violet: var(--color-purple);
-	--fc-lime: var(--color-green);
-	--fc-amber: var(--color-yellow);
-	--fc-red: var(--color-red);
-	--fc-orange: var(--color-orange);
-	/* 强调色用于文字和轮廓，操作底色单独轻染，避免大面积高亮。 */
-	--fc-primary: #00b8c4;
-	--fc-primary-hover: #00a0ab;
-	--fc-primary-bg: color-mix(in srgb, var(--fc-primary) 12%, var(--fc-surface-card));
-	--fc-primary-text: color-mix(in srgb, rgb(var(--fc-black-rgb)) 75%, var(--fc-primary));
-	--fc-primary-text-light: #007a82;
+	@include palettes.theme;
+	color-scheme: light;
+	--fc-surface-card: #fff;
+	--fc-bg-elevated-rgb: 255, 255, 255;
+	--fc-bg-panel-rgb: var(--fc-bg-elevated-rgb);
+	--fc-faint: color-mix(in srgb, var(--fc-muted) 90%, var(--fc-surface-card));
+	--fc-primary-text: #192827;
+	--fc-progress: color-mix(in srgb, var(--fc-primary) 80%, var(--fc-primary-fill));
+	--fc-primary-text-light: var(--fc-primary);
+	--fc-primary-hover: color-mix(in srgb, var(--fc-primary-fill) 91%, var(--fc-primary-text));
+	--fc-primary-active: color-mix(in srgb, var(--fc-primary-fill) 82%, var(--fc-primary-text));
+	--fc-primary-bg: color-mix(in srgb, var(--fc-primary-fill) 19%, var(--fc-surface-card));
+	--fc-primary-selected: color-mix(in srgb, var(--fc-primary-fill) 24%, var(--fc-surface-card));
+	--fc-cyan: var(--fc-primary);
+	--fc-blue: color-mix(in srgb, var(--fc-secondary-fill) 45%, #101419);
+	--fc-violet: color-mix(in srgb, var(--fc-tertiary-fill) 45%, #101419);
+	--fc-lime: #197143;
+	--fc-amber: #875600;
+	--fc-red: #b33645;
+	--fc-orange: #a04e10;
 	--fc-danger: var(--fc-red);
+	--fc-lime-rgb: 86, 197, 123;
+	--fc-red-rgb: 238, 115, 119;
+	--fc-orange-rgb: 240, 160, 68;
+	--fc-black-rgb: 0, 0, 0;
+	--fc-white-rgb: 255, 255, 255;
 
-	/* ── 表面层级（画布 → 区块 → 卡片 → 浮层 → 控件）───────────── */
-	--fc-bg-panel: color-mix(
-		in srgb,
-		var(--background-secondary) 30%,
-		var(--background-primary) 70%
-	);
+	body#{palettes.$dark} & {
+		color-scheme: dark;
+		--fc-primary-bg: color-mix(in srgb, var(--fc-primary-fill) 14%, var(--fc-surface-card));
+		--fc-blue: var(--fc-secondary-fill);
+		--fc-violet: var(--fc-tertiary-fill);
+		--fc-lime: #89de9e;
+		--fc-amber: #ffda86;
+		--fc-red: #ff9999;
+		--fc-orange: #ffc074;
+		--fc-lime-rgb: 137, 222, 158;
+		--fc-red-rgb: 255, 153, 153;
+		--fc-orange-rgb: 255, 192, 116;
+	}
 
-	/* 画布保持纯粹的系统底层色 */
-	--fc-surface-canvas: var(--background-secondary);
-
-	/* 卡片表面：避免高混入度导致深色下发白发虚，采用深邃基底并保持极佳质感 */
-	--fc-surface-card: color-mix(in srgb, var(--background-primary) 97%, var(--text-normal) 3%);
-
-	/* 区块容器，介于画布与卡片之间 */
-	--fc-surface-section: color-mix(in srgb, var(--fc-bg-panel) 94%, var(--text-normal) 6%);
-
-	/* 大幅增强悬浮/弹出表面的立体感（原 12% -> 18%） */
-	--fc-surface-raised: color-mix(in srgb, var(--background-primary) 82%, var(--text-normal) 18%);
-
-	/* 控件底色加深，增强轮廓识别度 */
-	--fc-surface-control: color-mix(in srgb, var(--fc-surface-card) 94%, var(--fc-text));
-
-	/* 内嵌/下沉表面（用于快捷键徽章、行内代码、进度胶囊、内嵌解释框） */
-	--fc-surface-sunken: color-mix(
-		in srgb,
-		var(--background-secondary) 72%,
-		var(--background-primary) 28%
-	);
-	--fc-focus-ring: var(--interactive-accent);
-
-	/* ── 悬停表面与禁用透明度 ──────────────────────────────────── */
-	--fc-surface-hover: var(--background-modifier-hover);
-	/* 禁用态统一用透明度表达，不再单独定义禁用表面色 */
-	--fc-opacity-disabled: 0.45;
-
-	/* ── 边框与分隔线 ────────────────────────────────────────── */
-	/* 中性分隔线不继承主题可能带强调色的边框；焦点仍由专用令牌表达。 */
-	--fc-line-faint: color-mix(in srgb, var(--fc-surface-card) 95%, var(--fc-text));
-	--fc-line-soft: color-mix(in srgb, var(--fc-surface-card) 92%, var(--fc-text));
-	--fc-line: color-mix(in srgb, var(--fc-surface-card) 88%, var(--fc-text));
-	--fc-line-strong: color-mix(in srgb, var(--fc-surface-card) 82%, var(--fc-text));
-
-	/* ── 自定义滚动条 ────────────────────────────────────────── */
-	--fc-scrollbar-thumb: var(
-		--scrollbar-thumb-bg,
-		color-mix(in srgb, var(--text-normal) 20%, transparent)
-	);
-	--fc-scrollbar-thumb-hover: color-mix(in srgb, var(--text-normal) 35%, transparent);
-
-	/* ── 控件表面与边框 ──────────────────────────────────────── */
+	--fc-bg-panel: color-mix(in srgb, var(--fc-surface-card) 55%, var(--fc-surface-canvas));
+	--fc-surface-section: var(--fc-bg-panel);
+	--fc-surface-raised: color-mix(in srgb, var(--fc-surface-card) 97%, var(--fc-text));
+	--fc-surface-control: color-mix(in srgb, var(--fc-surface-card) 95%, var(--fc-text));
+	--fc-surface-sunken: var(--fc-surface-canvas);
+	--fc-surface-hover: color-mix(in srgb, var(--fc-primary-fill) 12%, var(--fc-surface-card));
+	--fc-focus-ring: var(--fc-primary);
+	--fc-opacity-disabled: 0.48;
+	--fc-line-faint: color-mix(in srgb, var(--fc-surface-card) 94%, var(--fc-text));
+	--fc-line-soft: color-mix(in srgb, var(--fc-surface-card) 90%, var(--fc-text));
+	--fc-line: color-mix(in srgb, var(--fc-surface-card) 85%, var(--fc-text));
+	--fc-line-strong: color-mix(in srgb, var(--fc-surface-card) 74%, var(--fc-text));
+	--fc-scrollbar-thumb: color-mix(in srgb, var(--fc-text) 20%, transparent);
+	--fc-scrollbar-thumb-hover: color-mix(in srgb, var(--fc-text) 35%, transparent);
 	--fc-control-border: var(--fc-line);
-	--fc-control-border-selected: var(--interactive-accent);
-
-	/* ── 输入框 ─────────────────────────────────────────────── */
-	--fc-input-bg: color-mix(
-		in srgb,
-		var(--background-primary) 85%,
-		var(--background-secondary) 15%
-	);
-	--fc-input-bg-hover: var(--background-modifier-hover);
+	--fc-control-border-selected: var(--fc-primary);
+	--fc-input-bg: var(--fc-surface-card);
+	--fc-input-bg-hover: var(--fc-surface-hover);
 	--fc-input-border: var(--fc-control-border);
 	--fc-input-border-focus: var(--fc-control-border-selected);
 
-	/* ── RGB 通道（仅用于 rgba() 半透明 tint）──────────────────── */
-	--fc-bg-elevated-rgb: var(--mono-rgb-0);
-	--fc-bg-panel-rgb: var(--mono-rgb-0);
-	/* 主色 RGB：优先取主题交互强调色的 RGB 通道；部分主题未定义
-	   --interactive-accent-rgb，依次回退到强调色 / 主题蓝的 RGB 通道 */
-	--fc-cyan-rgb: var(--color-cyan-rgb);
-	--fc-blue-rgb: var(--color-blue-rgb);
-	--fc-magenta-rgb: var(--color-pink-rgb);
-	--fc-lime-rgb: var(--color-green-rgb);
-	--fc-red-rgb: var(--color-red-rgb);
-	--fc-orange-rgb: var(--color-orange-rgb);
-	/* 固定纯黑/纯白，不随主题翻转：黑用于阴影与遮罩，白用于高光 sheen */
-	--fc-black-rgb: 0, 0, 0;
-	--fc-white-rgb: 255, 255, 255;
+	/* Obsidian 原生控件和 Markdown 内容只在插件表面继承这些别名。 */
+	--background-primary: var(--fc-surface-card);
+	--background-primary-alt: var(--fc-surface-section);
+	--background-secondary: var(--fc-surface-canvas);
+	--background-secondary-alt: var(--fc-bg-panel);
+	--background-modifier-form-field: var(--fc-input-bg);
+	--background-modifier-hover: var(--fc-surface-hover);
+	--background-modifier-active-hover: var(--fc-primary-selected);
+	--background-modifier-border: var(--fc-line);
+	--background-modifier-border-hover: var(--fc-line-strong);
+	--background-modifier-border-focus: var(--fc-focus-ring);
+	--background-modifier-error: var(--fc-red);
+	--text-normal: var(--fc-text);
+	--text-muted: var(--fc-muted);
+	--text-faint: var(--fc-faint);
+	--text-accent: var(--fc-primary);
+	--text-accent-hover: var(--fc-primary);
+	--text-on-accent: var(--fc-surface-card);
+	--text-error: var(--fc-danger);
+	--text-success: var(--fc-lime);
+	--text-warning: var(--fc-orange);
+	--text-highlight-bg: color-mix(in srgb, var(--fc-secondary-fill) 38%, transparent);
+	--text-selection: color-mix(in srgb, var(--fc-primary-fill) 35%, transparent);
+	--interactive-normal: var(--fc-surface-control);
+	--interactive-hover: var(--fc-surface-hover);
+	--interactive-accent: var(--fc-primary);
+	--interactive-accent-hover: color-mix(in srgb, var(--fc-primary) 88%, var(--fc-text));
+	--link-color: var(--fc-primary);
+	--link-color-hover: var(--interactive-accent-hover);
+	--link-external-color: var(--fc-primary);
+	--link-external-color-hover: var(--interactive-accent-hover);
+	--code-background: var(--fc-surface-control);
+	--code-normal: var(--fc-text);
+	--prompt-background: var(--fc-surface-card);
+	--modal-background: var(--fc-surface-card);
+	--setting-items-background: var(--fc-surface-card);
+	--setting-items-border-color: var(--fc-line);
+	--setting-divider-color: var(--fc-line);
+	--input-shadow: none;
+	--input-shadow-hover: none;
+	--checkbox-color: var(--fc-primary);
+	--checkbox-color-hover: var(--interactive-accent-hover);
+	--checkbox-marker-color: var(--text-on-accent);
+	--toggle-thumb-color: var(--fc-surface-card);
+	--shadow-s: var(--fc-shadow-sm);
 
 	--fc-font-ui:
 		ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -170,8 +181,7 @@
 		0 24px 64px rgba(var(--fc-black-rgb), 0.16), 0 8px 16px rgba(var(--fc-black-rgb), 0.1);
 
 	/* ── 亮色模式微调：降低阴影浓度，轻微通透不显脏重 ─────────────────── */
-	.theme-light &,
-	&.theme-light {
+	body:not(#{palettes.$dark}) & {
 		--fc-shadow-sm: 0 1px 2px rgba(var(--fc-black-rgb), 0.03);
 		--fc-shadow-card:
 			0 1px 3px rgba(var(--fc-black-rgb), 0.04), 0 1px 2px rgba(var(--fc-black-rgb), 0.02);
@@ -215,6 +225,16 @@
 	font-weight: var(--fc-weight-regular);
 	line-height: var(--fc-line-body);
 	color: var(--fc-text);
+}
+
+.flashcard-root,
+.flashcard-settings-tab {
+	background-color: var(--fc-surface-canvas);
+}
+
+.mod-flashcard {
+	background-color: var(--fc-surface-card);
+	border-color: var(--fc-line);
 }
 
 /*

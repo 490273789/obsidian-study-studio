@@ -269,10 +269,6 @@
 	text-decoration: underline;
 	text-underline-offset: 2px;
 
-	:global(.theme-light) & {
-		color: var(--fc-primary-text-light);
-	}
-
 	&:hover {
 		color: var(--fc-text);
 	}
@@ -648,7 +644,7 @@
 }
 
 .diffMark {
-	background: color-mix(in srgb, var(--fc-primary) 20%, transparent);
+	background: color-mix(in srgb, var(--fc-secondary-fill) 32%, var(--fc-surface-card));
 	color: inherit;
 	border-radius: var(--fc-radius-xs);
 	padding: var(--fc-space-half) var(--fc-space-1);
@@ -775,10 +771,6 @@
 	color: var(--fc-primary);
 	font-size: var(--fc-font-xs);
 	font-weight: var(--fc-weight-medium);
-
-	:global(.theme-light) & {
-		color: var(--fc-primary-text-light);
-	}
 }
 
 .statusMessage {

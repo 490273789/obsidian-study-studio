@@ -108,16 +108,18 @@
  * console independent of light/dark theme flips so video imagery and transport
  * controls retain cinema-grade clarity.
  */
-.surface {
-	--vp-console-bg: #111418;
-	--vp-console-surface: #171b21;
+:is(.surface, .floatingPlayer) {
+	--vp-console-bg: color-mix(in srgb, var(--fc-primary-fill) 5%, #111418);
+	--vp-console-surface: color-mix(in srgb, var(--fc-primary-fill) 7%, #171b21);
 	--vp-console-hover: rgba(255, 255, 255, 0.08);
 	--vp-console-border: rgba(255, 255, 255, 0.09);
 	--vp-console-border-strong: rgba(255, 255, 255, 0.18);
 	--vp-console-text: #f3f5f8;
 	--vp-console-muted: #9aa3b0;
 	--vp-console-track: rgba(255, 255, 255, 0.16);
+}
 
+.surface {
 	display: flex;
 	width: 100%;
 	height: auto;
@@ -193,7 +195,7 @@
 	position: absolute;
 	inset: 0;
 	z-index: 2;
-	border: 2px solid var(--interactive-accent);
+	border: 2px solid var(--fc-primary-fill);
 	border-radius: inherit;
 	pointer-events: none;
 }
@@ -214,7 +216,7 @@
 		border-radius: var(--fc-radius-pill);
 		background: linear-gradient(
 			to right,
-			var(--interactive-accent) var(--played),
+			var(--fc-primary-fill) var(--played),
 			var(--vp-console-track) var(--played)
 		);
 		transition: height var(--fc-motion-quick) ease;
@@ -238,7 +240,7 @@
 		opacity: 1;
 		border: 2px solid var(--vp-console-text);
 		border-radius: 50%;
-		background: var(--interactive-accent);
+		background: var(--fc-primary-fill);
 		box-shadow: 0 1px 4px rgba(var(--fc-black-rgb), 0.45);
 		transition:
 			transform var(--fc-motion-quick) var(--fc-ease-out),
@@ -250,7 +252,7 @@
 	}
 
 	&:focus-visible {
-		outline: 2px solid var(--interactive-accent) !important;
+		outline: 2px solid var(--fc-primary-fill) !important;
 		outline-offset: 2px;
 	}
 
@@ -319,7 +321,7 @@
 	}
 
 	&:focus-visible {
-		outline: 2px solid var(--interactive-accent) !important;
+		outline: 2px solid var(--fc-primary-fill) !important;
 		outline-offset: 2px;
 	}
 }
@@ -362,7 +364,7 @@
 		}
 
 		&:focus-visible {
-			outline: 2px solid var(--interactive-accent) !important;
+			outline: 2px solid var(--fc-primary-fill) !important;
 			outline-offset: 2px !important;
 		}
 
@@ -381,11 +383,11 @@
 		corner-shape: round;
 		background: color-mix(
 			in srgb,
-			var(--interactive-accent) 20%,
+			var(--fc-primary-fill) 20%,
 			var(--vp-console-surface)
 		) !important;
-		color: var(--interactive-accent) !important;
-		border: 1px solid color-mix(in srgb, var(--interactive-accent) 42%, transparent) !important;
+		color: var(--fc-primary-fill) !important;
+		border: 1px solid color-mix(in srgb, var(--fc-primary-fill) 42%, transparent) !important;
 		transition:
 			background-color var(--fc-motion-quick) ease,
 			color var(--fc-motion-quick) ease,
@@ -393,9 +395,9 @@
 			transform var(--fc-motion-quick) var(--fc-ease-out);
 
 		&:hover:not(:disabled) {
-			background: var(--interactive-accent) !important;
-			color: var(--text-on-accent) !important;
-			border-color: var(--interactive-accent) !important;
+			background: var(--fc-primary-fill) !important;
+			color: var(--fc-primary-text) !important;
+			border-color: var(--fc-primary-fill) !important;
 			transform: scale(1.04);
 		}
 	}
@@ -665,17 +667,17 @@
 	}
 
 	&:has(.shadowToggleInput:checked) {
-		border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--fc-line));
-		background: color-mix(in srgb, var(--interactive-accent) 12%, var(--fc-surface-card));
+		border-color: color-mix(in srgb, var(--fc-primary) 45%, var(--fc-line));
+		background: color-mix(in srgb, var(--fc-primary) 12%, var(--fc-surface-card));
 		color: var(--fc-text);
 
 		> svg {
-			color: var(--interactive-accent);
+			color: var(--fc-primary);
 		}
 	}
 
 	&:has(:focus-visible) {
-		outline: 2px solid var(--interactive-accent);
+		outline: 2px solid var(--fc-focus-ring);
 		outline-offset: 1px;
 	}
 
@@ -719,11 +721,11 @@
 
 .shadowToggleInput:checked + .shadowToggleTrack {
 	justify-content: flex-end;
-	border-color: var(--interactive-accent);
-	background: var(--interactive-accent);
+	border-color: var(--fc-primary);
+	background: var(--fc-primary-fill);
 
 	&::before {
-		background: var(--text-on-accent);
+		background: var(--fc-primary-text);
 	}
 }
 
@@ -743,8 +745,8 @@
 	font-weight: var(--fc-weight-semibold);
 	font-variant-numeric: tabular-nums;
 	border-radius: var(--fc-radius-pill);
-	background: color-mix(in srgb, var(--interactive-accent) 18%, var(--fc-surface-card));
-	color: var(--interactive-accent);
+	background: color-mix(in srgb, var(--fc-primary) 18%, var(--fc-surface-card));
+	color: var(--fc-primary);
 	line-height: 1.2;
 }
 
@@ -806,7 +808,7 @@
 	}
 
 	&:focus-within {
-		border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--fc-line));
+		border-color: color-mix(in srgb, var(--fc-primary) 45%, var(--fc-line));
 
 		.itemActions {
 			opacity: 1;
@@ -814,8 +816,8 @@
 	}
 
 	&.active {
-		border-color: color-mix(in srgb, var(--interactive-accent) 24%, transparent);
-		background: color-mix(in srgb, var(--interactive-accent) 10%, var(--fc-surface-card));
+		border-color: color-mix(in srgb, var(--fc-primary) 24%, transparent);
+		background: color-mix(in srgb, var(--fc-primary) 10%, var(--fc-surface-card));
 
 		&::before {
 			content: "";
@@ -824,11 +826,11 @@
 			inset-inline-start: 0;
 			width: 3px;
 			border-radius: 0 var(--fc-radius-pill) var(--fc-radius-pill) 0;
-			background: var(--interactive-accent);
+			background: var(--fc-primary);
 		}
 
 		&:hover {
-			background: color-mix(in srgb, var(--interactive-accent) 14%, var(--fc-surface-card));
+			background: color-mix(in srgb, var(--fc-primary) 14%, var(--fc-surface-card));
 		}
 
 		.sourceName {
@@ -837,8 +839,8 @@
 		}
 
 		.sourceIndex {
-			background: var(--interactive-accent);
-			color: var(--text-on-accent);
+			background: var(--fc-primary-fill);
+			color: var(--fc-primary-text);
 		}
 	}
 }
@@ -876,7 +878,7 @@
 
 	&:focus-visible {
 		opacity: 1;
-		outline: 2px solid var(--interactive-accent);
+		outline: 2px solid var(--fc-focus-ring);
 		outline-offset: 1px;
 	}
 }
@@ -961,7 +963,7 @@
 .playingTag {
 	display: inline-flex;
 	align-items: center;
-	color: var(--interactive-accent);
+	color: var(--fc-primary);
 	font-family: var(--fc-font-data);
 	font-variant-numeric: tabular-nums;
 	font-weight: var(--fc-weight-medium);
@@ -1041,11 +1043,11 @@
 }
 
 .page .queueAddBtn {
-	color: var(--interactive-accent) !important;
+	color: var(--fc-primary) !important;
 
 	&:hover {
-		background: color-mix(in srgb, var(--interactive-accent) 12%, transparent) !important;
-		color: var(--interactive-accent) !important;
+		background: color-mix(in srgb, var(--fc-primary) 12%, transparent) !important;
+		color: var(--fc-primary) !important;
 	}
 }
 
@@ -1061,7 +1063,7 @@
 .page .queueHeading:focus-visible,
 .page .queueAddBtn:focus-visible,
 .page .queueItem .sourceContent:focus-visible {
-	outline: 2px solid var(--interactive-accent) !important;
+	outline: 2px solid var(--fc-focus-ring) !important;
 	outline-offset: 1px !important;
 }
 
@@ -1075,7 +1077,7 @@
 	overflow: hidden;
 	border: 1px solid rgba(255, 255, 255, 0.14);
 	border-radius: var(--fc-radius-lg);
-	background: #111418;
+	background: var(--vp-console-bg);
 	box-shadow: var(--fc-shadow-overlay);
 
 	&.maximized {
@@ -1097,27 +1099,27 @@
 	justify-content: space-between;
 	padding: var(--fc-space-1) var(--fc-space-2) var(--fc-space-1) var(--fc-space-4);
 	border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-	background: #171b21;
-	color: #f3f5f8;
+	background: var(--vp-console-surface);
+	color: var(--vp-console-text);
 	font-size: var(--fc-font-sm);
 	cursor: move;
 	user-select: none;
 }
 
 .floatingHeaderActions :global(button.flashcard-btn) {
-	color: #9aa3b0 !important;
+	color: var(--vp-console-muted) !important;
 	background: transparent !important;
 	border-color: transparent !important;
 
 	&:hover:not(:disabled) {
-		color: #f3f5f8 !important;
+		color: var(--vp-console-text) !important;
 		background: rgba(255, 255, 255, 0.08) !important;
 	}
 }
 
 .floatingHeaderActions :global(button.flashcard-btn):focus-visible,
 .floatingPlayer .resizeHandle:focus-visible {
-	outline: 2px solid var(--interactive-accent) !important;
+	outline: 2px solid var(--fc-primary-fill) !important;
 	outline-offset: -2px;
 }
 

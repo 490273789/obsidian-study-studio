@@ -103,6 +103,8 @@ export interface SettingsEditableListSnapshot extends SettingsControlState {
 }
 
 export interface SettingsChoiceButtonsSnapshot extends SettingsControlState {
+	/** Choose how the same actions are presented. */
+	style?: "swatches";
 	kind: "choiceButtons";
 	value?: string;
 	choices: readonly { id: string; label: string }[];
@@ -278,6 +280,8 @@ interface SettingsEditableListSpec {
 }
 
 interface SettingsChoiceButtonsSpec {
+	/** Choose how the same actions are presented. */
+	style?: "swatches";
 	value?: string;
 	choices: readonly { id: string; label: string }[];
 	emptyText: string;
@@ -805,6 +809,7 @@ class RowComposer implements SettingsRowBuilder {
 		const allowed = new Set(spec.choices.map((choice) => choice.id));
 		this.add(key, {
 			kind: "choiceButtons",
+			...(spec.style ? { style: spec.style } : {}),
 			key,
 			disabled,
 			value: spec.value,

@@ -3,7 +3,7 @@ import type { TranslationSettings } from "../../features/translation/domain/type
 import type { DictionarySettings } from "../../features/dictionary/domain/types";
 import type { AiSettings } from "../ai/types";
 import type { FlashcardStudySettings } from "../../features/flashcards/settings/slice";
-import type { HostSettings } from "../settings/hostSlice";
+import type { AppearanceSettings, HostSettings } from "../settings/hostSlice";
 import type { VideoPlayerSettings } from "../../features/video-player/settings/slice";
 import type { AudioPracticeSettings } from "../../features/audio-practice/settings/slice";
 import type { SentencePracticeSettings } from "../../features/sentence-practice/settings/slice";
@@ -55,7 +55,8 @@ export interface StudySettings {
  * and 词典. Each slice is the authority for its own defaults, normalization,
  * and cloning in `src/core/host/settingsSlices.ts`.
  */
-export interface FlashcardSettings extends HostSettings, FlashcardStudySettings {
+export interface FlashcardSettings
+	extends HostSettings, AppearanceSettings, FlashcardStudySettings {
 	/** Default hotkeys for opening the five primary study tools. */
 	featureOpenShortcuts: FeatureOpenShortcuts;
 	/** Offline-first word and phrase pronunciation preferences. */

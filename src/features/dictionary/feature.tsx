@@ -467,7 +467,7 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 					type: VIEW_TYPE_DICTIONARY,
 					icon: "book-open",
 					title: (language) => dictionaryStrings(language).displayName,
-					// The sandbox document follows Obsidian's theme independently of CSS.
+					// The sandbox document receives the current appearance mode independently of CSS.
 					trackTheme: true,
 					acquire: ({ rootEl }) => {
 						let input: HTMLInputElement | null = null;

@@ -82,7 +82,7 @@ class AiEngineDeleteModal extends Modal {
 	}
 
 	override onOpen(): void {
-		this.modalEl.classList.add("mod-warning");
+		this.modalEl.classList.add("mod-warning", "mod-flashcard");
 		this.setTitle(this.strings.title);
 		const message = this.contentEl.createEl("p", {
 			text: `${this.strings.message}（${this.engineName}）`,

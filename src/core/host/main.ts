@@ -1,4 +1,9 @@
 import "../styles/index.scss";
+import { bindAppearance } from "./appearance";
+import {
+	APPEARANCE_SETTINGS_SECTION_ID,
+	createAppearanceSettingsSection,
+} from "./appearanceSettingsSection";
 import { Plugin } from "obsidian";
 import { createWorkbench, type Workbench } from "./workbench";
 import { createAiEngineTesters, createWorkbenchModules } from "../../features";
@@ -31,11 +36,15 @@ export default class StudyStudioPlugin extends Plugin {
 	aiService!: AiService;
 	net!: OutboundPort;
 	workbench!: Workbench;
+	private appearance?: ReturnType<typeof bindAppearance>;
 	private settingsWriteQueue: Promise<void> = Promise.resolve();
 
 	async onload() {
 		this.store = new WorkbenchStore(this);
 		this.settings = await this.store.loadSettings();
+		if (typeof document !== "undefined") {
+			this.appearance = bindAppearance(this.app.workspace, document, this.settings);
+		}
 		this.net = createOutboundPort({ app: this.app, defaultTimeoutMs: 0 });
 		this.aiService = createObsidianAiService(this.settings.ai, {
 			// AI schedules its entire mutation, including persistence, in this queue.
@@ -65,6 +74,13 @@ export default class StudyStudioPlugin extends Plugin {
 			}),
 		);
 		this.workbench.addSettingsSection(
+			createAppearanceSettingsSection({
+				read: () => this.settings,
+				update: (patch) => this.commitSettings(patch),
+				refresh: () => this.workbench.settingsTab.refresh(APPEARANCE_SETTINGS_SECTION_ID),
+			}),
+		);
+		this.workbench.addSettingsSection(
 			createAiEngineSection({
 				app: this.app,
 				ai: this.aiService,
@@ -79,7 +95,7 @@ export default class StudyStudioPlugin extends Plugin {
 			}),
 		);
 
-		const pluginSettingsTab = new FlashcardSettingTab(this.app, this);
+		const pluginSettingsTab = new FlashcardSettingTab(this.app, this, this.appearance?.attach);
 		this.workbench.setSettingsTab(pluginSettingsTab);
 		this.addSettingTab(pluginSettingsTab);
 
@@ -87,6 +103,7 @@ export default class StudyStudioPlugin extends Plugin {
 	}
 
 	onunload() {
+		this.appearance?.dispose();
 		this.workbench?.dispose();
 		this.aiService?.dispose();
 	}
@@ -136,6 +153,7 @@ export default class StudyStudioPlugin extends Plugin {
 	private publishSettings(settings: FlashcardSettings): void {
 		const previous = this.settings;
 		this.settings = settings;
+		this.appearance?.update(settings);
 		try {
 			this.workbench?.settingsChanged(previous, settings);
 		} catch (error) {

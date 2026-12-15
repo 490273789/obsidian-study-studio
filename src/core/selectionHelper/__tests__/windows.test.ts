@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { MODE_CHANGE_EVENT } from "../../host/appearance";
 import { DEFAULT_SETTINGS } from "../../host/settingsSlices";
 import { createFakeWorkbenchHost } from "../../host/__tests__/fakeWorkbenchHost";
 import { createSelectionHelperModule } from "../module";
@@ -38,9 +39,12 @@ describe("selection windows", () => {
 	it("attaches each existing document once, follows new windows, and releases all resources", () => {
 		let mainFocused = false;
 		let popoutFocused = true;
-		const main = { hasFocus: () => mainFocused },
-			popout = { hasFocus: () => popoutFocused },
-			later = {};
+		const main = Object.assign(new EventTarget(), { hasFocus: () => mainFocused });
+		const popout = Object.assign(new EventTarget(), {
+			hasFocus: () => popoutFocused,
+			body: { dataset: { ssMode: "auto" } },
+		});
+		const later = new EventTarget();
 		vi.stubGlobal("document", main);
 		const events = new Map<string, (...args: any[]) => void>();
 		const workspace = {
@@ -110,8 +114,16 @@ describe("selection windows", () => {
 		expect(helper.getSnapshot().visible).toBe(false);
 		events.get("css-change")?.();
 		expect(instances.listeners[1].refresh).toHaveBeenCalledTimes(2);
+		expect(instances.listeners[1].deps.getTheme()).toBe("light");
+		popout.body.dataset.ssMode = "dark";
+		popout.dispatchEvent(new Event(MODE_CHANGE_EVENT));
+		expect(instances.listeners[1].refresh).toHaveBeenCalledTimes(3);
+		expect(instances.listeners[1].deps.getTheme()).toBe("dark");
+		expect(instances.listeners[0].refresh).toHaveBeenCalledTimes(2);
 		events.get("window-close")?.({}, { document: popout });
 		expect(instances.listeners[1].stop).toHaveBeenCalledOnce();
+		popout.dispatchEvent(new Event(MODE_CHANGE_EVENT));
+		expect(instances.listeners[1].refresh).toHaveBeenCalledTimes(3);
 		expect(instances.webs[1].stop).toHaveBeenCalledOnce();
 		events.get("window-open")?.({}, { document: popout });
 		expect(instances.listeners).toHaveLength(4);

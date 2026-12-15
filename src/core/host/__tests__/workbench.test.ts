@@ -715,6 +715,23 @@ describe("workbench", () => {
 		expect(tab.refresh).toHaveBeenNthCalledWith(2, undefined);
 	});
 
+	it("refreshes the appearance page without rebuilding feature views after appearance changes", () => {
+		const render = vi.fn();
+		const { workbench } = setup([feature("translation", render)]);
+		const tab = { refresh: vi.fn(), select: vi.fn(), open: vi.fn() };
+		workbench.setSettingsTab(tab);
+		workbench.refresh();
+
+		workbench.settingsChanged(DEFAULT_SETTINGS, {
+			...DEFAULT_SETTINGS,
+			themePalette: "mint",
+			themeMode: "dark",
+		});
+
+		expect(render).toHaveBeenCalledTimes(1);
+		expect(tab.refresh).toHaveBeenCalledExactlyOnceWith("appearance");
+	});
+
 	it("projects available sibling entries in declared order and excludes the caller", () => {
 		const openTranslation = vi.fn();
 		const { workbench, host } = setup([

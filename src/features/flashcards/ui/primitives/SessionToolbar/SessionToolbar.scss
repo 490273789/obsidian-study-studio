@@ -87,7 +87,7 @@
 	}
 	&::-webkit-progress-value {
 		border-radius: inherit;
-		background: var(--fc-primary);
+		background: var(--fc-progress);
 		transition: var(--fc-transition-progress);
 	}
 }
@@ -111,10 +111,6 @@
 	&:is(.active, [aria-pressed="true"]) {
 		--fc-button-accent: var(--fc-primary);
 		--fc-button-ink: var(--fc-primary);
-
-		.theme-light & {
-			--fc-button-ink: var(--fc-primary-text-light);
-		}
 	}
 }
 

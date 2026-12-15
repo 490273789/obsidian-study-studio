@@ -1,5 +1,6 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { MODE_CHANGE_EVENT } from "../appearance";
 import { DEFAULT_SETTINGS } from "../settingsSlices";
 import type { FlashcardSettings } from "../../shared/types";
 import { ReactViewErrorBoundary, createReactItemView } from "../reactItemView";
@@ -63,6 +64,7 @@ vi.mock("obsidian", () => ({
 		app = env.app;
 		containerEl = { children: [null, env.content] };
 		registerEvent(): void {}
+		register = vi.fn();
 	},
 }));
 
@@ -327,6 +329,31 @@ describe("react item view seam", () => {
 		expect(env.listeners["css-change"]).toBeUndefined();
 		view.updateSettings();
 		expect(env.roots[0]!.render).toHaveBeenCalledTimes(2);
+	});
+
+	it("tracks forced appearance after a dictionary view moves to a popout", async () => {
+		const view = buildView({ settings: () => settings(), trackTheme: true });
+		const main = Object.assign(new EventTarget(), { body: { dataset: { ssMode: "auto" } } });
+		const popout = Object.assign(new EventTarget(), { body: { dataset: { ssMode: "dark" } } });
+		const onWindowMigrated = vi.fn(
+			(_listener: (win: { document: typeof main }) => void) => () => {},
+		);
+		const container = Object.assign(Reflect.get(view, "containerEl"), {
+			ownerDocument: main,
+			onWindowMigrated,
+		});
+		await view.onOpen();
+		expect(renderedBody().props.children).toBe("zh:light");
+
+		container.ownerDocument = popout;
+		onWindowMigrated.mock.calls[0]![0]({ document: popout });
+		expect(renderedBody().props.children).toBe("zh:dark");
+		popout.body.dataset.ssMode = "light";
+		main.dispatchEvent(new Event(MODE_CHANGE_EVENT));
+		expect(renderedBody().props.children).toBe("zh:dark");
+		popout.dispatchEvent(new Event(MODE_CHANGE_EVENT));
+		expect(renderedBody().props.children).toBe("zh:light");
+		await view.onClose();
 	});
 
 	it("re-renders on a real theme change only when tracking is enabled", async () => {

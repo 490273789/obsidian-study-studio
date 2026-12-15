@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { Language } from "../shared/types";
 import { createSharedTranslator, type Translator } from "../i18n";
 import { I18nProvider } from "../ui/context/I18nContext";
+import { MODE_CHANGE_EVENT, resolveAppearanceMode } from "./appearance";
 import type { WorkbenchItemView } from "./workbench";
 
 /**
@@ -142,14 +143,26 @@ export function createReactItemView<
 			this.acquisitionFailed = false;
 			this.theme = this.currentTheme();
 			if (options.trackTheme) {
-				this.registerEvent(
-					this.app.workspace.on("css-change", () => {
-						const theme = this.currentTheme();
-						if (theme === this.theme) return;
-						this.theme = theme;
-						this.renderReact();
-					}),
-				);
+				const refreshTheme = () => {
+					const theme = this.currentTheme();
+					if (theme === this.theme) return;
+					this.theme = theme;
+					this.renderReact();
+				};
+				this.registerEvent(this.app.workspace.on("css-change", refreshTheme));
+				let doc = this.containerEl.ownerDocument;
+				if (doc) {
+					doc.addEventListener(MODE_CHANGE_EVENT, refreshTheme);
+					this.register(() => doc.removeEventListener(MODE_CHANGE_EVENT, refreshTheme));
+					this.register(
+						this.containerEl.onWindowMigrated((win) => {
+							doc.removeEventListener(MODE_CHANGE_EVENT, refreshTheme);
+							doc = win.document;
+							doc.addEventListener(MODE_CHANGE_EVENT, refreshTheme);
+							refreshTheme();
+						}),
+					);
+				}
 			}
 
 			this.rootEl = container.createDiv({ cls: "flashcard-root" });
@@ -187,7 +200,7 @@ export function createReactItemView<
 		}
 
 		private currentTheme(): "dark" | "light" {
-			return this.app.isDarkMode() ? "dark" : "light";
+			return resolveAppearanceMode(this.app, this.containerEl.ownerDocument);
 		}
 
 		private acquireContext(): ReactViewAcquireContext<TSettings> {

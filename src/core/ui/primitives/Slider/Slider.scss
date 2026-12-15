@@ -45,8 +45,8 @@ input[type="range"].flashcard-slider {
 		border-radius: var(--fc-radius-pill) !important;
 		background: linear-gradient(
 			to right,
-			var(--fc-cyan) 0%,
-			var(--fc-cyan) var(--slider-progress, 0%),
+			var(--fc-primary-fill) 0%,
+			var(--fc-primary-fill) var(--slider-progress, 0%),
 			var(--fc-line-strong) var(--slider-progress, 0%),
 			var(--fc-line-strong) 100%
 		) !important;
@@ -67,7 +67,7 @@ input[type="range"].flashcard-slider {
 		margin-bottom: 0 !important;
 		top: 0 !important;
 		border-radius: 50% !important;
-		background: #ffffff !important;
+		background: var(--fc-surface-card) !important;
 		border: 2px solid var(--fc-cyan) !important;
 		box-shadow: var(--fc-shadow-sm) !important;
 		cursor: pointer;
@@ -83,13 +83,13 @@ input[type="range"].flashcard-slider {
 
 	&:active:not(:disabled)::-webkit-slider-thumb {
 		transform: scale(1.25);
-		background: var(--fc-cyan) !important;
-		border-color: #ffffff !important;
+		background: var(--fc-primary-active) !important;
+		border-color: var(--fc-primary) !important;
 	}
 
 	&:focus-visible::-webkit-slider-thumb {
 		box-shadow:
-			0 0 0 3px color-mix(in srgb, var(--interactive-accent) 40%, transparent),
+			0 0 0 3px var(--fc-focus-ring),
 			var(--fc-shadow-card) !important;
 	}
 }

@@ -31,13 +31,13 @@
 		&:focus-visible + .flashcard-checkbox-box {
 			border-color: var(--fc-control-border-selected);
 			box-shadow:
-				0 0 0 2px var(--background-primary),
-				0 0 0 4px color-mix(in srgb, var(--interactive-accent) 40%, transparent);
+				0 0 0 2px var(--fc-surface-card),
+				0 0 0 4px var(--fc-focus-ring);
 		}
 
 		&:checked + .flashcard-checkbox-box {
-			background: var(--fc-cyan);
-			border-color: var(--fc-cyan);
+			background: var(--fc-primary-fill);
+			border-color: var(--fc-primary);
 
 			.flashcard-checkbox-icon {
 				opacity: 1;
@@ -59,7 +59,7 @@
 		border: 1.5px solid var(--fc-line-strong);
 		border-radius: var(--fc-radius-xs);
 		background: var(--fc-input-bg);
-		color: var(--text-on-accent, #ffffff);
+		color: var(--fc-primary-text);
 		transition:
 			border-color var(--fc-motion-quick) ease,
 			background var(--fc-motion-quick) ease,
@@ -74,7 +74,7 @@
 		}
 	}
 
-	&:hover:not(.is-disabled) .flashcard-checkbox-box {
+	&:hover:not(.is-disabled) .flashcard-checkbox-native:not(:checked) + .flashcard-checkbox-box {
 		border-color: var(--fc-control-border-selected);
 		background: var(--fc-input-bg-hover);
 	}

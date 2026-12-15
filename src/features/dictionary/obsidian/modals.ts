@@ -17,6 +17,7 @@ class LocalDictionaryDeleteModal extends Modal {
 	}
 
 	override onOpen(): void {
+		this.modalEl.addClass("mod-flashcard");
 		this.modalEl.classList.add("mod-warning");
 		this.setTitle(this.forget ? this.strings.forget : this.strings.localDelete);
 		this.contentEl.createEl("p", {
@@ -79,6 +80,7 @@ class LocalDictionaryNameModal extends Modal {
 	}
 
 	override onOpen(): void {
+		this.modalEl.addClass("mod-flashcard");
 		this.setTitle(this.strings.localRename);
 		let name = this.currentName;
 		let updateSaveButton = (_value: string): void => undefined;
@@ -153,6 +155,7 @@ class ImportLocationModal extends Modal {
 	}
 
 	override onOpen(): void {
+		this.modalEl.addClass("mod-flashcard");
 		const { t } = this;
 		this.setTitle(t.import);
 		this.contentEl.createEl("p", { text: this.names.join("、") });

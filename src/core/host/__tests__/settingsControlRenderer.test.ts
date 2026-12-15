@@ -122,10 +122,14 @@ class MockElement {
 		this.children.push(child);
 		return child;
 	}
-	createDiv(options: { cls?: string; text?: string } = {}): MockElement {
+	createDiv(
+		options: { cls?: string; text?: string; attr?: Record<string, string> } = {},
+	): MockElement {
 		return this.createEl("div", options);
 	}
-	createSpan(options: { cls?: string; text?: string } = {}): MockElement {
+	createSpan(
+		options: { cls?: string; text?: string; attr?: Record<string, string> } = {},
+	): MockElement {
 		return this.createEl("span", options);
 	}
 	createEl(
@@ -136,9 +140,12 @@ class MockElement {
 			type?: string;
 			value?: string;
 			placeholder?: string;
+			attr?: Record<string, string>;
 		} = {},
 	): MockElement {
 		const child = new MockElement(tagName, this.ownerDocument);
+		for (const [name, value] of Object.entries(options.attr ?? {}))
+			child.setAttribute(name, value);
 		if (options.cls) child.addClasses(options.cls);
 		if (options.text !== undefined) child.textContent = options.text;
 		if (options.type) child.attributes.set("type", options.type);
@@ -802,6 +809,49 @@ describe("renderSettingsControls", () => {
 		expect(removeBtn.classList.contains("flashcard-btn")).toBe(true);
 		expect(removeBtn.textContent).toBe("Remove value");
 		expect(removeBtn.classList.contains("flashcard-btn-ghost")).toBe(true);
+	});
+
+	it("renders accessible swatch buttons and preserves their focus identity across refreshes", async () => {
+		const onChoose = vi.fn();
+		const build = () =>
+			defineSettings("appearance", (page) =>
+				page.group("appearance", "Appearance", (group) =>
+					group.choiceButtons(
+						"theme",
+						{ name: "Color theme" },
+						{
+							style: "swatches",
+							value: "iris",
+							choices: [
+								{ id: "iris", label: "Blue Mist Iris" },
+								{ id: "mint", label: "Mint Sky" },
+							],
+							emptyText: "",
+							onChoose,
+						},
+					),
+				),
+			);
+		const container = new MockElement("div", new MockDocument());
+		renderSettingsControls({} as never, container as never, build());
+
+		const grid = one(container, "fc-settings-swatches");
+		const iris = named(grid, "Blue Mist Iris").parentElement!;
+		const mint = named(grid, "Mint Sky").parentElement!;
+		expect(grid.attributes.get("role")).toBe("group");
+		expect(grid.attributes.get("aria-label")).toBe("Color theme");
+		expect(iris.attributes.get("data-ss-swatch")).toBe("iris");
+		expect(iris.attributes.get("aria-pressed")).toBe("true");
+		expect(mint.attributes.get("aria-pressed")).toBe("false");
+		mint.click();
+		await settle();
+		expect(onChoose).toHaveBeenCalledWith("mint");
+
+		const replacement = new MockElement("div", new MockDocument());
+		renderSettingsControls({} as never, replacement as never, build());
+		expect(
+			named(replacement, "Mint Sky").parentElement!.attributes.get("data-settings-focus"),
+		).toBe(mint.attributes.get("data-settings-focus"));
 	});
 
 	it("captures valid keybindings while cancelling Escape and reporting conflicts", async () => {

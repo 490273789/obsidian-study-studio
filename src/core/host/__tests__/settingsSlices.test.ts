@@ -45,6 +45,8 @@ describe("settings slices registry", () => {
 			"selectionPopup",
 			"sentencePractice",
 			"studyOrder",
+			"themeMode",
+			"themePalette",
 			"translation",
 			"videoPlayer",
 			"wordLearningDecks",

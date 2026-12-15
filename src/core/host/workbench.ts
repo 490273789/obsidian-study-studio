@@ -17,6 +17,7 @@ import {
 	type OwnedSettings,
 	type ScopedWorkbenchSettings,
 } from "./settingsSlices";
+import { APPEARANCE_SETTINGS_SECTION_ID } from "./sectionIds";
 export { SettingsScopeViolation } from "./settingsSlices";
 
 /**
@@ -516,6 +517,12 @@ export function createWorkbench(options: WorkbenchOptions): Workbench {
 			const shortcutsChanged =
 				JSON.stringify(previous.featureOpenShortcuts) !==
 				JSON.stringify(next.featureOpenShortcuts);
+			if (
+				previous.themePalette !== next.themePalette ||
+				previous.themeMode !== next.themeMode
+			) {
+				settingsTab?.refresh(APPEARANCE_SETTINGS_SECTION_ID);
+			}
 			const changedOwners = changedSettingsOwners(previous, next);
 			const affected = new Set<FeatureSettingsOwner>();
 			for (const module of modules) {

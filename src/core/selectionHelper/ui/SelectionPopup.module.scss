@@ -2,7 +2,7 @@
 	position: fixed;
 	z-index: 9999;
 	font-family: var(--font-interface);
-	color: var(--text-normal);
+	color: var(--fc-text);
 	box-sizing: border-box;
 
 	*,
@@ -17,7 +17,7 @@
 	align-items: center;
 	gap: var(--fc-space-1);
 	padding: var(--fc-space-1);
-	background: var(--background-secondary);
+	background: var(--fc-surface-raised);
 	border: 1px solid var(--fc-border-color);
 	border-radius: var(--fc-radius-lg);
 	box-shadow: var(--fc-shadow-popover);
@@ -31,7 +31,7 @@
 		padding: 5px 10px;
 		font-size: var(--fc-font-sm);
 		font-weight: var(--fc-weight-medium);
-		color: var(--text-normal);
+		color: var(--fc-text);
 		background: transparent;
 		border: 1px solid transparent;
 		border-radius: var(--fc-radius-md);
@@ -41,23 +41,27 @@
 			color 0.12s ease,
 			border-color 0.12s ease;
 
-		&:hover,
-		&:focus-visible {
-			background: var(--background-modifier-hover);
-			color: var(--text-accent);
-			border-color: var(--interactive-accent);
+		&:hover {
+			background: var(--fc-surface-hover);
+			color: var(--fc-primary);
+			border-color: var(--fc-primary-fill);
 			outline: none;
 			box-shadow: none;
 		}
 
+		&:focus-visible {
+			outline: 2px solid var(--fc-focus-ring);
+			outline-offset: 2px;
+		}
+
 		&.buttonPrimary {
-			background: var(--interactive-accent);
-			color: var(--text-on-accent);
+			background: var(--fc-primary-fill);
+			color: var(--fc-primary-text);
 
 			&:hover,
 			&:focus-visible {
-				background: var(--interactive-accent-hover);
-				color: var(--text-on-accent);
+				background: var(--fc-primary-hover);
+				color: var(--fc-primary-text);
 				border-color: transparent;
 			}
 		}

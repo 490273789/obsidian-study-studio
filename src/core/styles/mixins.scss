@@ -4,7 +4,8 @@
 
 // 焦点环样式，对齐系统规范
 @mixin fc-focus-ring {
-	outline: none;
+	outline: 2px solid var(--fc-focus-ring);
+	outline-offset: 2px;
 	box-shadow: none;
 }
 

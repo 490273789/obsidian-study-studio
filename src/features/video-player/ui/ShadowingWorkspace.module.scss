@@ -34,9 +34,9 @@
 	flex-direction: column;
 	gap: var(--fc-space-2);
 	padding: var(--fc-space-2) var(--fc-space-3);
-	border: 1px solid color-mix(in srgb, var(--interactive-accent) 28%, var(--fc-line-soft));
+	border: 1px solid color-mix(in srgb, var(--fc-primary) 28%, var(--fc-line-soft));
 	border-radius: var(--fc-radius-md);
-	background: color-mix(in srgb, var(--interactive-accent) 8%, var(--fc-surface-section));
+	background: color-mix(in srgb, var(--fc-primary) 8%, var(--fc-surface-section));
 	font-size: var(--fc-font-xs);
 	color: var(--fc-text);
 }
@@ -129,7 +129,7 @@
 .workspace textarea:focus-visible,
 .deletedDrafts summary:focus-visible,
 .fileButton:focus-within {
-	outline: 2px solid var(--interactive-accent) !important;
+	outline: 2px solid var(--fc-focus-ring) !important;
 	outline-offset: 2px;
 }
 
@@ -215,14 +215,14 @@
 	}
 
 	&.selected {
-		border-color: color-mix(in srgb, var(--interactive-accent) 42%, var(--fc-line));
-		background: color-mix(in srgb, var(--interactive-accent) 12%, var(--fc-surface-card));
+		border-color: color-mix(in srgb, var(--fc-primary) 42%, var(--fc-line));
+		background: color-mix(in srgb, var(--fc-primary) 12%, var(--fc-surface-card));
 	}
 
 	&.current {
-		border-color: color-mix(in srgb, var(--interactive-accent) 35%, var(--fc-line));
+		border-color: color-mix(in srgb, var(--fc-primary) 35%, var(--fc-line));
 		// The root resets bare-button shadows with a more specific selector.
-		box-shadow: inset 3px 0 var(--interactive-accent) !important;
+		box-shadow: inset 3px 0 var(--fc-primary) !important;
 	}
 }
 
@@ -292,7 +292,7 @@
 	}
 
 	&[data-phase="playing"] {
-		border-color: color-mix(in srgb, var(--interactive-accent) 42%, var(--fc-line));
+		border-color: color-mix(in srgb, var(--fc-primary) 42%, var(--fc-line));
 	}
 }
 
@@ -351,22 +351,22 @@
 	}
 
 	&[data-phase="playing"] {
-		border-color: color-mix(in srgb, var(--interactive-accent) 40%, transparent);
-		background: color-mix(in srgb, var(--interactive-accent) 14%, var(--fc-surface-card));
-		color: var(--interactive-accent);
-
-		.phaseDot {
-			background: var(--interactive-accent);
-		}
-	}
-
-	&[data-phase="resting"] {
-		border-color: color-mix(in srgb, var(--fc-cyan) 35%, transparent);
-		background: color-mix(in srgb, var(--fc-cyan) 12%, var(--fc-surface-card));
+		border-color: color-mix(in srgb, var(--fc-primary) 40%, transparent);
+		background: color-mix(in srgb, var(--fc-primary) 14%, var(--fc-surface-card));
 		color: var(--fc-primary);
 
 		.phaseDot {
 			background: var(--fc-primary);
+		}
+	}
+
+	&[data-phase="resting"] {
+		border-color: color-mix(in srgb, var(--fc-violet) 35%, transparent);
+		background: color-mix(in srgb, var(--fc-tertiary-fill) 18%, var(--fc-surface-card));
+		color: var(--fc-violet);
+
+		.phaseDot {
+			background: var(--fc-violet);
 		}
 	}
 
@@ -548,8 +548,8 @@
 	min-width: 24px;
 	padding: 1px var(--fc-space-2);
 	border-radius: var(--fc-radius-pill);
-	background: color-mix(in srgb, var(--interactive-accent) 18%, var(--fc-surface-card));
-	color: var(--interactive-accent);
+	background: color-mix(in srgb, var(--fc-primary) 18%, var(--fc-surface-card));
+	color: var(--fc-primary);
 	font-family: var(--fc-font-data);
 	font-size: var(--fc-font-xs);
 	font-variant-numeric: tabular-nums;
@@ -691,12 +691,12 @@
 .workspace button.primaryAction,
 .floating button.primaryAction {
 	border-color: transparent;
-	background: var(--interactive-accent);
-	color: var(--text-on-accent);
+	background: var(--fc-primary-fill);
+	color: var(--fc-primary-text);
 	font-weight: var(--fc-weight-semibold);
 
 	&:hover:not(:disabled) {
-		background: var(--interactive-accent-hover);
+		background: var(--fc-primary-hover);
 	}
 }
 
@@ -732,9 +732,9 @@
 	min-height: 0;
 	max-height: 40%;
 	overflow: auto;
-	border-top: 1px solid rgba(255, 255, 255, 0.08);
-	background: #171b21;
-	color: #f3f5f8;
+	border-top: 1px solid var(--vp-console-border);
+	background: var(--vp-console-surface);
+	color: var(--vp-console-text);
 
 	p {
 		margin: 0;
@@ -744,7 +744,7 @@
 	}
 
 	p + p {
-		color: #9aa3b0;
+		color: var(--vp-console-muted);
 		font-size: var(--fc-font-xs);
 	}
 }

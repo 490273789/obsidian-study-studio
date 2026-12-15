@@ -42,6 +42,7 @@ vi.mock("obsidian", () => {
 	}
 	return {
 		Modal: class {
+			modalEl = { addClass: vi.fn() };
 			contentEl = element();
 			app = {} as App;
 			constructor(app: App) {

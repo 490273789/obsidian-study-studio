@@ -212,6 +212,34 @@ class SettingsControlRenderer {
 		control: SettingsChoiceButtonsSnapshot,
 		presentation: SettingsPresentation,
 	): void {
+		if (control.style === "swatches" && control.choices.length > 0) {
+			const grid = setting.settingEl.createDiv({
+				cls: "fc-settings-swatches",
+				attr: { role: "group", "aria-label": setting.nameEl.textContent ?? "" },
+			});
+			for (const choice of control.choices) {
+				const selected = control.value === choice.id;
+				const button = grid.createEl("button", {
+					type: "button",
+					cls: "fc-settings-swatch",
+					attr: {
+						"data-ss-swatch": choice.id,
+						"data-settings-focus": `${stableFocusKey(control.action)}/${choice.id}`,
+						"aria-pressed": String(selected),
+					},
+				});
+				button.disabled = control.disabled;
+				button.createSpan({
+					cls: "fc-settings-swatch-preview",
+					attr: { "aria-hidden": "true" },
+				});
+				button.createSpan({ cls: "fc-settings-swatch-label", text: choice.label });
+				button.addEventListener("click", () => {
+					void this.dispatch(presentation, control.action, choice.id);
+				});
+			}
+			return;
+		}
 		if (control.choices.length > 0) {
 			const tagsContainer = setting.settingEl.createDiv({
 				cls: "flashcard-tags-container",
@@ -249,6 +277,7 @@ class SettingsControlRenderer {
 	): void {
 		setting.addDropdown((dropdown) => {
 			dropdown.selectEl.setAttribute("aria-label", setting.nameEl.textContent ?? "");
+			dropdown.selectEl.setAttribute("data-settings-focus", stableFocusKey(control.action));
 			for (const option of control.options) {
 				dropdown.addOption(option.value, option.label);
 			}

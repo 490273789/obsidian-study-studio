@@ -17,9 +17,18 @@ export class FlashcardSettingTab extends PluginSettingTab implements WorkbenchSe
 	private renderedNavigationKey = "";
 	private readonly renderer: SettingsPageRenderer;
 
-	constructor(app: App, plugin: FlashcardPlugin) {
+	constructor(
+		app: App,
+		plugin: FlashcardPlugin,
+		private readonly attachAppearance?: (doc: Document) => void,
+	) {
 		super(app, plugin);
 		this.plugin = plugin;
+		if (attachAppearance) {
+			plugin.register(
+				this.containerEl.onWindowMigrated((win) => attachAppearance(win.document)),
+			);
+		}
 		this.containerEl.addClass("flashcard-settings-tab");
 		this.renderer = new SettingsPageRenderer({
 			app,
@@ -64,6 +73,7 @@ export class FlashcardSettingTab extends PluginSettingTab implements WorkbenchSe
 	}
 
 	display(): void {
+		this.attachAppearance?.(this.containerEl.ownerDocument);
 		for (const section of this.sections()) section.activate?.();
 		this.renderSettings({ preserveScroll: false });
 	}

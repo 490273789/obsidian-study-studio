@@ -67,7 +67,7 @@ export class DictionaryFavoriteBatchModal extends Modal {
 	override onOpen(): void {
 		const t = dictionaryStrings(this.language());
 		this.setTitle(t.favoriteBatchOpen);
-		this.modalEl.addClass(styles.batchModal);
+		this.modalEl.addClass("mod-flashcard", styles.batchModal);
 		this.categoryId = this.controller.selectedCategoryId;
 		new Setting(this.contentEl)
 			.setName(t.favoriteBatchSource)

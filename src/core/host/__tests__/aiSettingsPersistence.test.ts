@@ -43,11 +43,11 @@ vi.mock("../../../features", () => ({
  * these tests guard that a queued patch is applied to the settings committed at
  * write time, and that it never resurrects a slice another feature changed.
  */
-async function createPlugin() {
+async function createPlugin(saved: unknown = null) {
 	const app = { workspace: { getLeavesOfType: () => [] }, vault: { getMarkdownFiles: () => [] } };
 	const host = {
 		app,
-		loadData: vi.fn().mockResolvedValue(null),
+		loadData: vi.fn().mockResolvedValue(saved),
 		saveData: vi.fn().mockResolvedValue(undefined),
 	};
 	const plugin = new FlashcardPlugin(app as never, {} as never);
@@ -302,4 +302,17 @@ it("keeps a durable commit when workbench notification fails", async () => {
 		expect.any(Error),
 	);
 	consoleError.mockRestore();
+});
+
+it("restores both appearance choices after a restart and applies external changes", async () => {
+	const { commit, host } = await createPlugin();
+	await commit({ themePalette: "lilac" });
+	await commit({ themeMode: "dark" });
+	const restarted = await createPlugin(host.saveData.mock.lastCall?.[0]);
+	expect(restarted.plugin.settings).toMatchObject({ themePalette: "lilac", themeMode: "dark" });
+	restarted.host.loadData.mockResolvedValueOnce({
+		settings: { themePalette: "lime", themeMode: "light" },
+	});
+	await restarted.plugin.onExternalSettingsChange();
+	expect(restarted.plugin.settings).toMatchObject({ themePalette: "lime", themeMode: "light" });
 });

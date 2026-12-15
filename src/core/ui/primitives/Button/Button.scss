@@ -66,12 +66,16 @@
 		font-weight: var(--fc-weight-semibold);
 	}
 
-	// Primary: a restrained theme tint with a clear accent edge.
+	// The pastel fill and its ink stay paired across every primary state.
 	&:where(.flashcard-btn-primary) {
-		--fc-button-bg: var(--fc-primary);
+		--fc-button-bg: var(--fc-primary-fill);
 		--fc-button-bg-hover: var(--fc-primary-hover);
-		--fc-button-border: color-mix(in srgb, var(--fc-primary) 90%, var(--fc-text));
-		--fc-button-border-hover: var(--fc-primary-hover);
+		--fc-button-border: color-mix(in srgb, var(--fc-primary) 35%, var(--fc-primary-fill));
+		--fc-button-border-hover: color-mix(
+			in srgb,
+			var(--fc-primary) 55%,
+			var(--fc-primary-hover)
+		);
 		--fc-button-text: var(--fc-primary-text);
 	}
 
@@ -172,6 +176,10 @@
 		&:is(.active, [aria-pressed="true"], [aria-expanded="true"]) {
 			background: var(--fc-primary-hover);
 			color: var(--fc-primary-text);
+		}
+
+		&:active:not(:disabled) {
+			background: var(--fc-primary-active);
 		}
 	}
 

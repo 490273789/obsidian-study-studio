@@ -18,6 +18,7 @@ const ui = vi.hoisted(() => ({
 
 vi.mock("obsidian", () => ({
 	Modal: class {
+		modalEl = { addClass: vi.fn() };
 		contentEl = { empty: vi.fn() };
 		setTitle() {}
 		open() {

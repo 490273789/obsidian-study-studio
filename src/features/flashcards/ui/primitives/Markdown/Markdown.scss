@@ -13,6 +13,11 @@
 	-webkit-user-select: text;
 	cursor: text;
 
+	mark {
+		background: color-mix(in srgb, var(--fc-secondary-fill) 44%, var(--fc-surface-card));
+		color: var(--fc-text);
+	}
+
 	p {
 		margin: 0 0 var(--fc-space-3);
 

@@ -4,3 +4,4 @@
  * importing its editor or renderer.
  */
 export const AI_ENGINE_SECTION_ID = "ai";
+export const APPEARANCE_SETTINGS_SECTION_ID = "appearance";

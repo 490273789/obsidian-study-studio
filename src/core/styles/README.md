@@ -1,6 +1,6 @@
 # 闪卡 UI 规范
 
-插件保留当前低饱和、舒适紧凑的风格。界面直接继承 Obsidian 的系统主题与强调色；颜色用于表达操作层级和状态，不用于装饰无语义的数据。普通层级依靠背景、边框和留白建立，阴影只用于菜单、弹窗等真正离开文档流的浮层。
+插件保留当前低饱和、舒适紧凑的风格。界面使用独立配色，默认选用雾蓝鸢尾并跟随 Obsidian 明暗。颜色用于表达操作层级和状态，不用于装饰无语义的数据。普通层级依靠背景、边框和留白建立，阴影只用于菜单、弹窗等真正离开文档流的浮层。
 
 `index.scss` 是 `src/core/host/main.ts` 引入的唯一样式入口。Vite 会跟随它的导入并通过 Sass 预处理器编译生成 Obsidian 使用的根目录 `styles.css`。不要手工编辑根目录 `styles.css`，应运行 `pnpm run build` 重新生成。
 
@@ -13,7 +13,7 @@
 - `mixins.scss`：高频 SCSS 混入（如 `fc-focus-ring`、`fc-flex-row-center`、`fc-scrollbar` 等）。
 - `layout.scss`：**布局模块**，页面外壳、面板与视图容器的唯一实现（见下）。
 - `patterns.scss`：**通用 UI 模式**，跨视图复用的结构配方（hero 主区、状态行、比率条、折叠组，见下）。
-- `base.scss`：设计 token（唯一来源，`--fc-*`）、全宽根容器框架（`.flashcard-root` 的定义与表面归一）。
+- `base.scss`：设计 token（语义层，`--fc-*`）、全宽根容器框架（`.flashcard-root` 的定义与表面归一）。
 - `settings.scss`：Obsidian 设置面板与设置弹窗相关的样式。
 - `motion.scss`：全局动画与关键帧（尊重 `prefers-reduced-motion`）。
 - `responsive.scss`：通用页面外壳、跨视图布局模式与控件的响应式适配；组件和业务视图专属适配放在各自样式文件。
@@ -88,8 +88,8 @@
 
 ### Token 唯一来源
 
-- `--fc-*` 设计 token（含阴影、焦点环、辉光与动效的最终值）只能在 `base.scss` 的 `.flashcard-root, .flashcard-settings-tab` 中定义一次；其他文件禁止再定义或覆盖同名单词。本文件只说明用法与取值口径，具体数值一律以 `base.scss` 为准。
-- 不再维护独立的亮色主题文件。`.theme-light` 前缀仅用于极少量光学修正（见 `Home/DeckList.scss`、`Spelling/Spelling.scss`、`Stats/Stats.scss`），所有配色都从 Obsidian token 派生。
+- `--fc-*` 语义变量由 `base.scss` 在视图、设置、原生弹窗、选区助手和浮层根节点上统一定义。
+- `palettes.scss` 定义六套浅色和暗色原色，同源生成设置色卡。由 `appearance.ts` 将 `data-ss-palette` 和 `data-ss-mode` 写入各窗口的 body，配色变量及 Obsidian 控件别名仅在插件根节点内生效。
 - 组件作用域内的临时变量（如 `--fc-rating-color`、`--fc-confirm-rgb`）允许就地定义，但不得以 `--fc-` 前缀模仿全局设计 token 的命名体系。
 
 ## 布局模块 (`layout.scss`)
@@ -231,7 +231,7 @@ Portal 到 `document.body` 的插件浮层（如浮动视频窗口）必须包�
 - 胶囊：`--fc-radius-pill`。
 - 普通边框统一为 1px；当前项、问答卡等状态强调边可使用 3px。
 - 分隔线使用 `--fc-line`（普通）、`--fc-line-soft`（弱分隔）与 `--fc-line-faint`（更弱分隔），强调边框使用 `--fc-line-strong`；组件不得再使用硬编码的分隔线颜色（如 `rgba(139,159,181,α)`）。
-- 常驻精细滚动区复用 `.fc-scrollbar`（CSS Modules 使用 `composes: fc-scrollbar from global`）；仅限特定断点或子元素的规则使用 `@include fc-scrollbar`，滑块颜色通过设计 token `--fc-scrollbar-thumb` 与 `--fc-scrollbar-thumb-hover` 控制，自动继承系统正文透明度混合并适配亮暗主题。
+- 常驻精细滚动区复用 `.fc-scrollbar`（CSS Modules 使用 `composes: fc-scrollbar from global`）；仅限特定断点或子元素的规则使用 `@include fc-scrollbar`，滑块颜色通过设计 token `--fc-scrollbar-thumb` 与 `--fc-scrollbar-thumb-hover` 控制，自动按插件正文颜色混合并适配亮暗主题。
 - 遮罩（backdrop scrim）使用 `--fc-overlay`（普通弹窗）与 `--fc-overlay-heavy`（重确认弹窗），两者都从固定的 `--fc-black-rgb` 派生。
 - `--fc-surface-canvas`：页面画布，继承 `--background-secondary`。
 - `--fc-surface-section`：页面内的大区块，位于画布与卡片之间。
@@ -243,16 +243,16 @@ Portal 到 `document.body` 的插件浮层（如浮动视频窗口）必须包�
 ### 颜色
 
 - 表面必须从 `--fc-surface-canvas/section/card/raised/control` 派生。
-- 语义色：状态类使用 `--fc-primary`（青）与 `--fc-danger`（红）；其余颜色直接使用调色 token（`--fc-cyan/blue/magenta/violet/lime/amber/red/orange`）。组件不使用语义色区分无状态含义的数据。
+- 强调文字和焦点使用 `--fc-primary`，实心按钮使用 `--fc-primary-fill` 搭配 `--fc-primary-text`。辅助色、点缀色填充分别为 `--fc-secondary-fill` 和 `--fc-tertiary-fill`。窄进度条使用 `--fc-progress`。危险操作使用 `--fc-danger`。
 - 普通文字使用 `--fc-text`，次要信息使用 `--fc-muted`，弱提示使用 `--fc-faint`。不得通过随机彩色文字区分无状态含义的数据。
-- 首页学习与刷题主操作分别使用 `--fc-action-study-*` 和 `--fc-action-practice-*`；其他按钮默认保持中性，仅在激活、危险或明确状态时使用语义色。
+- 首页学习与刷题主操作沿用共享按钮样式；其他按钮默认保持中性，仅在激活、危险或明确状态时使用语义色。
 - 暗色和亮色主题的普通文字对背景需达到 WCAG AA 4.5:1；新增配色时应保持对比度达标，并在 Obsidian 中检查亮/暗主题。
 
 ### 交互状态与遮罩
 
-- hover 表面统一使用 `--fc-surface-hover`；控件边框 hover 使用 `--fc-control-border-hover`，选中边框使用 `--fc-control-border-selected`。
-- 禁用态统一用 `--fc-opacity-disabled`（0.45）表达，不单独定义禁用表面色或边框色。
-- 按下（`:active`）态通过轻微缩放与辉光表达，不改变背景色；键盘焦点统一使用 `--fc-focus-ring`。
+- hover 表面统一使用 `--fc-surface-hover`；控件边框 hover 使用 `--fc-line-strong`，选中边框使用 `--fc-control-border-selected`。
+- 禁用态统一用 `--fc-opacity-disabled`表达，不单独定义禁用表面色或边框色。
+- 主按钮按下时使用 `--fc-primary-active`。键盘焦点统一使用 `--fc-focus-ring`。
 - `--fc-black-rgb` 固定为纯黑（用于阴影与遮罩），`--fc-white-rgb` 固定为纯白（用于高光 sheen 与顶部高光），两者不随主题翻转；其余带 `-rgb` 后缀的通道 token 仅用于 `rgba()` 半透明 tint。
 
 ## 组件规则
@@ -272,7 +272,7 @@ Portal 到 `document.body` 的插件浮层（如浮动视频窗口）必须包�
 - 内容区默认最大宽度为 1024px，与 `breakpoints.$tablet` 共用定义；`.flashcard-root` 与 `.fc-page` 填满视图，宽度约束由正文块承担，页面可通过 `--page-content-width` 按需覆盖。平板断点按宿主 `flashcard-pane` 的实际宽度判断。手机及学习卡片的内容适配继续使用 `flashcard-page`、`session` 或组件自身容器；窄桌面分栏也能正常适配。
 - 平板允许折叠栏位和重排工具栏，但不缩小基础字号；手机布局可以堆叠，信息层级保持不变。
 - 弹窗内部的局部空间优先使用自动换行或 `auto-fit` 网格，不额外增加设备断点。触摸目标继续由 `(pointer: coarse)` 独立保证，不能通过宽度推断输入设备。
-- 亮色与暗色主题默认都直接继承 Obsidian token。只有透明度或对比度确实无法自动适配时，才在对应组件文件里添加极少量 `.theme-light` 光学修正，禁止维护一套固定色值的独立亮色主题文件。
+- 在外观设置里可独立选择始终浅色、始终暗色或跟随 Obsidian 明暗。组件只消费适配明暗的语义颜色，避免依赖宿主的主题类和强调色。
 
 ## 允许的例外与验证
 

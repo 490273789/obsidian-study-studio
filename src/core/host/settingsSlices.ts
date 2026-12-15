@@ -4,7 +4,7 @@ import { pronunciationSettingsSlice } from "../../features/flashcards/domain/pro
 import type { FlashcardSettings } from "../shared/types";
 import { translationSettingsSlice } from "../../features/translation/domain/configuration";
 import { flashcardSettingsSlice } from "../../features/flashcards/settings/slice";
-import { hostSettingsSlice } from "../settings/hostSlice";
+import { appearanceSettingsSlice, hostSettingsSlice } from "../settings/hostSlice";
 import { featureOpenShortcutsSlice } from "../settings/featureOpenShortcuts";
 import { selectionPopupSettingsSlice } from "../selectionHelper/settings/slice";
 import type { SettingsSlice } from "../settings/slice";
@@ -29,7 +29,7 @@ export const SHARED_SETTINGS_SLICES = [hostSettingsSlice] as const;
 
 /** The canonical ownership map used for both static projections and runtime authorization. */
 const SETTINGS_SLICES_BY_OWNER = {
-	workbench: [aiSettingsSlice, featureOpenShortcutsSlice],
+	workbench: [aiSettingsSlice, featureOpenShortcutsSlice, appearanceSettingsSlice],
 	flashcards: [flashcardSettingsSlice, pronunciationSettingsSlice],
 	translation: [translationSettingsSlice],
 	dictionary: [dictionarySettingsSlice],
@@ -168,6 +168,7 @@ function settingsValuesEqual(left: unknown, right: unknown): boolean {
  */
 export const DEFAULT_SETTINGS: FlashcardSettings = {
 	...hostSettingsSlice.defaults(),
+	...appearanceSettingsSlice.defaults(),
 	...flashcardSettingsSlice.defaults(),
 	...pronunciationSettingsSlice.defaults(),
 	...aiSettingsSlice.defaults(),
@@ -188,6 +189,7 @@ export const DEFAULT_SETTINGS: FlashcardSettings = {
 export function normalizeSettingsDocument(raw: unknown): FlashcardSettings {
 	return {
 		...hostSettingsSlice.normalize(raw),
+		...appearanceSettingsSlice.normalize(raw),
 		...flashcardSettingsSlice.normalize(raw),
 		...pronunciationSettingsSlice.normalize(raw),
 		...aiSettingsSlice.normalize(raw),
@@ -208,6 +210,7 @@ export function normalizeSettingsDocument(raw: unknown): FlashcardSettings {
 export function cloneSettingsDocument(settings: FlashcardSettings): FlashcardSettings {
 	return {
 		...hostSettingsSlice.clone(settings),
+		...appearanceSettingsSlice.clone(settings),
 		...flashcardSettingsSlice.clone(settings),
 		...pronunciationSettingsSlice.clone(settings),
 		...aiSettingsSlice.clone(settings),

@@ -25,7 +25,7 @@ export class DictionaryFavoriteModal extends Modal {
 
 	override onOpen(): void {
 		this.closing = false;
-		this.modalEl.addClass(styles.favoriteModal);
+		this.modalEl.addClass("mod-flashcard", styles.favoriteModal);
 		this.contentEl.addClass("flashcard-container");
 		this.root = createRoot(this.contentEl.createDiv({ cls: "flashcard-root" }));
 		this.updateSettings();

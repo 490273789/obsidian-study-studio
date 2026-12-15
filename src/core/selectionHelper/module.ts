@@ -1,4 +1,5 @@
 import { Platform } from "obsidian";
+import { MODE_CHANGE_EVENT, resolveAppearanceMode } from "../host/appearance";
 import { defineFeatureLifetime } from "../host/featureLifetime";
 import type { WorkbenchModule } from "../host/workbench";
 import { SelectionHelper } from "./domain/selectionHelper";
@@ -50,7 +51,11 @@ export function createSelectionHelperModule(
 			);
 			const windows = new Map<
 				Document,
-				{ listener: SelectionListener; web: WebviewSelectionAdapter | null }
+				{
+					listener: SelectionListener;
+					web: WebviewSelectionAdapter | null;
+					refreshTheme: () => void;
+				}
 			>();
 			const attach = (doc: Document) => {
 				if (windows.has(doc)) return;
@@ -61,7 +66,7 @@ export function createSelectionHelperModule(
 					document: doc,
 					isEnabled: () => host.settings.read().selectionPopup.enabled,
 					getLanguage: () => host.settings.read().language,
-					getTheme: () => (host.app.isDarkMode() ? "dark" : "light"),
+					getTheme: () => resolveAppearanceMode(host.app, doc),
 					slots: deps.slots,
 				});
 				const web = Platform.isDesktopApp
@@ -99,13 +104,16 @@ export function createSelectionHelperModule(
 							},
 						})
 					: null;
-				windows.set(doc, { listener, web });
+				const refreshTheme = () => listener.refresh();
+				doc.addEventListener(MODE_CHANGE_EVENT, refreshTheme);
+				windows.set(doc, { listener, web, refreshTheme });
 				listener.start();
 				web?.start();
 			};
 			const detach = (doc: Document) => {
 				const entry = windows.get(doc);
 				if (!entry) return;
+				doc.removeEventListener(MODE_CHANGE_EVENT, entry.refreshTheme);
 				entry.web?.stop();
 				entry.listener.stop();
 				windows.delete(doc);
