@@ -288,3 +288,25 @@ function validSource(value: unknown): boolean {
 function corrupt(): CompiledPackageError {
 	return new CompiledPackageError("corrupt");
 }
+
+/** Same on-disk package, independent of display name and enabled state. */
+export function compiledPackageIdentity({
+	storagePath,
+	compiled,
+}: {
+	readonly storagePath?: string;
+	readonly compiled?: Readonly<CompiledDictionarySettings>;
+}): string {
+	if (!compiled) return JSON.stringify([storagePath]);
+	return JSON.stringify([
+		storagePath,
+		compiled.formatVersion,
+		compiled.engineVersion,
+		compiled.manifestPath,
+		compiled.manifestSha256,
+		compiled.sourceFingerprint,
+		compiled.entryCount,
+		compiled.fileCount,
+		compiled.totalBytes,
+	]);
+}

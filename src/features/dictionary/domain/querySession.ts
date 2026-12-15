@@ -275,7 +275,11 @@ class DictionaryQuerySessionModule implements DictionaryQuerySession {
 			const existing = new Map(this.state.sources.map((source) => [source.id, source]));
 			this.state.sources = dictionary.sources
 				.filter((source) => source.enabled)
-				.map((source) => existing.get(source.id) ?? createSourceState(source));
+				.map((source) => {
+					const state = existing.get(source.id) ?? createSourceState(source);
+					state.label = source.label;
+					return state;
+				});
 			if (!this.state.sources.some((source) => source.id === this.state.activeSourceId)) {
 				this.state.activeSourceId = this.state.sources[0]?.id ?? null;
 			}

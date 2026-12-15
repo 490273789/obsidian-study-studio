@@ -202,7 +202,7 @@ function normalizePortableDictionarySettings(
 	};
 }
 
-function normalizeLocalDictionaries(value: unknown): LocalDictionarySettings[] {
+export function normalizeLocalDictionaries(value: unknown): LocalDictionarySettings[] {
 	if (!Array.isArray(value)) return [];
 	const ids = new Set<string>();
 	return value.flatMap((candidate): LocalDictionarySettings[] => {
@@ -361,6 +361,7 @@ function normalizeLookupAssistantSettings(
 	return {
 		openMainShortcut: normalizeOpenMainShortcut(source.openMainShortcut),
 		selectedDictionaries: normalizeLookupSourceIds(source.selectedDictionaries),
+		...(source.selectionRequired === true ? { selectionRequired: true } : {}),
 		dictionaryOrder: normalizeLookupSourceIds(source.dictionaryOrder),
 	};
 }
@@ -465,9 +466,29 @@ export const dictionarySettingsSlice: SettingsSlice<{ dictionary: DictionarySett
 	normalize: (raw) => {
 		const record = settingsRecord(raw);
 		return {
-			dictionary: normalizeDictionarySettings(record.dictionary, record.selectionPopup),
+			dictionary: normalizeSyncedDictionary(record.dictionary, record.selectionPopup),
 		};
 	},
 
 	clone: (document) => ({ dictionary: structuredClone(document.dictionary) }),
 };
+
+function normalizeSyncedDictionary(value: unknown, legacy: unknown): DictionarySettings {
+	const dictionary = normalizeDictionarySettings(value, legacy);
+	const legacyIds = new Set(dictionary.localDictionaries.map((item) => item.id));
+	dictionary.localDictionaries = [];
+	dictionary.sources = dictionary.sources.filter((source) => source.kind !== "local");
+	removeLocalLookupIds(dictionary.lookupAssistant, legacyIds);
+	return dictionary;
+}
+
+export function removeLocalLookupIds(
+	prefs: LookupAssistantSettings,
+	ids: ReadonlySet<string>,
+): void {
+	const hadSelection = prefs.selectedDictionaries.length > 0;
+	for (const key of ["selectedDictionaries", "dictionaryOrder"] as const) {
+		prefs[key] = prefs[key].filter((id) => !ids.has(id));
+	}
+	if (hadSelection && !prefs.selectedDictionaries.length) prefs.selectionRequired = true;
+}

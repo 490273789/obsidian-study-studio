@@ -506,3 +506,33 @@ describe("local dictionary rename", () => {
 		expect(invalidate).not.toHaveBeenCalled();
 	});
 });
+
+it("enables an already installed dictionary in this vault without adding it again or changing its path", async () => {
+	const before = initialState();
+	before.localDictionaries[0]!.storagePath = "/first";
+	before.sources[1]!.enabled = false;
+	const settings = new FakeSettingsStore(before);
+	const storage = new FakeStorageAdapter(async (plans) =>
+		transaction([{ id: plans[0]!.id, compiled, reusedId: "old-dictionary" }]),
+	);
+	const administration = new LocalDictionaryAdministrationModule(settings, storage);
+	const result = await administration.importFiles([file()], undefined, undefined, "/second");
+	expect(result).toMatchObject({
+		ok: true,
+		imported: [],
+		reused: [{ id: "old-dictionary", storagePath: "/first" }],
+	});
+	expect(settings.getDictionarySettings().sources[1]?.enabled).toBe(true);
+	expect(settings.getDictionarySettings().localDictionaries).toHaveLength(1);
+});
+
+it("only removes the catalog entry when explicitly forgetting a lost package", async () => {
+	const settings = new FakeSettingsStore();
+	const storage = new FakeStorageAdapter(async () => {
+		throw new Error("unexpected import");
+	});
+	const administration = new LocalDictionaryAdministrationModule(settings, storage);
+	expect(await administration.remove("old-dictionary", "forget")).toMatchObject({ ok: true });
+	expect(administration.list()).toEqual([]);
+	expect(storage.stageRemoval).not.toHaveBeenCalled();
+});

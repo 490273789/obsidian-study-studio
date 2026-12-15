@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vite-plus/test";
-import { pickLocalDictionaryFiles } from "../localDictionaryFilePicker";
+import { pickLocalDictionaryFiles, pickDictionaryDestination } from "../localDictionaryFilePicker";
 
 interface FakeInput {
 	accept: string;
@@ -59,4 +59,19 @@ describe("pickLocalDictionaryFiles", () => {
 		await expect(result).resolves.toEqual([]);
 		expect(picker.input.remove).toHaveBeenCalledOnce();
 	});
+});
+
+it("uses the active window's native folder dialog, including empty destinations and cancellation", async () => {
+	const showOpenDialog = vi
+		.fn()
+		.mockResolvedValueOnce({ canceled: false, filePaths: ["/new empty folder"] })
+		.mockResolvedValueOnce({ canceled: true, filePaths: [] });
+	const document = {
+		defaultView: { require: () => ({ remote: { dialog: { showOpenDialog } } }) },
+	} as unknown as Document;
+	expect(await pickDictionaryDestination("Choose", "", document)).toBe("/new empty folder");
+	expect(showOpenDialog.mock.calls[0]![0].properties).toContain("openDirectory");
+	expect(showOpenDialog.mock.calls[0]![0]).not.toHaveProperty("defaultPath");
+	expect(await pickDictionaryDestination("Choose", "/new empty folder", document)).toBeNull();
+	expect(showOpenDialog.mock.calls[1]![0].defaultPath).toBe("/new empty folder");
 });

@@ -1,6 +1,10 @@
 export { createCompiledPackageStorage } from "./storage";
 export { inspectCompiledPackage, openCompiledPackage } from "./reader";
-export { areCompiledSourceFileSizesValid, isCompiledPackageCompatible } from "./manifest";
+export {
+	compiledPackageIdentity,
+	areCompiledSourceFileSizesValid,
+	isCompiledPackageCompatible,
+} from "./manifest";
 export type {
 	CompiledPackageCompileOptions,
 	CompiledPackageCompiler,
@@ -24,3 +28,4 @@ export type {
 	OpenCompiledPackageRequest,
 } from "./types";
 export { CompiledPackageError } from "./types";
+export { desktopPackageFiles, verifyDesktopPackage } from "./desktop";

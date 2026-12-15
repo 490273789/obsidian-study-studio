@@ -629,3 +629,33 @@ describe("lookupAssistant settings and legacy migration", () => {
 		});
 	});
 });
+
+it("discards the obsolete synced local catalog without removing online preferences", () => {
+	const legacy = localDictionary({ compiled: VALID_COMPILED });
+	const { dictionary } = dictionarySettingsSlice.normalize({
+		dictionary: {
+			localDictionaries: [legacy],
+			lookupAssistant: {
+				selectedDictionaries: ["sample-dict", "youdao"],
+				dictionaryOrder: ["youdao", "sample-dict"],
+			},
+		},
+	});
+	expect(dictionary.localDictionaries).toEqual([]);
+	expect(dictionary.sources.some((item) => item.kind === "local")).toBe(false);
+	expect(dictionary.lookupAssistant.selectedDictionaries).toEqual(["youdao"]);
+	expect(dictionary.lookupAssistant.dictionaryOrder).toEqual(["youdao"]);
+});
+
+it("keeps the popup restricted when stripping a legacy local-only selection", () => {
+	const { dictionary } = dictionarySettingsSlice.normalize({
+		dictionary: {
+			localDictionaries: [localDictionary({ compiled: VALID_COMPILED })],
+			lookupAssistant: { selectedDictionaries: ["sample-dict"] },
+		},
+	});
+	expect(dictionary.lookupAssistant).toMatchObject({
+		selectedDictionaries: [],
+		selectionRequired: true,
+	});
+});

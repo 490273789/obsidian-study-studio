@@ -70,10 +70,17 @@ export async function inspectCompiledPackage(
 			? "incompatible"
 			: "corrupt";
 	}
+	return inspectPackageFiles(request, manifest);
+}
+
+export async function inspectPackageFiles(
+	request: Pick<InspectCompiledPackageRequest, "adapter" | "dictionaryRoot">,
+	manifest: CompiledDictionaryManifest,
+): Promise<CompiledPackageStatus> {
 	const entries = Object.entries(manifest.files);
 	for (let offset = 0; offset < entries.length; offset += 16) {
 		const batch = entries.slice(offset, offset + 16);
-		// oxlint-disable-next-line no-await-in-loop -- bounded batches avoid flooding mobile adapters.
+		// oxlint-disable-next-line no-await-in-loop -- bound concurrent file metadata reads on large packages.
 		const statuses = await Promise.all(
 			batch.map(async ([path, descriptor]) => {
 				const stat = await request.adapter
@@ -92,7 +99,10 @@ export async function inspectCompiledPackage(
 	return "ready";
 }
 
-async function readManifest(adapter: DataAdapter, dictionaryRoot: string): Promise<Uint8Array> {
+async function readManifest(
+	adapter: Pick<DataAdapter, "stat" | "readBinary">,
+	dictionaryRoot: string,
+): Promise<Uint8Array> {
 	try {
 		return new Uint8Array(
 			await adapter.readBinary(normalizePath(compiledPackageManifestPath(dictionaryRoot))),
@@ -112,7 +122,7 @@ class DataAdapterCompiledPackageReader implements CompiledPackageReader {
 	private closed = false;
 
 	constructor(
-		private readonly adapter: DataAdapter,
+		private readonly adapter: Pick<DataAdapter, "stat" | "readBinary">,
 		private readonly dictionaryRoot: string,
 		private readonly manifest: CompiledDictionaryManifest,
 		cacheBytes: number,

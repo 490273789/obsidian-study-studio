@@ -1,5 +1,5 @@
 import React from "react";
-import { FileSystemAdapter, Notice, Platform, type Plugin } from "obsidian";
+import { Notice, Platform, type Plugin } from "obsidian";
 import { BookOpen } from "lucide-react";
 import type { AiService } from "../../core/ai";
 import type { OutboundPort } from "../../core/net";
@@ -16,7 +16,7 @@ import { FavoriteCategoryModal } from "./obsidian/favoriteCategoryModal";
 import { DictionaryFavoritePresentation } from "./obsidian/favoritePresentation";
 import { ObsidianDictionaryFavoriteStore } from "./obsidian/favoriteStore";
 import { DictionarySettingsEditor } from "./obsidian/settingsEditor";
-import { createDictionarySettingsStore } from "./obsidian/settingsStore";
+import { createDictionarySettingsStore, DEVICE_CATALOG_KEY } from "./obsidian/settingsStore";
 import { LookupAssistantCard } from "./ui/LookupAssistantCard";
 import { DEFAULT_LOOKUP_ASSISTANT_SETTINGS } from "./domain/configuration";
 import {
@@ -77,6 +77,7 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 	let active: {
 		host: DictionaryWorkbenchHost;
 		runtime: DictionaryRuntime;
+		store: ReturnType<typeof createDictionarySettingsStore>;
 		favorites: DictionaryFavoritePresentation;
 	} | null = null;
 	let lookupSettingsSaving = false;
@@ -152,7 +153,7 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 
 	const lookupPreferences = (): LookupAssistantSettings =>
 		active
-			? active.host.settings.read().dictionary.lookupAssistant
+			? active.store.getDictionarySettings().lookupAssistant
 			: DEFAULT_LOOKUP_ASSISTANT_SETTINGS;
 
 	const createLookupAssistantSession = (word: string) => {
@@ -161,6 +162,7 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 			initialWord: word,
 			availableSources: enabledLookupSources(),
 			selectedDictionaries: prefs.selectedDictionaries,
+			selectionRequired: prefs.selectionRequired,
 			dictionaryOrder: prefs.dictionaryOrder,
 			createQuerySession: (query, sourceIds) =>
 				active?.runtime.createSelectionLookupSession(query, sourceIds) ?? null,
@@ -182,12 +184,10 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 			lookupSettingsSaving = true;
 			context.refresh();
 			try {
-				await active.host.settings.update(({ dictionary }) => ({
-					dictionary: {
-						...dictionary,
-						lookupAssistant: { ...dictionary.lookupAssistant, ...patch },
-					},
-				}));
+				const saved = await active.store.updateDictionarySettings((draft) => {
+					Object.assign(draft.lookupAssistant, patch);
+				});
+				if (!saved) throw new Error("Could not save lookup assistant preferences");
 			} finally {
 				lookupSettingsSaving = false;
 				context.refresh();
@@ -205,13 +205,18 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 		};
 
 		const toggleDictionary = async (id: string, enabled: boolean) => {
-			const configured = lookupPreferences().selectedDictionaries;
+			const { selectedDictionaries: configured, selectionRequired } = lookupPreferences();
 			const base =
-				configured.length > 0 ? [...configured] : sources.map((source) => source.id);
+				selectionRequired || configured.length > 0
+					? [...configured]
+					: sources.map((source) => source.id);
 			const selectedDictionaries = enabled
 				? Array.from(new Set([...base, id]))
 				: base.filter((item) => item !== id);
-			await saveLookupAssistant({ selectedDictionaries });
+			await saveLookupAssistant({
+				selectedDictionaries,
+				selectionRequired: selectedDictionaries.length === 0,
+			});
 		};
 
 		const moveDictionary = async (fromIndex: number, toIndex: number) => {
@@ -258,7 +263,7 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 
 		if (sources.length === 0) return;
 		const selectedSet = new Set(
-			prefs.selectedDictionaries.length > 0
+			prefs.selectionRequired || prefs.selectedDictionaries.length > 0
 				? prefs.selectedDictionaries
 				: sources.map((source) => source.id),
 		);
@@ -266,7 +271,9 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 			"dictionary-selection",
 			{
 				name: strings.dictSelectionHeading,
-				description: strings.dictSelectionDesc,
+				description: selectedSet.size
+					? strings.dictSelectionDesc
+					: strings.dictSelectionRequired,
 			},
 			{
 				allowDrag: true,
@@ -326,6 +333,7 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 					enabledLookupSources(),
 					prefs.selectedDictionaries,
 					prefs.dictionaryOrder,
+					prefs.selectionRequired,
 				).length > 0
 			);
 		},
@@ -367,16 +375,15 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 	const module = defineFeatureLifetime({
 		id: "dictionary",
 		start: (host, lifetime) => {
+			const store = createDictionarySettingsStore(
+				host.settings,
+				Platform.isDesktopApp ? { app: host.app, device: window.localStorage } : undefined,
+			);
 			const dictionary = lifetime.own(
 				new DictionaryRuntime({
 					favoriteStore: new ObsidianDictionaryFavoriteStore(host.app, deps.sourceEdits),
 					app: host.app,
-					plugin: deps.plugin,
-					resolveDesktopStorageRoot: () =>
-						Platform.isDesktopApp && host.app.vault.adapter instanceof FileSystemAdapter
-							? `${host.app.vault.adapter.getBasePath()}/${host.app.vault.configDir}/plugins/${deps.plugin.manifest.id}/dictionaries`
-							: null,
-					settings: createDictionarySettingsStore(host.settings),
+					settings: store,
 					ai: deps.ai,
 					language: () => host.settings.read().language,
 					net: deps.net,
@@ -429,7 +436,16 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 					},
 				}),
 			);
-			active = { host, runtime: dictionary, favorites };
+			active = { host, runtime: dictionary, favorites, store };
+			if (Platform.isDesktopApp) {
+				const changed = (event: StorageEvent) => {
+					if (event.key !== DEVICE_CATALOG_KEY && event.key !== null) return;
+					dictionary.applySettings();
+					host.settingsTab.refresh();
+				};
+				window.addEventListener("storage", changed);
+				lifetime.defer(() => window.removeEventListener("storage", changed));
+			}
 			const editor = new DictionarySettingsEditor(
 				dictionary,
 				deps.ai,

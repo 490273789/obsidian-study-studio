@@ -1,4 +1,4 @@
-import type { App, Plugin } from "obsidian";
+import type { App } from "obsidian";
 import type { AiService } from "../../../core/ai";
 import type { OutboundPort } from "../../../core/net";
 import type { Language } from "../../../core/shared/types";
@@ -12,7 +12,11 @@ import { FavoriteBatchController } from "./favorite-batch";
 import { DictionaryFavoriteSession } from "./favoriteSession";
 import { FavoriteCategoryManager } from "./favorite-categories";
 import { createMemoryDictionaryFavoriteStore, type DictionaryFavoriteStore } from "./favorite-file";
-import { createCompiledPackageStorage } from "./compiled-package";
+import {
+	compiledPackageIdentity,
+	createCompiledPackageStorage,
+	desktopPackageFiles,
+} from "./compiled-package";
 import { HujiangDictionarySource } from "./hujiang";
 import { LocalDictionaryAdministrationModule } from "./local-administration";
 import { dictionaryText } from "./messages";
@@ -34,8 +38,6 @@ interface DictionaryRuntimeOptions {
 	language: () => Language;
 	net: OutboundPort;
 	notify: (message: string) => void;
-	plugin: Plugin;
-	resolveDesktopStorageRoot?: () => string | null;
 	settings: DictionarySettingsStore;
 }
 
@@ -51,12 +53,13 @@ export class DictionaryRuntime {
 	readonly categories: FavoriteCategoryManager;
 	readonly favorites: DictionaryFavoriteSession;
 	readonly administration: LocalDictionaryAdministrationModule;
-	/** Plugin-relative root that holds every compiled dictionary package. */
-	readonly dictionaryRoot: string;
 
 	private readonly options: DictionaryRuntimeOptions;
 	private readonly favoriteStore: DictionaryFavoriteStore;
-	private readonly localSources = new Map<string, CompiledDictionarySource>();
+	private readonly localSources = new Map<
+		string,
+		{ identity: string; source: CompiledDictionarySource }
+	>();
 	private readonly queryWorker = new SharedDictionaryQueryWorker();
 	private disposed = false;
 
@@ -64,7 +67,6 @@ export class DictionaryRuntime {
 		this.options = options;
 		this.app = options.app;
 		this.settings = options.settings;
-		this.dictionaryRoot = `${options.app.vault.configDir}/plugins/${options.plugin.manifest.id}/dictionaries`;
 		this.favoriteStore = options.favoriteStore ?? createMemoryDictionaryFavoriteStore();
 		this.categories = new FavoriteCategoryManager(options.settings, this.favoriteStore, () =>
 			this.applySettings(),
@@ -82,14 +84,8 @@ export class DictionaryRuntime {
 		});
 		this.administration = new LocalDictionaryAdministrationModule(
 			options.settings,
-			createCompiledPackageStorage({
-				resolveRootPath: options.resolveDesktopStorageRoot ?? (() => null),
-			}),
+			createCompiledPackageStorage(),
 			() => this.handleLocalDictionariesChanged(),
-			{
-				adapter: options.app.vault.adapter,
-				dictionaryRoot: this.dictionaryRoot,
-			},
 		);
 		this.applySettings();
 	}
@@ -108,15 +104,15 @@ export class DictionaryRuntime {
 	applySettings(): void {
 		if (this.disposed) return;
 		void this.administration.refreshCatalog();
-		this.dropRemovedLocalSources();
+		this.reconcileLocalSources();
 		void this.query.send({ type: "settings-changed" });
 		this.favorites.refreshSettings();
 	}
 
-	/** Drops cached compiled sources and refreshes lookups after a catalog change. */
+	/** Retires changed packages and refreshes lookups after a catalog change. */
 	handleLocalDictionariesChanged(): void {
 		if (this.disposed) return;
-		this.closeLocalSources();
+		this.reconcileLocalSources();
 		void this.query.send({ type: "settings-changed" });
 	}
 
@@ -160,7 +156,7 @@ export class DictionaryRuntime {
 	}
 
 	closeLocalSources(): void {
-		for (const source of this.localSources.values()) source.close();
+		for (const { source } of this.localSources.values()) source.close();
 		this.localSources.clear();
 	}
 
@@ -230,30 +226,35 @@ export class DictionaryRuntime {
 				return new AiDictionarySource(info.configId, info.name, this.options.ai);
 			}
 			case "local":
-				return this.resolveLocalSource(settings.id, dictionary);
+				return this.resolveLocalSource(settings.id);
 		}
 	}
 
-	private resolveLocalSource(
-		sourceId: string,
-		dictionary: Readonly<DictionarySettings>,
-	): DictionarySource {
-		const metadata = dictionary.localDictionaries.find((item) => item.id === sourceId);
-		if (!metadata)
+	private resolveLocalSource(sourceId: string): DictionarySource {
+		// Popup selection is frozen, but a package may move or disappear in another vault.
+		const metadata = this.settings
+			.getDictionarySettings()
+			.localDictionaries.find((item) => item.id === sourceId);
+		if (!metadata?.storagePath)
 			throw new DictionaryError(
 				"configuration",
-				dictionaryText(this.options.language()).importFailed,
+				dictionaryText(this.options.language()).localSourceMissing,
 			);
 		const existing = this.localSources.get(metadata.id);
-		if (existing) return existing;
+		const identity = compiledPackageIdentity(metadata);
+		if (existing?.identity === identity) {
+			existing.source.label = metadata.name;
+			return existing.source;
+		}
+		existing?.source.close();
 		const source = new CompiledDictionarySource(
 			metadata,
-			this.options.app.vault.adapter,
-			`${this.dictionaryRoot}/${metadata.id}`,
+			desktopPackageFiles(metadata.storagePath, metadata.id),
+			metadata.id,
 			this.options.net,
 			this.queryWorker,
 		);
-		this.localSources.set(metadata.id, source);
+		this.localSources.set(metadata.id, { identity, source });
 		return source;
 	}
 
@@ -277,14 +278,17 @@ export class DictionaryRuntime {
 		}
 	}
 
-	private dropRemovedLocalSources(): void {
-		const configured = new Set(
-			this.options.settings
-				.getDictionarySettings()
-				.localDictionaries.map((dictionary) => dictionary.id),
+	private reconcileLocalSources(): void {
+		if (!this.localSources.size) return;
+		const configured = new Map(
+			this.settings.getDictionarySettings().localDictionaries.map((item) => [item.id, item]),
 		);
-		for (const [id, source] of this.localSources) {
-			if (configured.has(id)) continue;
+		for (const [id, { source, identity }] of this.localSources) {
+			const item = configured.get(id);
+			if (item && compiledPackageIdentity(item) === identity) {
+				source.label = item.name;
+				continue;
+			}
 			source.close();
 			this.localSources.delete(id);
 		}

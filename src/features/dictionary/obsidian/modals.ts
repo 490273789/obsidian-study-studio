@@ -1,7 +1,8 @@
-import { App, Modal, Setting } from "obsidian";
+import { App, Modal, Setting, Notice } from "obsidian";
+import { pickDictionaryDestination } from "./localDictionaryFilePicker";
 import type { DictionaryStrings } from "../strings/dictionary";
 
-/** Confirmation modal for deleting the in-plugin copy of a local dictionary. */
+/** Confirmation modal for deleting the device-wide installation of a local dictionary. */
 class LocalDictionaryDeleteModal extends Modal {
 	private settled = false;
 
@@ -10,15 +11,18 @@ class LocalDictionaryDeleteModal extends Modal {
 		private readonly dictionaryName: string,
 		private readonly strings: DictionaryStrings,
 		private readonly resolve: (confirmed: boolean) => void,
+		private readonly forget: boolean,
 	) {
 		super(app);
 	}
 
 	override onOpen(): void {
 		this.modalEl.classList.add("mod-warning");
-		this.setTitle(this.strings.localDelete);
+		this.setTitle(this.forget ? this.strings.forget : this.strings.localDelete);
 		this.contentEl.createEl("p", {
-			text: this.strings.localDeleteConfirm(this.dictionaryName),
+			text: this.forget
+				? this.strings.forgetConfirm(this.dictionaryName)
+				: this.strings.localDeleteConfirm(this.dictionaryName),
 		});
 		new Setting(this.contentEl)
 			.addButton((button) =>
@@ -29,7 +33,9 @@ class LocalDictionaryDeleteModal extends Modal {
 			.addButton((button) =>
 				button
 					.setDestructive()
-					.setButtonText(this.strings.localDeleteAction)
+					.setButtonText(
+						this.forget ? this.strings.forget : this.strings.localDeleteAction,
+					)
 					.onClick(() => this.finish(true)),
 			);
 	}
@@ -52,9 +58,10 @@ export function confirmLocalDictionaryDeletion(
 	app: App,
 	strings: DictionaryStrings,
 	dictionaryName: string,
+	forget = false,
 ): Promise<boolean> {
 	return new Promise((resolve) => {
-		new LocalDictionaryDeleteModal(app, dictionaryName, strings, resolve).open();
+		new LocalDictionaryDeleteModal(app, dictionaryName, strings, resolve, forget).open();
 	});
 }
 
@@ -132,4 +139,73 @@ export function promptLocalDictionaryName(
 	return new Promise((resolve) => {
 		new LocalDictionaryNameModal(app, currentName, strings, resolve).open();
 	});
+}
+
+class ImportLocationModal extends Modal {
+	constructor(
+		app: App,
+		private readonly t: DictionaryStrings,
+		private readonly names: readonly string[],
+		private path: string,
+		private readonly resolve: (path: string | null) => void,
+	) {
+		super(app);
+	}
+
+	override onOpen(): void {
+		const { t } = this;
+		this.setTitle(t.import);
+		this.contentEl.createEl("p", { text: this.names.join("、") });
+		const destination = new Setting(this.contentEl)
+			.setName(t.storageLocation)
+			.setDesc(this.path || t.pickLocation);
+		this.contentEl.createEl("p", { text: t.storageHint, cls: "setting-item-description" });
+		let update: () => void = () => undefined;
+		destination.addButton((button) =>
+			button.setButtonText(t.pickLocation).onClick(async () => {
+				try {
+					const selected = await pickDictionaryDestination(
+						t.pickLocation,
+						this.path,
+						this.contentEl.ownerDocument,
+					);
+					if (!selected) return;
+					this.path = selected;
+					destination.setDesc(selected);
+					update();
+				} catch {
+					new Notice(t.pickFailed);
+				}
+			}),
+		);
+		new Setting(this.contentEl)
+			.addButton((button) => button.setButtonText(t.cancel).onClick(() => this.close()))
+			.addButton((button) => {
+				update = () => button.setDisabled(!this.path);
+				button
+					.setCta()
+					.setButtonText(t.startImport)
+					.onClick(() => {
+						if (!this.path) return;
+						this.resolve(this.path);
+						this.close();
+					});
+				update();
+			});
+	}
+	override onClose(): void {
+		this.contentEl.empty();
+		this.resolve(null);
+	}
+}
+
+export function promptDictionaryDestination(
+	app: App,
+	t: DictionaryStrings,
+	names: readonly string[],
+	previous: string,
+): Promise<string | null> {
+	return new Promise((resolve) =>
+		new ImportLocationModal(app, t, names, previous, resolve).open(),
+	);
 }

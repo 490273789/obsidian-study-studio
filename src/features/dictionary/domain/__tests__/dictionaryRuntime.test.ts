@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { dictionaryText } from "../messages";
 import { DictionaryRuntime } from "../dictionaryRuntime";
 import { SharedDictionaryQueryWorker } from "../sharedQueryWorker";
 import { DEFAULT_DICTIONARY_SETTINGS } from "../configuration";
@@ -7,7 +8,30 @@ import type { DictionarySettingsStore } from "../types";
 
 vi.mock("obsidian", () => ({ normalizePath: (value: string) => value }));
 vi.mock("../dictionary.worker?worker&inline", () => ({ default: class {} }));
-vi.mock("../compiled-source", () => ({ CompiledDictionarySource: class {} }));
+const local = vi.hoisted(() => ({ closed: vi.fn(), opened: vi.fn() }));
+vi.mock("../compiled-source", () => ({
+	CompiledDictionarySource: class {
+		readonly path: string;
+		constructor(item: { storagePath: string }) {
+			this.path = item.storagePath;
+			local.opened(this.path);
+		}
+		close() {
+			local.closed(this.path);
+		}
+		async lookup() {
+			return {
+				word: "pear",
+				sourceId: "sample-12345678",
+				sourceLabel: this.path,
+				attribution: "",
+				pronunciations: [],
+				sections: [],
+				suggestions: [],
+			};
+		}
+	},
+}));
 vi.mock("../local-administration", () => ({
 	LocalDictionaryAdministrationModule: class {
 		refreshCatalog() {}
@@ -187,4 +211,66 @@ describe("dictionary selection settings", () => {
 		runtime.dispose();
 		expect(disposeWorker).toHaveBeenCalledOnce();
 	});
+});
+
+it("keeps live packages through unrelated changes and resolves popup retries at the current location", async () => {
+	const dictionary = structuredClone(DEFAULT_DICTIONARY_SETTINGS);
+	const id = "sample-12345678";
+	dictionary.sources = [{ id, label: "Sample", kind: "local", enabled: true }];
+	dictionary.localDictionaries = [
+		{
+			id,
+			directory: id,
+			name: "Sample",
+			storagePath: "/old",
+			files: [],
+			compiled: {
+				manifestSha256: "a".repeat(64),
+				sourceFingerprint: "b".repeat(64),
+				engineVersion: "2.0.6",
+				entryCount: 1,
+				fileCount: 2,
+				formatVersion: 2,
+				manifestPath: "compiled-v2/manifest.json",
+				totalBytes: 100,
+			},
+		},
+	];
+	const runtime = new DictionaryRuntime({
+		settings: {
+			getDictionarySettings: () => dictionary,
+			getLocalDictionaryAdministrationState: () => dictionary,
+			updateDictionarySettings: async () => true,
+		},
+		language: () => "zh",
+		notify: vi.fn(),
+		app: {},
+		ai: {},
+		net: {},
+	} as never);
+	const popup = runtime.createSelectionLookupSession("pear", [id])!;
+	await vi.waitFor(() => expect(popup.getSnapshot().status).toBe("ready"));
+	dictionary.localDictionaries[0]!.name = "Renamed";
+	runtime.handleLocalDictionariesChanged();
+	expect(local.closed).not.toHaveBeenCalled();
+	dictionary.localDictionaries[0]!.storagePath = "/new";
+	runtime.applySettings();
+	expect(local.closed).toHaveBeenCalledWith("/old");
+	await popup.send({ type: "retry-source", sourceId: id });
+	await runtime.query.send({ type: "lookup", query: "pear" });
+	expect(popup.getSnapshot().sources[0]?.result?.sourceLabel).toBe("/new");
+	expect(runtime.query.getSnapshot().sources[0]?.result?.sourceLabel).toBe("/new");
+	expect(local.opened.mock.calls).toEqual([["/old"], ["/new"]]);
+	dictionary.localDictionaries[0]!.compiled!.manifestSha256 = "c".repeat(64);
+	await runtime.query.send({ type: "retry-source", sourceId: id });
+	expect(local.closed).toHaveBeenCalledWith("/new");
+	expect(local.opened).toHaveBeenCalledTimes(3);
+	dictionary.localDictionaries = [];
+	dictionary.sources = [];
+	runtime.applySettings();
+	await popup.send({ type: "retry-source", sourceId: id });
+	expect(popup.getSnapshot().sources[0]?.error).toBe(dictionaryText("zh").localSourceMissing);
+	expect(local.opened).toHaveBeenCalledTimes(3);
+	popup.dispose();
+	runtime.dispose();
 });

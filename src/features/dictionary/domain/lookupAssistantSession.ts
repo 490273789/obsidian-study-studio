@@ -34,8 +34,10 @@ export function resolveSelectionSourceIds(
 	availableSources: readonly { readonly id: string }[],
 	selectedDictionaries: readonly string[] = [],
 	dictionaryOrder: readonly string[] = [],
+	selectionRequired = false,
 ): string[] {
-	const selected = selectedDictionaries.length > 0 ? new Set(selectedDictionaries) : null;
+	const selected =
+		selectionRequired || selectedDictionaries.length > 0 ? new Set(selectedDictionaries) : null;
 	const enabledSources = selected
 		? availableSources.filter((source) => selected.has(source.id))
 		: availableSources;
@@ -55,6 +57,7 @@ export interface LookupAssistantSessionDeps {
 	readonly initialWord: string;
 	readonly availableSources: readonly { readonly id: string }[];
 	readonly selectedDictionaries?: readonly string[];
+	readonly selectionRequired?: boolean;
 	readonly dictionaryOrder?: readonly string[];
 	readonly createQuerySession: (
 		query: string,
@@ -104,6 +107,7 @@ export class LookupAssistantSession {
 			deps.availableSources,
 			deps.selectedDictionaries,
 			deps.dictionaryOrder,
+			deps.selectionRequired,
 		);
 		this.createQuerySession = deps.createQuerySession;
 		this.displayedWord = normalizeLookupQuery(deps.initialWord);

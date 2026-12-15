@@ -160,6 +160,9 @@ export interface PortableDictionarySettings {
 }
 
 export interface LocalDictionarySettings {
+	/** Device-only parent folder selected by the user. */
+	storagePath?: string;
+	contentFingerprint?: string;
 	compiled?: CompiledDictionarySettings;
 	directory: string;
 	files: LocalDictionaryFileSettings[];
@@ -205,6 +208,8 @@ export interface LookupAssistantSettings {
 	openMainShortcut: string;
 	/** Persisted IDs of dictionary sources selected for inline lookup. */
 	selectedDictionaries: string[];
+	/** An empty explicit selection must never fall back to all enabled sources. */
+	selectionRequired?: boolean;
 	/** Popup-specific source order, independent of selection and the main dictionary catalog. */
 	dictionaryOrder: string[];
 }
@@ -225,6 +230,7 @@ export interface DictionarySettings {
 }
 
 export interface LocalDictionaryAdministrationState {
+	lookupAssistant?: LookupAssistantSettings;
 	localDictionaries: LocalDictionarySettings[];
 	sources: DictionarySourceSettings[];
 }
@@ -235,6 +241,12 @@ export interface LocalDictionaryAdministrationState {
  * modules never touch `DataStore` directly.
  */
 export interface DictionarySettingsStore {
+	updateLocalCatalog?(
+		mutate: (draft: LocalDictionaryAdministrationState) => void,
+		restoreLastPath?: string,
+	): Promise<boolean>;
+	lastImportPath?(): string;
+	withCatalogLock?<T>(operation: () => Promise<T>): Promise<T>;
 	/** Current committed dictionary settings. */
 	getDictionarySettings(): Readonly<DictionarySettings>;
 	/** Mutates a draft and persists it; returns false when persistence failed. */

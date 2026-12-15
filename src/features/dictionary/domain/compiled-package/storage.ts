@@ -5,7 +5,8 @@
 /// <reference types="node" />
 // oxlint-disable-next-line import/default -- Vite's ?worker&inline query generates this constructor.
 import CompilerWorker from "../dictionary.worker?worker&inline";
-import type { CompiledDictionarySettings } from "../types";
+import { desktopRoot, verifyDesktopPackage, checkPackageContents } from "./desktop";
+import type { CompiledDictionarySettings, LocalDictionarySettings } from "../types";
 import {
 	COMPILED_DICTIONARY_DIRECTORY,
 	COMPILED_DICTIONARY_FORMAT_VERSION,
@@ -19,6 +20,7 @@ import {
 } from "./internal";
 import {
 	areCompiledSourceFileSizesValid,
+	isCompiledPackageCompatible,
 	compiledPackageMaximumBytes,
 	describeCompiledPackage,
 	parseCompiledPackageManifest,
@@ -202,13 +204,13 @@ class ImportBatchRecovery {
 
 /** Creates the desktop compiled-v2 storage transaction module. */
 export function createCompiledPackageStorage(
-	options: CompiledPackageStorageOptions,
+	options: CompiledPackageStorageOptions = {},
 ): CompiledPackageStorage {
 	const compiler = options.compiler ?? new WorkerDictionaryCompiler();
 	const controllers = new Set<AbortController>();
 
 	const requireRoot = (): string => {
-		const root = options.resolveRootPath();
+		const root = options.resolveRootPath?.();
 		if (!root) {
 			throw new CompiledPackageError(
 				"unsupported",
@@ -229,21 +231,17 @@ export function createCompiledPackageStorage(
 			imports: readonly LocalDictionaryImportPlan[],
 			onProgress?: CompiledPackageProgressListener,
 			signal?: AbortSignal,
+			destination?: { storagePath: string; installed: readonly LocalDictionarySettings[] },
 		): Promise<LocalDictionaryImportTransaction> {
 			validateImports(imports);
 			if (signal?.aborted) throw new CompiledPackageError("cancelled");
-			const root = requireRoot();
+			const fallback = destination ? null : requireRoot();
 			const { lstat, mkdir, rm } = await import("node:fs/promises");
-			await mkdir(root, { recursive: true });
-			const collisions = await Promise.all(
-				imports.map(async (item) =>
-					Boolean(
-						(await pathExists(lstat, `${root}/${item.id}`)) ||
-						(await pathExists(lstat, `${root}/.import-${item.id}`)),
-					),
-				),
+			const byFingerprint = new Map(
+				destination?.installed
+					.filter((item) => isCompiledPackageCompatible(item.compiled))
+					.map((item) => [item.contentFingerprint, item]),
 			);
-			if (collisions.includes(true)) throw new CompiledPackageError("collision");
 			const controller = new AbortController();
 			const cancel = () => controller.abort();
 			signal?.addEventListener("abort", cancel, { once: true });
@@ -254,19 +252,59 @@ export function createCompiledPackageStorage(
 			try {
 				for (const item of imports) {
 					controller.signal.throwIfAborted();
-					const destination = `${root}/${item.id}`;
+					// oxlint-disable-next-line no-await-in-loop -- hash one dictionary at a time.
+					const sources = await describeSources(
+						item.files,
+						onProgress,
+						controller.signal,
+					);
+					// oxlint-disable-next-line no-await-in-loop -- check identity before allocating any disk space.
+					const fingerprint = await contentFingerprint(sources);
+					const existing = byFingerprint.get(fingerprint);
+					if (existing?.compiled) {
+						// oxlint-disable-next-line no-await-in-loop -- never reuse a mismatched package.
+						await verifyDesktopPackage(existing);
+						packages.push({
+							id: item.id,
+							compiled: existing.compiled,
+							reusedId: existing.id,
+						});
+						continue;
+					}
+					const duplicate =
+						destination &&
+						packages.find((entry) => entry.contentFingerprint === fingerprint);
+					if (duplicate) {
+						packages.push({
+							id: item.id,
+							compiled: duplicate.compiled,
+							reusedId: duplicate.reusedId ?? duplicate.id,
+						});
+						continue;
+					}
+					// oxlint-disable-next-line no-await-in-loop -- create the managed folder only for new packages.
+					const root = destination
+						? await desktopRoot(destination.storagePath, true)
+						: fallback!;
+					// oxlint-disable-next-line no-await-in-loop -- legacy storage root may not exist yet.
+					if (!destination) await mkdir(root, { recursive: true });
+					// oxlint-disable-next-line no-await-in-loop -- avoid competing stages.
+					if (await pathExists(lstat, `${root}/.import-${item.id}`))
+						throw new CompiledPackageError("collision");
+					const directory = `${root}/${item.id}`;
 					// oxlint-disable-next-line no-await-in-loop -- reserve and publish each dictionary before advancing.
-					const compiled = await recovery.stage(destination, () =>
+					const compiled = await recovery.stage(directory, () =>
 						publishPackage(
-							destination,
+							directory,
 							item.files,
+							sources,
 							item.format,
 							compiler,
 							onProgress,
 							controller.signal,
 						),
 					);
-					packages.push({ compiled, id: item.id });
+					packages.push({ compiled, id: item.id, contentFingerprint: fingerprint });
 				}
 				controller.signal.throwIfAborted();
 			} catch (error) {
@@ -288,15 +326,28 @@ export function createCompiledPackageStorage(
 			};
 		},
 
-		async stageRemoval(dictionaryId: string): Promise<LocalDictionaryRemoval> {
+		async stageRemoval(
+			dictionaryId: string,
+			installed?: LocalDictionarySettings,
+		): Promise<LocalDictionaryRemoval> {
 			validateDictionaryId(dictionaryId);
-			const root = requireRoot();
+			const root = installed?.storagePath
+				? await desktopRoot(installed.storagePath)
+				: requireRoot();
+			if (installed?.storagePath) {
+				if (installed.id !== dictionaryId) throw new CompiledPackageError("storage-failed");
+				const manifest = await verifyDesktopPackage(installed);
+				await checkPackageContents(
+					`${root}/${dictionaryId}`,
+					new Set(Object.keys(manifest.files)),
+				);
+			}
 			const source = `${root}/${dictionaryId}`;
 			const suffix = `${dictionaryId}-${crypto.randomUUID().slice(0, 8)}`;
 			const staged = `${root}/.remove-${suffix}`;
 			const deleted = `${root}/.removed-${suffix}`;
 			const { rename, rm } = await import("node:fs/promises");
-			await cleanDeletedPackages(root);
+			await cleanDeletedPackages(root, !!installed?.storagePath);
 			try {
 				await rename(source, staged);
 			} catch (error) {
@@ -340,6 +391,7 @@ export function createCompiledPackageStorage(
 async function publishPackage(
 	dictionaryDirectory: string,
 	files: readonly File[],
+	sources: readonly DictionaryCompileSource[],
 	format: CompiledPackageSourceFormat,
 	compiler: CompiledPackageCompiler,
 	onProgress: CompiledPackageProgressListener | undefined,
@@ -372,7 +424,6 @@ async function publishPackage(
 
 	const writtenPaths = new Set<string>();
 	try {
-		const sources = await describeSources(files, onProgress, signal);
 		const compileRequest: DictionaryCompileRequest = {
 			files,
 			format,
@@ -440,7 +491,7 @@ function validateImports(imports: readonly LocalDictionaryImportPlan[]): void {
 	}
 }
 
-async function cleanDeletedPackages(root: string): Promise<void> {
+async function cleanDeletedPackages(root: string, managed: boolean): Promise<void> {
 	const { readdir, rm } = await import("node:fs/promises");
 	try {
 		const entries = await readdir(root, { withFileTypes: true });
@@ -450,6 +501,15 @@ async function cleanDeletedPackages(root: string): Promise<void> {
 				/^\.removed-[a-z\d][a-z\d-]{2,80}-[a-f\d]{8}$/i.test(entry.name),
 		);
 		for (const entry of deleted) {
+			if (managed) {
+				if (!/^\.removed-[a-z\d-]+-[a-f\d]{8}-[a-f\d]{8}$/i.test(entry.name)) continue;
+				try {
+					// oxlint-disable-next-line no-await-in-loop -- inspect each retired package before cleanup.
+					await checkPackageContents(`${root}/${entry.name}`);
+				} catch {
+					continue;
+				}
+			}
 			// oxlint-disable-next-line no-await-in-loop -- avoid concurrent recursive deletes.
 			await rm(`${root}/${entry.name}`, { force: true, recursive: true }).catch(
 				(error: unknown) => {
@@ -462,6 +522,18 @@ async function cleanDeletedPackages(root: string): Promise<void> {
 			console.warn("Failed to list deleted dictionary packages:", error);
 		}
 	}
+}
+
+/** File roles and hashes distinguish editions while allowing renamed source files.
+ * Numbered MDD volumes retain their position. The compiled manifest still binds exact names. */
+function contentFingerprint(sources: readonly DictionaryCompileSource[]): Promise<string> {
+	const roles = sources.map((source) => ({
+		...source,
+		name: source.name.match(/(?:\.\d+)?\.mdd$|\.[^.]+$/i)?.[0].toLowerCase() ?? "",
+	}));
+	// oxlint-disable-next-line unicorn/no-array-sort -- sort a fresh array of file roles.
+	roles.sort((a, b) => (a.name < b.name ? -1 : Number(a.name > b.name)));
+	return sourceFingerprint(roles);
 }
 
 async function describeSources(

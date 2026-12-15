@@ -33,3 +33,30 @@ export function pickLocalDictionaryFiles(
 		input.click();
 	});
 }
+
+interface DesktopDialog {
+	showOpenDialog(options: {
+		title: string;
+		properties: string[];
+		defaultPath?: string;
+	}): Promise<{ canceled: boolean; filePaths: string[] }>;
+}
+
+/** Unlike webkitdirectory, the native picker can return an empty destination directory. */
+export async function pickDictionaryDestination(
+	title: string,
+	previous: string,
+	document: Document = activeDocument,
+): Promise<string | null> {
+	const load = (document.defaultView as (Window & { require?: (id: string) => unknown }) | null)
+		?.require;
+	if (!load) throw new Error("Desktop folder picker unavailable");
+	const electron = load("electron") as { remote?: { dialog: DesktopDialog } };
+	const { dialog } = electron.remote ?? (load("@electron/remote") as { dialog: DesktopDialog });
+	const result = await dialog.showOpenDialog({
+		title,
+		properties: ["openDirectory", "createDirectory"],
+		...(previous ? { defaultPath: previous } : {}),
+	});
+	return result.canceled ? null : (result.filePaths[0] ?? null);
+}

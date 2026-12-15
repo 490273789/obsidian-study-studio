@@ -30,7 +30,7 @@ const MAX_VISIBLE_DEFINITIONS = 8;
 export class CompiledDictionarySource implements DictionarySource {
 	readonly kind = "local" as const;
 	readonly id: string;
-	readonly label: string;
+	label: string;
 	private readonly packageCacheBytes: number;
 	private readonly resources: CompiledDictionaryResources;
 	private readonly sandboxStorage: LocalDictionarySandboxStorage;
@@ -43,7 +43,7 @@ export class CompiledDictionarySource implements DictionarySource {
 
 	constructor(
 		private readonly metadata: Readonly<LocalDictionarySettings>,
-		private readonly adapter: DataAdapter,
+		private readonly adapter: Pick<DataAdapter, "stat" | "readBinary" | "read" | "write">,
 		private readonly dictionaryRoot: string,
 		net: Pick<OutboundPort, "requestHostPinned">,
 		private readonly workerClient: SharedDictionaryQueryWorker,
@@ -147,7 +147,7 @@ export class CompiledDictionarySource implements DictionarySource {
 			throw new DictionaryError("not-found", dictionaryText().errors.notFound);
 		}
 		return {
-			attribution: `${dictionaryText().local} · ${this.metadata.name}`,
+			attribution: `${dictionaryText().local} · ${this.label}`,
 			pronunciations: [],
 			sections,
 			sourceId: this.id,

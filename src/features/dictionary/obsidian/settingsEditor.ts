@@ -19,8 +19,13 @@ import {
 	type SettingsGroupBuilder,
 	type SettingsPresentation,
 } from "../../../core/settings/presentation";
-import { pickLocalDictionaryFiles } from "./localDictionaryFilePicker";
-import { confirmLocalDictionaryDeletion, promptLocalDictionaryName } from "./modals";
+import { groupDictionaryFiles } from "../domain/local-administration";
+import { pickLocalDictionaryFiles, pickDictionaryDestination } from "./localDictionaryFilePicker";
+import {
+	confirmLocalDictionaryDeletion,
+	promptLocalDictionaryName,
+	promptDictionaryDestination,
+} from "./modals";
 import { FavoriteCategoryModal, confirmFavoriteCategoryDelete } from "./favoriteCategoryModal";
 
 function dictionaryImportErrorMessage(
@@ -82,7 +87,7 @@ function localDictionaryStatusText(local: LocalDictionaryListItem, t: Dictionary
  * It holds no settings draft: the committed `DictionarySettingsStore` stays the
  * authority and every control commits through `DictionaryRuntime.updateSettings`.
  * The editor only tracks in-flight settings activity and section collapse state;
- * the local catalog owns the mobile compiled-v2 inspection state.
+ * the local catalog owns desktop package availability.
  */
 export class DictionarySettingsEditor {
 	private deleting = false;
@@ -105,7 +110,7 @@ export class DictionarySettingsEditor {
 	activate(): void {
 		this.unsubscribeRuntime ??= this.runtime.query.subscribe(this.refresh);
 		this.unsubscribeAi ??= this.ai.subscribe(this.refresh);
-		if (!Platform.isDesktopApp) {
+		if (Platform.isDesktopApp) {
 			this.unsubscribePackages ??= this.runtime.administration.watchCompiledPackages(
 				this.refresh,
 			);
@@ -141,9 +146,10 @@ export class DictionarySettingsEditor {
 			page.group("sources", t.sourcesHeading, (group) =>
 				this.buildSourcesGroup(group, settings, aiConfigs, saving, busy, t),
 			);
-			page.group("local", t.localHeading, (group) =>
-				this.buildLocalGroup(group, localDictionaries, busy, t),
-			);
+			if (Platform.isDesktopApp)
+				page.group("local", t.localHeading, (group) =>
+					this.buildLocalGroup(group, localDictionaries, busy, t),
+				);
 		});
 	}
 
@@ -419,34 +425,24 @@ export class DictionarySettingsEditor {
 		busy: boolean,
 		t: DictionaryStrings,
 	): void {
-		const desktop = Platform.isDesktopApp;
-		if (desktop) {
-			group.button(
-				"import-files",
-				{ name: t.import, description: t.importDescription },
-				{
-					label: t.import,
-					disabled: busy,
-					onPress: () => this.importLocalDictionaries("files"),
-				},
-			);
-			group.button(
-				"import-folder",
-				{ name: t.folderImport, description: t.folderImportDescription },
-				{
-					label: t.folderImport,
-					disabled: busy,
-					onPress: () => this.importLocalDictionaries("folder"),
-				},
-			);
-		} else {
-			group.status(
-				"import-unavailable",
-				{ name: t.import, description: t.importDescription },
-				t.localUnsupported,
-			);
-		}
-
+		group.button(
+			"import-files",
+			{ name: t.import, description: t.importDescription },
+			{
+				label: t.import,
+				disabled: busy,
+				onPress: () => this.importLocalDictionaries("files"),
+			},
+		);
+		group.button(
+			"import-folder",
+			{ name: t.folderImport, description: t.folderImportDescription },
+			{
+				label: t.folderImport,
+				disabled: busy,
+				onPress: () => this.importLocalDictionaries("folder"),
+			},
+		);
 		if (localDictionaries.length === 0) {
 			group.status("local-empty", { name: t.local }, t.localEmpty);
 			return;
@@ -479,32 +475,44 @@ export class DictionarySettingsEditor {
 			for (const local of localDictionaries) {
 				const description = [
 					...local.files.map((file) => file.name),
+					...(local.storagePath ? [local.storagePath] : []),
 					localDictionaryStatusText(local, t),
 				].join(" · ");
-				if (desktop) {
-					group.row(
-						`local-${settingsKey(local.id)}`,
-						{ name: local.name, description },
-						(row) => {
-							row.button("rename", {
-								label: t.localRename,
+
+				group.row(
+					`local-${settingsKey(local.id)}`,
+					{ name: local.name, description },
+					(row) => {
+						row.button("rename", {
+							label: t.localRename,
+							disabled: busy,
+							onPress: () => this.renameLocalDictionary(local.id),
+						});
+						if (
+							local.storagePath &&
+							local.compiledSyncStatus &&
+							!["checking", "ready"].includes(local.compiledSyncStatus)
+						) {
+							row.button("relink", {
+								label: t.relink,
 								disabled: busy,
-								onPress: () => this.renameLocalDictionary(local.id),
+								onPress: () => this.relink(local),
 							});
-							row.button("delete", {
-								label: t.localDelete,
-								disabled: busy,
-								tone: "neutral",
-								onPress: () => this.deleteLocalDictionary(local.id),
-							});
-						},
-					);
-				} else {
-					group.row(`local-${settingsKey(local.id)}`, {
-						name: local.name,
-						description,
-					});
-				}
+						}
+						const forget =
+							local.requiresReimport ||
+							local.compiledSyncStatus === "missing" ||
+							local.compiledSyncStatus === "incomplete" ||
+							local.compiledSyncStatus === "incompatible" ||
+							local.compiledSyncStatus === "corrupt";
+						row.button("delete", {
+							label: forget ? t.forget : t.localDelete,
+							disabled: busy,
+							tone: "neutral",
+							onPress: () => this.deleteLocalDictionary(local.id, forget),
+						});
+					},
+				);
 			}
 		}
 	}
@@ -605,6 +613,20 @@ export class DictionarySettingsEditor {
 		}
 	}
 
+	private async relink(item: LocalDictionaryListItem): Promise<void> {
+		const t = dictionaryStrings(this.language());
+		try {
+			const path = await pickDictionaryDestination(t.relinkHint, item.storagePath ?? "");
+			if (!path) return;
+			if (!(await this.runtime.administration.relink(item.id, path)))
+				new Notice(t.relinkFailed);
+		} catch {
+			new Notice(t.relinkFailed);
+		} finally {
+			this.refresh();
+		}
+	}
+
 	private async importLocalDictionaries(kind: "files" | "folder"): Promise<void> {
 		if (this.importing) return;
 		const strings = dictionaryStrings(this.language());
@@ -613,22 +635,48 @@ export class DictionarySettingsEditor {
 			kind === "folder" ? strings.folderImport : strings.import,
 		);
 		if (files.length === 0) return;
+		const names = groupDictionaryFiles(files).map((item) => item.name);
+		if (!names.length) {
+			new Notice(strings.importFailed);
+			return;
+		}
+		const path = await promptDictionaryDestination(
+			this.runtime.app,
+			strings,
+			names,
+			this.runtime.settings.lastImportPath?.() ?? "",
+		);
+		if (!path) return;
 		this.importing = true;
 		this.refresh();
 		const progress = new Notice(strings.compiledProgress("validate", 0), 0);
 		try {
-			const result = await this.runtime.administration.importFiles(files, (update) => {
-				const percent =
-					update.totalBytes > 0
-						? Math.min(
-								100,
-								Math.floor((update.completedBytes / update.totalBytes) * 100),
-							)
-						: 0;
-				progress.setMessage(strings.compiledProgress(update.phase, percent));
-			});
+			const result = await this.runtime.administration.importFiles(
+				files,
+				(update) => {
+					const percent =
+						update.totalBytes > 0
+							? Math.min(
+									100,
+									Math.floor((update.completedBytes / update.totalBytes) * 100),
+								)
+							: 0;
+					progress.setMessage(strings.compiledProgress(update.phase, percent));
+				},
+				undefined,
+				path,
+			);
 			if (result.ok) {
-				new Notice(strings.importSuccess(result.imported.length));
+				if (result.imported.length)
+					new Notice(strings.importSuccess(result.imported.length));
+				if (result.reused.length)
+					new Notice(
+						strings.reused(
+							result.reused
+								.map((item) => item.name + " · " + item.storagePath)
+								.join("\n"),
+						),
+					);
 			} else {
 				new Notice(
 					result.error.recovery === "incomplete"
@@ -645,7 +693,7 @@ export class DictionarySettingsEditor {
 		}
 	}
 
-	private async deleteLocalDictionary(id: string): Promise<void> {
+	private async deleteLocalDictionary(id: string, forget: boolean): Promise<void> {
 		if (this.deleting) return;
 		const strings = dictionaryStrings(this.language());
 		const item = this.runtime.administration.list().find((candidate) => candidate.id === id);
@@ -653,11 +701,15 @@ export class DictionarySettingsEditor {
 			new Notice(strings.localSourceMissing);
 			return;
 		}
-		if (!(await confirmLocalDictionaryDeletion(this.runtime.app, strings, item.name))) return;
+		if (!(await confirmLocalDictionaryDeletion(this.runtime.app, strings, item.name, forget)))
+			return;
 		this.deleting = true;
 		this.refresh();
 		try {
-			const result = await this.runtime.administration.remove(id);
+			const result = await this.runtime.administration.remove(
+				id,
+				forget ? "forget" : "delete",
+			);
 			if (!result.ok && result.error.code !== "not-found") {
 				new Notice(
 					result.error.recovery === "incomplete"

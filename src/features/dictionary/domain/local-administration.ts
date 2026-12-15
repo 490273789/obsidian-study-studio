@@ -7,6 +7,9 @@ import type {
 } from "./types";
 import {
 	areCompiledSourceFileSizesValid,
+	compiledPackageIdentity,
+	desktopPackageFiles,
+	verifyDesktopPackage,
 	CompiledPackageError,
 	inspectCompiledPackage,
 	isCompiledPackageCompatible,
@@ -28,6 +31,7 @@ interface LocalDictionaryListFile {
 }
 
 export interface LocalDictionaryListItem {
+	readonly storagePath?: string;
 	readonly files: readonly LocalDictionaryListFile[];
 	readonly id: string;
 	readonly name: string;
@@ -35,14 +39,14 @@ export interface LocalDictionaryListItem {
 		readonly status: "ready";
 	};
 	readonly requiresReimport: boolean;
-	/** Present only while a mobile settings surface observes package sync. */
+	/** Present while settings are checking package availability. */
 	readonly compiledSyncStatus?: CompiledPackageStatus | "checking";
 }
 
 export type LocalDictionarySnapshot = readonly LocalDictionaryListItem[];
 
 interface LocalDictionaryPackageInspection {
-	readonly adapter: DataAdapter;
+	readonly adapter: Pick<DataAdapter, "stat" | "readBinary">;
 	readonly dictionaryRoot: string;
 }
 
@@ -93,6 +97,7 @@ interface LocalDictionaryAdministrationFailureResult {
 type LocalDictionaryImportResult =
 	| {
 			readonly imported: LocalDictionarySnapshot;
+			readonly reused: LocalDictionarySnapshot;
 			readonly ok: true;
 			readonly snapshot: LocalDictionarySnapshot;
 	  }
@@ -118,9 +123,10 @@ interface LocalDictionaryAdministration {
 		files: readonly File[],
 		onProgress?: LocalDictionaryImportProgressListener,
 		signal?: AbortSignal,
+		storagePath?: string,
 	): Promise<LocalDictionaryImportResult>;
 	list(): LocalDictionarySnapshot;
-	remove(dictionaryId: string): Promise<LocalDictionaryRemoveResult>;
+	remove(dictionaryId: string, mode?: "forget" | "delete"): Promise<LocalDictionaryRemoveResult>;
 	rename(dictionaryId: string, name: string): Promise<LocalDictionaryRenameResult>;
 }
 
@@ -375,6 +381,7 @@ function createImportPlans(
 function toListItem(dictionary: Readonly<LocalDictionarySettings>): LocalDictionaryListItem {
 	const requiresReimport = !isCompiledPackageCompatible(dictionary.compiled);
 	const item: LocalDictionaryListItem = {
+		...(dictionary.storagePath ? { storagePath: dictionary.storagePath } : {}),
 		files: dictionary.files.map((file) => ({ name: file.name, size: file.size })),
 		id: dictionary.id,
 		name: dictionary.name,
@@ -405,19 +412,6 @@ function copySnapshot(snapshot: LocalDictionarySnapshot): LocalDictionarySnapsho
 	}));
 }
 
-function compiledIdentity(compiled: Readonly<CompiledDictionarySettings>): string {
-	return JSON.stringify([
-		compiled.formatVersion,
-		compiled.engineVersion,
-		compiled.manifestPath,
-		compiled.manifestSha256,
-		compiled.sourceFingerprint,
-		compiled.entryCount,
-		compiled.fileCount,
-		compiled.totalBytes,
-	]);
-}
-
 function failure(
 	code: LocalDictionaryAdministrationFailureCode,
 	recovery: "complete" | "incomplete" = "complete",
@@ -440,30 +434,37 @@ interface CatalogStage {
 
 type CatalogMutation = (catalog: LocalDictionaryAdministrationState) => void;
 type CatalogChange =
-	| { readonly type: "import"; readonly dictionaries: readonly LocalDictionarySettings[] }
+	| {
+			readonly type: "import";
+			readonly dictionaries: readonly LocalDictionarySettings[];
+			readonly reusedIds: ReadonlySet<string>;
+	  }
 	| { readonly type: "remove"; readonly dictionaryId: string };
 
 async function persistCatalog(
 	settings: DictionarySettingsStore,
 	mutate: CatalogMutation,
+	restoreLastPath?: string,
 ): Promise<boolean> {
 	try {
-		return await settings.updateDictionarySettings(mutate);
+		return await (settings.updateLocalCatalog?.(mutate, restoreLastPath) ??
+			settings.updateDictionarySettings(mutate));
 	} catch {
 		return false;
 	}
 }
 
-function removeCatalogMember<Item extends { id: string }>(items: Item[], id: string) {
-	const index = items.findIndex((item) => item.id === id);
+function removeCatalogMember<Item extends { id: string } | string>(items: Item[], id: string) {
+	const key = (item: Item | undefined) => (typeof item === "string" ? item : item?.id);
+	const index = items.findIndex((item) => key(item) === id);
 	if (index === -1) return (_current: Item[]) => undefined;
-	const previousId = items[index - 1]?.id;
-	const nextId = items[index + 1]?.id;
+	const previousId = key(items[index - 1]);
+	const nextId = key(items[index + 1]);
 	const [removed] = items.splice(index, 1);
 	return (current: Item[]): void => {
-		if (!removed || current.some((item) => item.id === id)) return;
-		const next = current.findIndex((item) => item.id === nextId);
-		const previous = current.findIndex((item) => item.id === previousId);
+		if (!removed || current.some((item) => key(item) === id)) return;
+		const next = current.findIndex((item) => key(item) === nextId);
+		const previous = current.findIndex((item) => key(item) === previousId);
 		const insertionIndex = next >= 0 ? next : previous >= 0 ? previous + 1 : current.length;
 		current.splice(insertionIndex, 0, removed);
 	};
@@ -481,6 +482,10 @@ function applyCatalogChange(
 		) {
 			throw new Error("Dictionary membership changed while staging an import.");
 		}
+		const enabled = catalog.sources.filter(
+			(source) => change.reusedIds.has(source.id) && !source.enabled,
+		);
+		for (const source of enabled) source.enabled = true;
 		for (const dictionary of change.dictionaries) {
 			catalog.localDictionaries.push(structuredClone(dictionary));
 			catalog.sources.push({
@@ -491,6 +496,8 @@ function applyCatalogChange(
 			});
 		}
 		return (current) => {
+			for (const source of current.sources)
+				if (enabled.some((item) => item.id === source.id)) source.enabled = false;
 			current.localDictionaries = current.localDictionaries.filter(({ id }) => !ids.has(id));
 			current.sources = current.sources.filter(({ id }) => !ids.has(id));
 		};
@@ -502,7 +509,19 @@ function applyCatalogChange(
 	}
 	const restoreDictionary = removeCatalogMember(catalog.localDictionaries, dictionaryId);
 	const restoreSource = removeCatalogMember(catalog.sources, dictionaryId);
+	const restoreSelection = removeCatalogMember(
+		catalog.lookupAssistant?.selectedDictionaries ?? [],
+		dictionaryId,
+	);
+	const restoreOrder = removeCatalogMember(
+		catalog.lookupAssistant?.dictionaryOrder ?? [],
+		dictionaryId,
+	);
 	return (current) => {
+		if (current.lookupAssistant) {
+			restoreSelection(current.lookupAssistant.selectedDictionaries);
+			restoreOrder(current.lookupAssistant.dictionaryOrder);
+		}
 		restoreDictionary(current.localDictionaries);
 		restoreSource(current.sources);
 	};
@@ -517,6 +536,7 @@ async function commitCatalogTransaction(
 	change: CatalogChange,
 	stage: CatalogStage,
 ): Promise<LocalDictionaryAdministrationFailure | null> {
+	const previousPath = settings.lastImportPath?.();
 	let restore: CatalogMutation = () => undefined;
 	if (
 		!(await persistCatalog(settings, (catalog) => {
@@ -539,7 +559,7 @@ async function commitCatalogTransaction(
 		} catch {
 			return failure("recovery-incomplete", "incomplete");
 		}
-		return (await persistCatalog(settings, restore))
+		return (await persistCatalog(settings, restore, previousPath))
 			? failure("storage-failed")
 			: failure("recovery-incomplete", "incomplete");
 	}
@@ -551,6 +571,7 @@ function importedMembers(
 	candidates: readonly LocalDictionaryCandidate[],
 	imports: readonly LocalDictionaryImportPlan[],
 	packages: readonly LocalDictionaryStagedPackage[],
+	storagePath?: string,
 ): LocalDictionarySettings[] | null {
 	if (imports.length !== candidates.length || packages.length !== imports.length) return null;
 	const packagesById = new Map(packages.map((item) => [item.id, item]));
@@ -558,10 +579,14 @@ function importedMembers(
 	return imports.flatMap((item, index): LocalDictionarySettings[] => {
 		const candidate = candidates[index];
 		const packageItem = packagesById.get(item.id);
-		if (!candidate || !packageItem) return [];
+		if (!candidate || !packageItem || packageItem.reusedId) return [];
 		return [
 			{
 				compiled: structuredClone(packageItem.compiled),
+				...(packageItem.contentFingerprint
+					? { contentFingerprint: packageItem.contentFingerprint }
+					: {}),
+				...(storagePath ? { storagePath } : {}),
 				directory: item.id,
 				files: candidate.files.map((file) => ({ name: file.name, size: file.size })),
 				id: item.id,
@@ -573,6 +598,7 @@ function importedMembers(
 
 export class LocalDictionaryAdministrationModule implements LocalDictionaryAdministration {
 	private degraded = false;
+	private readonly lifetime = new AbortController();
 	private queue: Promise<void> = Promise.resolve();
 	private snapshot: LocalDictionarySnapshot;
 	private readonly packageListeners = new Set<PackageInspectionListener>();
@@ -600,9 +626,8 @@ export class LocalDictionaryAdministrationModule implements LocalDictionaryAdmin
 		);
 	}
 
-	/** A settings-surface lease; each fresh opening rechecks synced mobile files. */
+	/** A settings-surface lease; each fresh opening rechecks disk availability. */
 	watchCompiledPackages(listener: () => void): () => void {
-		if (!this.packageInspection) return () => undefined;
 		const first = this.packageListeners.size === 0;
 		const lease: PackageInspectionListener = { notify: listener };
 		this.packageListeners.add(lease);
@@ -632,19 +657,62 @@ export class LocalDictionaryAdministrationModule implements LocalDictionaryAdmin
 		files: readonly File[],
 		onProgress?: LocalDictionaryImportProgressListener,
 		signal?: AbortSignal,
+		storagePath?: string,
 	): Promise<LocalDictionaryImportResult> {
-		return this.enqueue(async () => this.importNow(files, onProgress, signal));
+		return this.write(async () =>
+			this.importNow(
+				files,
+				onProgress,
+				signal ? AbortSignal.any([this.lifetime.signal, signal]) : this.lifetime.signal,
+				storagePath,
+			),
+		);
 	}
 
-	remove(dictionaryId: string): Promise<LocalDictionaryRemoveResult> {
-		return this.enqueue(async () => this.removeNow(dictionaryId));
+	remove(
+		dictionaryId: string,
+		mode: "forget" | "delete" = "delete",
+	): Promise<LocalDictionaryRemoveResult> {
+		return this.write(async () => this.removeNow(dictionaryId, mode));
 	}
 
 	rename(dictionaryId: string, name: string): Promise<LocalDictionaryRenameResult> {
-		return this.enqueue(async () => this.renameNow(dictionaryId, name));
+		return this.write(async () => this.renameNow(dictionaryId, name));
+	}
+
+	relink(id: string, storagePath: string): Promise<boolean> {
+		return this.write(async () => {
+			const item = this.settings
+				.getLocalDictionaryAdministrationState()
+				.localDictionaries.find((entry) => entry.id === id);
+			if (!item?.storagePath || this.degraded) return false;
+			await verifyDesktopPackage(item, storagePath);
+			const saved = await persistCatalog(this.settings, (draft) => {
+				const found = draft.localDictionaries.find((entry) => entry.id === id);
+				if (!found) throw new Error("Missing dictionary");
+				found.storagePath = storagePath;
+			});
+			if (saved) {
+				this.packageStatus.delete(id);
+				this.commitSnapshot();
+				this.reconcilePackageInspections();
+			}
+			return saved;
+		});
+	}
+
+	private write<T>(operation: () => Promise<T>): Promise<T> {
+		return this.enqueue(() => {
+			const run = async () => {
+				this.lifetime.signal.throwIfAborted();
+				return operation();
+			};
+			return this.settings.withCatalogLock?.(run) ?? run();
+		});
 	}
 
 	cancelActiveOperations(): void {
+		this.lifetime.abort();
 		this.storage.cancelActive();
 		this.packageStatus.clear();
 		this.packageListeners.clear();
@@ -661,20 +729,31 @@ export class LocalDictionaryAdministrationModule implements LocalDictionaryAdmin
 	}
 
 	private reconcilePackageInspections(force = false, notify = true): void {
-		if (!this.packageInspection || this.packageListeners.size === 0) return;
+		if (this.packageListeners.size === 0) return;
 		const eligible = new Set<string>();
 		let changed = false;
 		for (const dictionary of this.snapshot) {
 			if (!dictionary.compiled || dictionary.requiresReimport) continue;
 			eligible.add(dictionary.id);
-			const identity = compiledIdentity(dictionary.compiled);
+			const location = dictionary.storagePath
+				? {
+						adapter: desktopPackageFiles(dictionary.storagePath, dictionary.id),
+						dictionaryRoot: dictionary.id,
+					}
+				: this.packageInspection
+					? {
+							adapter: this.packageInspection.adapter,
+							dictionaryRoot: `${this.packageInspection.dictionaryRoot}/${dictionary.id}`,
+						}
+					: null;
+			if (!location) continue;
+			const identity = compiledPackageIdentity(dictionary);
 			if (!force && this.packageStatus.get(dictionary.id)?.identity === identity) continue;
 			const entry: PackageInspectionEntry = { identity, status: "checking" };
 			this.packageStatus.set(dictionary.id, entry);
 			changed = true;
 			void inspectCompiledPackage({
-				adapter: this.packageInspection.adapter,
-				dictionaryRoot: `${this.packageInspection.dictionaryRoot}/${dictionary.id}`,
+				...location,
 				expected: dictionary.compiled,
 			})
 				.then((status) => this.completePackageInspection(dictionary.id, entry, status))
@@ -751,6 +830,7 @@ export class LocalDictionaryAdministrationModule implements LocalDictionaryAdmin
 		files: readonly File[],
 		onProgress?: LocalDictionaryImportProgressListener,
 		signal?: AbortSignal,
+		storagePath?: string,
 	): Promise<LocalDictionaryImportResult> {
 		if (this.degraded) return this.failure("recovery-incomplete", "incomplete");
 		if (files.length === 0) return this.failure("invalid-selection");
@@ -768,7 +848,12 @@ export class LocalDictionaryAdministrationModule implements LocalDictionaryAdmin
 			if (!imports) return this.failure("storage-failed");
 			try {
 				// oxlint-disable-next-line no-await-in-loop -- a collision requires fresh stable IDs.
-				transaction = await this.storage.stageImport(imports, onProgress, signal);
+				transaction = await this.storage.stageImport(
+					imports,
+					onProgress,
+					signal,
+					storagePath ? { storagePath, installed: before.localDictionaries } : undefined,
+				);
 				break;
 			} catch (error) {
 				if (error instanceof CompiledPackageError && error.code === "collision") continue;
@@ -777,8 +862,19 @@ export class LocalDictionaryAdministrationModule implements LocalDictionaryAdmin
 		}
 		if (!imports || !transaction) return this.failure("storage-failed");
 
-		const imported = importedMembers(candidates, imports, transaction.packages);
-		if (!imported || imported.length !== candidates.length) {
+		const imported = importedMembers(candidates, imports, transaction.packages, storagePath);
+		const reused = transaction.packages.flatMap((item) =>
+			item.reusedId ? [item.reusedId] : [],
+		);
+		const reusedIds = new Set(reused);
+		const known = new Set(
+			[...before.localDictionaries, ...(imported ?? [])].map((item) => item.id),
+		);
+		if (
+			!imported ||
+			imported.length + reused.length !== candidates.length ||
+			reused.some((id) => !known.has(id))
+		) {
 			try {
 				await transaction.rollback();
 			} catch {
@@ -790,7 +886,7 @@ export class LocalDictionaryAdministrationModule implements LocalDictionaryAdmin
 
 		const transactionError = await commitCatalogTransaction(
 			this.settings,
-			{ type: "import", dictionaries: imported },
+			{ type: "import", dictionaries: imported, reusedIds },
 			transaction,
 		);
 		if (transactionError) {
@@ -802,12 +898,16 @@ export class LocalDictionaryAdministrationModule implements LocalDictionaryAdmin
 		const importedIds = new Set(imported.map((dictionary) => dictionary.id));
 		return {
 			imported: snapshot.filter((dictionary) => importedIds.has(dictionary.id)),
+			reused: snapshot.filter((item) => reusedIds.has(item.id)),
 			ok: true,
 			snapshot,
 		};
 	}
 
-	private async removeNow(dictionaryId: string): Promise<LocalDictionaryRemoveResult> {
+	private async removeNow(
+		dictionaryId: string,
+		mode: "forget" | "delete",
+	): Promise<LocalDictionaryRemoveResult> {
 		if (this.degraded) return this.failure("recovery-incomplete", "incomplete");
 		const before = this.settings.getLocalDictionaryAdministrationState();
 		const dictionary = before.localDictionaries.find(
@@ -817,7 +917,10 @@ export class LocalDictionaryAdministrationModule implements LocalDictionaryAdmin
 
 		let removal: LocalDictionaryRemoval;
 		try {
-			removal = await this.storage.stageRemoval(dictionaryId);
+			removal =
+				mode === "forget"
+					? { commit: async () => undefined, rollback: async () => undefined }
+					: await this.storage.stageRemoval(dictionaryId, dictionary);
 		} catch (error) {
 			return this.storageFailureResult(error);
 		}
@@ -849,7 +952,7 @@ export class LocalDictionaryAdministrationModule implements LocalDictionaryAdmin
 		if (!current) return this.failure("not-found");
 		if (current.name === nextName) return { ok: true, snapshot: this.list() };
 
-		const saved = await this.settings.updateDictionarySettings((draft) => {
+		const saved = await persistCatalog(this.settings, (draft) => {
 			const dictionary = draft.localDictionaries.find((item) => item.id === dictionaryId);
 			if (dictionary) dictionary.name = nextName;
 			const source = draft.sources.find(

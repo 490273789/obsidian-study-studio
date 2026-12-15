@@ -1,5 +1,5 @@
 import type { DataAdapter } from "obsidian";
-import type { CompiledDictionarySettings } from "../types";
+import type { CompiledDictionarySettings, LocalDictionarySettings } from "../types";
 import type { CompiledDictionaryMetadata, DictionaryCompileRequest } from "./internal";
 
 declare const compiledPackageQueryPlanBrand: unique symbol;
@@ -69,6 +69,8 @@ export interface LocalDictionaryImportPlan {
 }
 
 export interface LocalDictionaryStagedPackage {
+	readonly reusedId?: string;
+	readonly contentFingerprint?: string;
 	readonly compiled: CompiledDictionarySettings;
 	readonly id: string;
 }
@@ -111,24 +113,28 @@ export interface CompiledPackageStorage {
 		imports: readonly LocalDictionaryImportPlan[],
 		onProgress?: CompiledPackageProgressListener,
 		signal?: AbortSignal,
+		destination?: { storagePath: string; installed: readonly LocalDictionarySettings[] },
 	): Promise<LocalDictionaryImportTransaction>;
-	stageRemoval(dictionaryId: string): Promise<LocalDictionaryRemoval>;
+	stageRemoval(
+		dictionaryId: string,
+		installed?: LocalDictionarySettings,
+	): Promise<LocalDictionaryRemoval>;
 }
 
 export interface CompiledPackageStorageOptions {
-	readonly resolveRootPath: () => string | null;
+	readonly resolveRootPath?: () => string | null;
 	readonly compiler?: CompiledPackageCompiler;
 }
 
 export interface OpenCompiledPackageRequest {
-	readonly adapter: DataAdapter;
+	readonly adapter: Pick<DataAdapter, "stat" | "readBinary">;
 	readonly cacheBytes: number;
 	readonly dictionaryRoot: string;
 	readonly expected: Readonly<CompiledDictionarySettings>;
 }
 
 export interface InspectCompiledPackageRequest {
-	readonly adapter: DataAdapter;
+	readonly adapter: Pick<DataAdapter, "stat" | "readBinary">;
 	readonly dictionaryRoot: string;
 	readonly expected: Readonly<CompiledDictionarySettings>;
 }

@@ -312,8 +312,8 @@ describe("favorite words AI settings", () => {
 });
 
 describe("local dictionary settings", () => {
-	it("renders mobile package status in the current language", () => {
-		spies.platform.isDesktopApp = false;
+	it("shows the desktop location, offline state and relink action in both languages", () => {
+		spies.platform.isDesktopApp = true;
 		const sample: LocalDictionaryListItem = {
 			compiled: {
 				engineVersion: "2.0.6",
@@ -327,6 +327,7 @@ describe("local dictionary settings", () => {
 				totalBytes: 1024,
 			},
 			compiledSyncStatus: "checking",
+			storagePath: "/external/books",
 			files: [],
 			id: "sample",
 			name: "Sample",
@@ -342,11 +343,20 @@ describe("local dictionary settings", () => {
 				.snapshot.groups.flatMap((group) => group.rows)
 				.find((row) => row.name === "Sample")?.description;
 		};
+		expect(description("zh")).toContain("/external/books");
 		expect(description("zh")).toContain(dictionaryStrings("zh").compiledChecking);
 		expect(description("en")).toContain(dictionaryStrings("en").compiledChecking);
 		setLocalDictionaries([{ ...sample, compiledSyncStatus: "incomplete" }]);
 		expect(description("zh")).toContain(dictionaryStrings("zh").compiledIncomplete);
 		expect(description("en")).toContain(dictionaryStrings("en").compiledIncomplete);
+		const row = editor
+			.presentation()
+			.snapshot.groups.flatMap((group) => group.rows)
+			.find((item) => item.name === "Sample");
+		expect(row?.controls).toContainEqual(expect.objectContaining({ label: "Relink" }));
+		expect(row?.controls).toContainEqual(
+			expect.objectContaining({ label: dictionaryStrings("en").forget }),
+		);
 	});
 
 	it("offers rename and delete actions and collapses more than three local dictionaries", async () => {
@@ -384,7 +394,13 @@ describe("local dictionary settings", () => {
 		if (renameBtn?.kind !== "button" || removeBtn?.kind !== "button")
 			throw new Error("Expected rename and delete buttons");
 		expect(renameBtn.label).toBe(dictionaryStrings("zh").localRename);
-		expect(removeBtn.label).toBe(dictionaryStrings("zh").localDelete);
+		expect(removeBtn.label).toBe(dictionaryStrings("zh").forget);
+		const readyRow = expandedPres.snapshot.groups
+			.flatMap((group) => group.rows)
+			.find((item) => item.name === "Dict 2");
+		expect(readyRow?.controls).toContainEqual(
+			expect.objectContaining({ label: dictionaryStrings("zh").localDelete }),
+		);
 
 		spies.promptRename.mockResolvedValueOnce("Renamed dictionary");
 		await expandedPres.invoke({ action: renameBtn.action, value: undefined });

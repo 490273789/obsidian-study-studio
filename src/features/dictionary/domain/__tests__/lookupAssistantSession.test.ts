@@ -207,26 +207,33 @@ describe("LookupAssistantSession", () => {
 		session.dispose();
 	});
 
-	it("reports hasSources false and skips query creation when no sources remain", () => {
-		const createQuerySession = vi.fn();
-		const session = new LookupAssistantSession({
-			initialWord: "hello",
-			availableSources: [{ id: "youdao" }],
-			selectedDictionaries: ["missing"],
-			createQuerySession,
-		});
+	it.each([
+		{ selectedDictionaries: ["missing"], selectionRequired: false },
+		{ selectedDictionaries: [], selectionRequired: true },
+	])(
+		"skips query creation when no selected sources remain ($selectionRequired)",
+		({ selectedDictionaries, selectionRequired }) => {
+			const createQuerySession = vi.fn();
+			const session = new LookupAssistantSession({
+				initialWord: "hello",
+				availableSources: [{ id: "youdao" }],
+				selectedDictionaries,
+				selectionRequired,
+				createQuerySession,
+			});
 
-		const cleanup = session.mount();
-		expect(session.getSnapshot()).toMatchObject({
-			displayedWord: "hello",
-			activeSourceIds: [],
-			hasSources: false,
-			query: null,
-			activeSource: null,
-		});
-		expect(session.lookup("world")).toBe("world");
-		expect(createQuerySession).not.toHaveBeenCalled();
-		cleanup();
-		session.dispose();
-	});
+			const cleanup = session.mount();
+			expect(session.getSnapshot()).toMatchObject({
+				displayedWord: "hello",
+				activeSourceIds: [],
+				hasSources: false,
+				query: null,
+				activeSource: null,
+			});
+			expect(session.lookup("world")).toBe("world");
+			expect(createQuerySession).not.toHaveBeenCalled();
+			cleanup();
+			session.dispose();
+		},
+	);
 });

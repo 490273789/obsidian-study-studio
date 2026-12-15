@@ -11,6 +11,11 @@ import {
 	type CompiledDictionaryMetadata,
 	type DictionaryCompileRequest,
 } from "../compiled-package/internal";
+import { LocalDictionarySandboxStorage } from "../sandbox-storage";
+import { LocalDictionaryAdministrationModule } from "../local-administration";
+import { DEFAULT_DICTIONARY_SETTINGS } from "../configuration";
+import { desktopPackageFiles, verifyDesktopPackage } from "../compiled-package/desktop";
+import { openCompiledPackage } from "../compiled-package/reader";
 import { createCompiledPackageStorage } from "../compiled-package/storage";
 import {
 	CompiledPackageError,
@@ -19,6 +24,7 @@ import {
 	type LocalDictionaryImportPlan,
 } from "../compiled-package/types";
 
+vi.mock("obsidian", () => ({ normalizePath: (value: string) => value }));
 vi.mock("../dictionary.worker?worker&inline", () => ({ default: class {} }));
 
 const faultHooks = vi.hoisted(() => ({
@@ -402,4 +408,211 @@ describe("compiled package storage", () => {
 			warn.mockRestore();
 		}
 	});
+});
+
+it("uses an external destination and reuses identical sources across folders before compiling", async () => {
+	const first = await makeTempRoot();
+	const second = await makeTempRoot();
+	await mkdir(first);
+	await mkdir(second);
+	const onCompile = vi.fn();
+	const storage = createCompiledPackageStorage({
+		resolveRootPath: () => first,
+		compiler: createValidCompiler({ onCompile }),
+	});
+	const plan = sourcePlan("sample-12345678");
+	const tx = await storage.stageImport([plan], undefined, undefined, {
+		storagePath: first,
+		installed: [],
+	});
+	await tx.commit();
+	const installed = [
+		{
+			id: plan.id,
+			compiled: tx.packages[0]!.compiled,
+			contentFingerprint: tx.packages[0]!.contentFingerprint,
+			storagePath: first,
+			name: "Sample",
+			directory: plan.id,
+			files: [],
+		},
+	];
+	const repeated = await storage.stageImport(
+		[{ ...plan, id: "sample-87654321" }],
+		undefined,
+		undefined,
+		{ storagePath: second, installed },
+	);
+	await repeated.commit();
+	expect(onCompile).toHaveBeenCalledTimes(1);
+	expect(repeated.packages[0]?.reusedId).toBe(plan.id);
+	expect(await readdir(second)).toEqual([]);
+	const renamed = await storage.stageImport(
+		[sourcePlan("renamed-12345678")],
+		undefined,
+		undefined,
+		{ storagePath: second, installed },
+	);
+	expect(renamed.packages[0]?.reusedId).toBe(plan.id);
+	await renamed.commit();
+	expect(onCompile).toHaveBeenCalledTimes(1);
+	const changed = await storage.stageImport(
+		[
+			{
+				id: "sample-99999999",
+				files: [new File([new Uint8Array(2048).fill(66)], plan.files[0]!.name)],
+				format: "mdict",
+			},
+		],
+		undefined,
+		undefined,
+		{ storagePath: second, installed },
+	);
+	expect(changed.packages[0]?.reusedId).toBeUndefined();
+	expect(onCompile).toHaveBeenCalledTimes(2);
+	await changed.commit();
+	const reader = await openCompiledPackage({
+		adapter: desktopPackageFiles(first, plan.id),
+		dictionaryRoot: plan.id,
+		cacheBytes: 4096,
+		expected: installed[0]!.compiled,
+	});
+	expect(new TextDecoder().decode(await reader.readFile("blocks/chunk-0.bin"))).toBe(
+		"record-block-data",
+	);
+	reader.close();
+	await expect(verifyDesktopPackage(installed[0]!, second)).rejects.toThrow();
+	await expect(
+		desktopPackageFiles(first, plan.id).readBinary(plan.id + "/compiled-v2/../../outside"),
+	).rejects.toThrow();
+});
+
+it("does not remove unrelated files inside a managed package or sibling folders resembling cleanup work", async () => {
+	const parent = await makeTempRoot();
+	await mkdir(parent);
+	const storage = createCompiledPackageStorage({
+		resolveRootPath: () => null,
+		compiler: createValidCompiler(),
+	});
+	const plan = sourcePlan("sample-12345678");
+	const tx = await storage.stageImport([plan], undefined, undefined, {
+		storagePath: parent,
+		installed: [],
+	});
+	await tx.commit();
+	const installed = {
+		id: plan.id,
+		compiled: tx.packages[0]!.compiled,
+		storagePath: parent,
+		name: "Sample",
+		directory: plan.id,
+		files: [],
+	};
+	const root = join(parent, "Study Studio Dictionaries");
+	const unrelated = join(root, ".removed-test-1234abcd");
+	await mkdir(unrelated);
+	await writeFile(join(unrelated, "original.mdx"), "source");
+	const extra = join(root, plan.id, "original.mdx");
+	await writeFile(extra, "keep");
+	await expect(storage.stageRemoval(plan.id, installed)).rejects.toMatchObject({
+		code: "storage-failed",
+	});
+	expect(await readFile(extra, "utf8")).toBe("keep");
+	await rm(extra);
+	await (await storage.stageRemoval(plan.id, installed)).commit();
+	expect(await readFile(join(unrelated, "original.mdx"), "utf8")).toBe("source");
+});
+
+async function installedSample() {
+	const parent = await makeTempRoot();
+	await mkdir(parent);
+	const storage = createCompiledPackageStorage({ compiler: createValidCompiler() });
+	const plan = sourcePlan("sample-12345678");
+	const tx = await storage.stageImport([plan], undefined, undefined, {
+		storagePath: parent,
+		installed: [],
+	});
+	await tx.commit();
+	const item = {
+		id: plan.id,
+		name: "Sample",
+		files: [],
+		directory: plan.id,
+		storagePath: parent,
+		compiled: tx.packages[0]!.compiled,
+		contentFingerprint: tx.packages[0]!.contentFingerprint,
+	};
+	return { parent, storage, plan, item };
+}
+
+it.each(["missing", "truncated"])(
+	"rejects reuse and relink with a %s block despite a matching manifest",
+	async (damage) => {
+		const { parent, storage, plan, item } = await installedSample();
+		const block = join(
+			parent,
+			"Study Studio Dictionaries",
+			plan.id,
+			"compiled-v2",
+			"blocks",
+			"chunk-0.bin",
+		);
+		if (damage === "missing") await rm(block);
+		else await writeFile(block, "bad");
+		await expect(
+			storage.stageImport([{ ...plan, id: "other-12345678" }], undefined, undefined, {
+				storagePath: parent,
+				installed: [item],
+			}),
+		).rejects.toMatchObject({ code: "corrupt" });
+		const original = { ...item, storagePath: "/original" };
+		const settings = { ...DEFAULT_DICTIONARY_SETTINGS, localDictionaries: [original] };
+		const save = vi.fn(async () => true);
+		const admin = new LocalDictionaryAdministrationModule(
+			{
+				getDictionarySettings: () => settings,
+				getLocalDictionaryAdministrationState: () => settings,
+				updateDictionarySettings: save,
+			},
+			storage,
+		);
+		await expect(admin.relink(plan.id, parent)).rejects.toMatchObject({ code: "corrupt" });
+		expect(save).not.toHaveBeenCalled();
+		expect(admin.list()[0]?.storagePath).toBe("/original");
+	},
+);
+
+it("recompiles matching sources from a previous engine without deleting the incompatible folder", async () => {
+	const { parent, storage, plan, item } = await installedSample();
+	const old = { ...item, compiled: { ...item.compiled, engineVersion: "2.0.5" } };
+	const tx = await storage.stageImport(
+		[{ ...plan, id: "replacement-12345678" }],
+		undefined,
+		undefined,
+		{ storagePath: parent, installed: [old] },
+	);
+	expect(tx.packages[0]?.reusedId).toBeUndefined();
+	expect(tx.packages[0]?.compiled.engineVersion).toBe(DICTIONARY_ENGINE_VERSION);
+	await tx.commit();
+	expect(await readdir(join(parent, "Study Studio Dictionaries"))).toContain(plan.id);
+});
+
+it("merges sandbox mutations across two vaults sharing the same package", async () => {
+	const { parent, item } = await installedSample();
+	const open = () =>
+		new LocalDictionarySandboxStorage(desktopPackageFiles(parent, item.id), item.id);
+	const a = open(),
+		b = open();
+	await Promise.all([a.snapshot(), b.snapshot()]);
+	await Promise.all([
+		a.update({ operation: "set", key: "theme", value: "dark" }),
+		b.update({ operation: "set", key: "layout", value: "compact" }),
+	]);
+	expect(await open().snapshot()).toEqual({ theme: "dark", layout: "compact" });
+	await a.update({ operation: "remove", key: "theme" });
+	expect(await b.snapshot()).toEqual({ layout: "compact" });
+	await b.update({ operation: "clear" });
+	expect(await a.snapshot()).toEqual({});
+	a.close();
+	b.close();
 });
