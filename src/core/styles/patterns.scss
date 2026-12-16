@@ -103,7 +103,7 @@
 	width: var(--meter-width);
 	height: var(--meter-height);
 	border-radius: var(--fc-radius-pill);
-	background: color-mix(in srgb, var(--fc-text) 8%, transparent);
+	background: color-mix(in srgb, var(--fc-text) 14%, transparent);
 	overflow: hidden;
 	flex: none;
 
@@ -113,6 +113,10 @@
 		border-radius: inherit;
 		background: var(--fc-progress);
 		transition: var(--fc-transition-progress);
+
+		&[data-has-progress="true"] {
+			min-width: 4px;
+		}
 	}
 
 	&[data-tone="done"] > i {

@@ -112,25 +112,21 @@
 		}
 	}
 
-	// Solid pastel primary CTA with dark ink and crisp border in both light and dark modes.
+	// Solid pastel primary CTA with dark ink and crisp hue-matched border in both light and dark modes.
 	&:where(.flashcard-btn-primary) {
 		--fc-button-bg: var(--fc-primary-fill);
 		--fc-button-bg-hover: var(--fc-primary-hover);
 		--fc-button-bg-press: var(--fc-primary-active);
-		--fc-button-border: color-mix(in srgb, var(--fc-primary-fill) 64%, var(--fc-primary-text));
-		--fc-button-border-hover: color-mix(
-			in srgb,
-			var(--fc-primary-hover) 58%,
-			var(--fc-primary-text)
-		);
+		--fc-button-border: color-mix(in srgb, var(--fc-primary) 50%, var(--fc-primary-fill));
+		--fc-button-border-hover: color-mix(in srgb, var(--fc-primary) 68%, var(--fc-primary-fill));
 		--fc-button-text: var(--fc-primary-text);
 		--fc-button-bg-active: var(--fc-primary-hover);
 		--fc-button-bg-active-hover: var(--fc-primary-active);
 		--fc-button-border-active: var(--fc-button-border-hover);
 		--fc-button-border-active-hover: color-mix(
 			in srgb,
-			var(--fc-primary-active) 52%,
-			var(--fc-primary-text)
+			var(--fc-primary) 78%,
+			var(--fc-primary-fill)
 		);
 		--fc-button-text-active: var(--fc-primary-text);
 	}

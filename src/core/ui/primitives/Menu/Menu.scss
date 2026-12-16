@@ -6,6 +6,14 @@
 	position: relative;
 	min-width: 0;
 
+	.flashcard-menu-trigger.has-label svg:last-child {
+		transition: transform var(--fc-motion-quick) ease;
+	}
+
+	.flashcard-menu-trigger.has-label[aria-expanded="true"] svg:last-child {
+		transform: rotate(180deg);
+	}
+
 	&.is-start .flashcard-menu {
 		left: 0;
 		transform-origin: top left;
@@ -294,5 +302,9 @@
 	.flashcard-menu-spinner {
 		animation: none;
 		opacity: 0.72;
+	}
+
+	.flashcard-menu-root .flashcard-menu-trigger.has-label svg:last-child {
+		transition: none;
 	}
 }

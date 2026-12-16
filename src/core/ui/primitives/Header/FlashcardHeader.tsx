@@ -114,8 +114,8 @@ export const FlashcardHeader: React.FC<FlashcardHeaderProps> = ({
 				</div>
 			)}
 			<div className="flashcard-header-center">
-				{Icon && <Icon size={18} />}
-				<div className="flashcard-header-title-content">{title}</div>
+				{Icon && <Icon size={18} aria-hidden="true" />}
+				<h1 className="flashcard-header-title-content">{title}</h1>
 				{badge && <span className="flashcard-header-badge">{badge}</span>}
 			</div>
 			<div className="flashcard-header-right">

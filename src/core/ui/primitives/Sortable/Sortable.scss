@@ -1,3 +1,5 @@
+@use "../../../styles/mixins.scss" as *;
+
 .fc-sortable-row {
 	position: relative;
 	transition: scale var(--fc-motion-base, 180ms) var(--fc-ease-out, ease);
@@ -28,8 +30,13 @@ button.fc-sortable-handle {
 	cursor: grab;
 	touch-action: none;
 
-	&:hover,
+	&:hover {
+		background: var(--background-modifier-hover);
+		color: var(--text-normal);
+	}
+
 	&:focus-visible {
+		@include fc-focus-ring;
 		background: var(--background-modifier-hover);
 		color: var(--text-normal);
 	}

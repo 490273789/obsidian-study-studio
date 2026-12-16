@@ -59,7 +59,7 @@ describe("shared sortable adapter", () => {
 			{ sensor: MouseSensor, options: { activationConstraint: { distance: 6 } } },
 			{
 				sensor: TouchSensor,
-				options: { activationConstraint: { delay: 1000, tolerance: 5 } },
+				options: { activationConstraint: { delay: 250, tolerance: 5 } },
 			},
 			{ sensor: KeyboardSensor, options: { coordinateGetter: expect.any(Function) } },
 		]);

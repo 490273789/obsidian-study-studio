@@ -32,7 +32,7 @@ const NO_SENSORS: SensorDescriptor<SensorOptions>[] = [];
 function useSortableSensors() {
 	return useSensors(
 		useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-		useSensor(TouchSensor, { activationConstraint: { delay: 1000, tolerance: 5 } }),
+		useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
 		useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
 	);
 }

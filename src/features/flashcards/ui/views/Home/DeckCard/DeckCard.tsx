@@ -3,11 +3,15 @@ import { Platform } from "obsidian";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
+	ArrowDown,
+	ArrowUp,
 	Check,
 	FileDown,
 	FileText,
 	GripVertical,
+	Keyboard,
 	List,
+	LoaderCircle,
 	Settings,
 	TriangleAlert,
 } from "lucide-react";
@@ -28,11 +32,17 @@ interface DeckCardProps {
 	language: "zh" | "en";
 	isRecentlyDropped: boolean;
 	isMenuOpen: boolean;
+	canReorder?: boolean;
+	canMoveUp?: boolean;
+	canMoveDown?: boolean;
+	isHeroDeck?: boolean;
 	onNavigate: (destination: DeckHomeDestination, deckId: string) => void;
 	onExport: (deckId: string) => Promise<void>;
 	onOpenSourceFile: (filePath: string) => void;
 	onOpenSettings: (deckId: string) => void;
 	onMenuOpenChange: (deckId: string, open: boolean) => void;
+	onMoveUp?: (deckId: string) => void;
+	onMoveDown?: (deckId: string) => void;
 }
 
 /** One deck row: owns its drag surface, progress presentation and action menu. */
@@ -44,14 +54,21 @@ export const DeckCard = memo(function DeckCard({
 	language,
 	isRecentlyDropped,
 	isMenuOpen,
+	canReorder = true,
+	canMoveUp = false,
+	canMoveDown = false,
+	isHeroDeck = false,
 	onNavigate,
 	onExport,
 	onOpenSourceFile,
 	onOpenSettings,
 	onMenuOpenChange,
+	onMoveUp,
+	onMoveDown,
 }: DeckCardProps) {
 	const { t } = useFlashcardI18n();
 	const { state, learnedCards, progressPercent, isDone } = selectDeckCardMetrics(deck);
+	const sortableDisabled = isDone || !canReorder;
 	const handleMenuOpenChange = useCallback(
 		(open: boolean) => onMenuOpenChange(deck.id, open),
 		[deck.id, onMenuOpenChange],
@@ -64,7 +81,10 @@ export const DeckCard = memo(function DeckCard({
 		setNodeRef,
 		transform,
 		transition,
-	} = useSortable({ id: deck.id, disabled: { draggable: isDone, droppable: isDone } });
+	} = useSortable({
+		id: deck.id,
+		disabled: { draggable: sortableDisabled, droppable: sortableDisabled },
+	});
 	// Keep pickup scale in the same transform as translation: dnd-kit can then
 	// exclude it from measurements. Never inherit another slot's size ratio.
 	const cardTransform =
@@ -83,6 +103,7 @@ export const DeckCard = memo(function DeckCard({
 	const needsRepair = deck.spelling.enabled && !spellingReady;
 	const moreActionsLabel = t("home.deckActions", { deckName: deck.name });
 
+	const showReorderActions = canReorder && (Boolean(onMoveUp) || Boolean(onMoveDown));
 	const moreActions: FlashcardMenuItem[] = [
 		{
 			key: "list",
@@ -103,6 +124,25 @@ export const DeckCard = memo(function DeckCard({
 			icon: FileText,
 			onSelect: () => onOpenSourceFile(deck.filePath),
 		},
+		...(showReorderActions
+			? [
+					{
+						key: "move-up",
+						label: t("home.moveUp"),
+						icon: ArrowUp,
+						onSelect: () => onMoveUp?.(deck.id),
+						disabled: !canMoveUp,
+						separatorBefore: true,
+					},
+					{
+						key: "move-down",
+						label: t("home.moveDown"),
+						icon: ArrowDown,
+						onSelect: () => onMoveDown?.(deck.id),
+						disabled: !canMoveDown,
+					},
+				]
+			: []),
 		...(mobile
 			? []
 			: [
@@ -120,7 +160,7 @@ export const DeckCard = memo(function DeckCard({
 	];
 	return (
 		<article
-			ref={isDone ? undefined : setNodeRef}
+			ref={sortableDisabled ? undefined : setNodeRef}
 			className={cls("flashcard-deck-item", styles.deckItem, isDragging && styles.isDragging)}
 			data-deck-id={deck.id}
 			data-state={state}
@@ -130,11 +170,11 @@ export const DeckCard = memo(function DeckCard({
 			}}
 		>
 			<div className={cls("flashcard-deck-main", styles.deckMain)}>
-				{!isDone && (
+				{!sortableDisabled ? (
 					<button
 						type="button"
 						ref={setActivatorNodeRef}
-						className={cls("fc-sortable-handle fc-focus-ring", styles.deckSortHandle)}
+						className={cls("fc-sortable-handle", styles.deckSortHandle)}
 						{...attributes}
 						{...listeners}
 						aria-label={t("home.reorderDeck", { deckName: deck.name })}
@@ -142,11 +182,42 @@ export const DeckCard = memo(function DeckCard({
 					>
 						<GripVertical size={16} aria-hidden="true" />
 					</button>
+				) : (
+					<span className={styles.sortSpacer} aria-hidden="true" />
 				)}
 				<div className={cls("flashcard-deck-headline", styles.deckHeadline)}>
-					<span className={cls("flashcard-deck-name", styles.deckName)} title={deck.name}>
-						{deck.name}
-					</span>
+					<div className={styles.deckNameRow}>
+						<button
+							type="button"
+							className={cls("flashcard-deck-name", styles.deckName)}
+							onClick={() => onNavigate("study", deck.id)}
+							title={deck.name}
+						>
+							{deck.name}
+						</button>
+						{isHeroDeck && (
+							<span className={styles.heroDeckTag}>{t("home.heroBadge")}</span>
+						)}
+						{deck.spelling.enabled && spellingReady && (
+							<span
+								className={styles.spellingReady}
+								title={t("home.spellingReadyTitle")}
+							>
+								<Keyboard size={11} aria-hidden="true" />
+								{t("home.spellingReadyBadge")}
+							</span>
+						)}
+						{isExporting && (
+							<output className={styles.exportingStatus} aria-live="polite">
+								<LoaderCircle
+									size={12}
+									className="flashcard-btn-spinner"
+									aria-hidden="true"
+								/>
+								{t("home.exportingPdf")}
+							</output>
+						)}
+					</div>
 
 					{(showProgress || needsRepair) && (
 						<div className={cls("flashcard-deck-meta fc-meta", styles.deckMeta)}>
@@ -157,7 +228,12 @@ export const DeckCard = memo(function DeckCard({
 										data-tone={isDone ? "done" : undefined}
 										aria-hidden="true"
 									>
-										<i style={{ width: `${progressPercent}%` }} />
+										<i
+											style={{ width: `${progressPercent}%` }}
+											data-has-progress={
+												learnedCards > 0 ? "true" : undefined
+											}
+										/>
 									</span>
 									<span>
 										{t("home.deckLearnedProgress", {
@@ -175,10 +251,15 @@ export const DeckCard = memo(function DeckCard({
 								</>
 							)}
 							{needsRepair && (
-								<span className={styles.spellingIssue}>
+								<button
+									type="button"
+									className={styles.spellingIssue}
+									disabled={isSettingsLocked}
+									onClick={() => onOpenSettings(deck.id)}
+								>
 									<TriangleAlert size={12} aria-hidden="true" />
 									{t("home.wordLearningNeedsRepair")}
-								</span>
+								</button>
 							)}
 						</div>
 					)}
@@ -218,7 +299,7 @@ export const DeckCard = memo(function DeckCard({
 			<div className={cls("flashcard-deck-side", styles.deckSide)}>
 				<div className={cls("flashcard-deck-actions2", styles.deckActions)}>
 					<FlashcardButton
-						variant={state === "fresh" && dueCards === 0 ? "ghost" : "secondary"}
+						variant="secondary"
 						size="md"
 						className="flashcard-deck-action-study"
 						aria-label={t("home.studyDeck", {

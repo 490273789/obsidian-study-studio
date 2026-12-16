@@ -12,8 +12,11 @@ import type {
 } from "../../../../domain/decks/deckHome";
 import { restoreDailyLearningActivity } from "../../../../domain/history/dailyLearningActivity";
 import { DEFAULT_SETTINGS } from "../../../../../../core/host/settingsSlices";
+import { FlashcardInput } from "../../../../../../core/ui/primitives/Input";
+import { FlashcardMenu } from "../../../../../../core/ui/primitives/Menu";
 import { DeckList } from "../DeckList";
 import { DeckSettingsModal } from "../../DeckSettings";
+import { createHomeViewState } from "../HomeRoute";
 import { ReorderableList } from "../../../../../../core/ui/primitives/Sortable/Sortable";
 import type { SortableInteraction } from "../../../../../../core/ui/primitives/Sortable/sortableInteraction";
 
@@ -616,7 +619,7 @@ describe("deck row presentation state", () => {
 		expect(translate).toHaveBeenCalledWith("home.dueReviewCount", { count: "40" });
 	});
 
-	it("recommends a finished deck with planned reviews and shows its due cards while collapsed", () => {
+	it("recommends a finished deck with planned reviews, starts due completed group open, and lets users collapse it", () => {
 		const h = harness([
 			{ id: "new", totalCards: 10, newCards: 10 },
 			{ id: "finished", totalCards: 7, newCards: 0, dueCards: 4, dailyReviewCards: 2 },
@@ -629,6 +632,8 @@ describe("deck row presentation state", () => {
 		expect(textOf(button.props.children)).toBe("home.openStudyPlan");
 		expect(translate).toHaveBeenCalledWith("home.openDeckPlan", { deck: "finished" });
 		expect(translate).toHaveBeenCalledWith("home.dueReviewCount", { count: "5" });
+		expect(h.deckIds()).toEqual(["finished", "finished-too", "new"]);
+		h.clickTreeButton("flashcard-completed-group-toggle");
 		expect(h.deckIds()).toEqual(["new"]);
 		button.props.onClick!({ stopPropagation: vi.fn() });
 		expect(h.props.onNavigate).toHaveBeenCalledWith("study", "finished");
@@ -640,7 +645,9 @@ describe("deck row presentation state", () => {
 			{ id: "finished", totalCards: 7, newCards: 0, dueCards },
 			{ id: "started", totalCards: 10, newCards: 4 },
 		]);
-		h.clickTreeButton("flashcard-completed-group-toggle");
+		if (dueCards === 0) {
+			h.clickTreeButton("flashcard-completed-group-toggle");
+		}
 		expect(h.deckIds()).toEqual(
 			dueCards ? ["started", "finished", "fresh"] : ["started", "fresh", "finished"],
 		);
@@ -832,7 +839,7 @@ describe("deck row presentation state", () => {
 });
 
 describe("mobile header collapse", () => {
-	it("defaults to collapsed with aria-expanded false and toggles on header click", () => {
+	it("defaults to collapsed with aria-expanded false and toggles via the tools button without header onClick", () => {
 		const h = harness();
 		const getHeader = () =>
 			h.findElement(
@@ -844,19 +851,18 @@ describe("mobile header collapse", () => {
 			h.findElement(getHeader().props.badge, (element) => element.type === "button");
 
 		const initialHeader = getHeader();
+		expect(initialHeader.props.onClick).toBeUndefined();
 		expect(getToggle().props["aria-expanded"]).toBe(false);
 		expect(initialHeader.props.className).toContain("isCollapsed");
 
-		// Clicking header toggles to expanded
-		initialHeader.props.onClick!({ stopPropagation: vi.fn() });
+		getToggle().props.onClick!({ stopPropagation: vi.fn() });
 		h.render();
 
 		const expandedHeader = getHeader();
 		expect(getToggle().props["aria-expanded"]).toBe(true);
 		expect(expandedHeader.props.className).not.toContain("isCollapsed");
 
-		// Clicking again collapses
-		expandedHeader.props.onClick!({ stopPropagation: vi.fn() });
+		getToggle().props.onClick!({ stopPropagation: vi.fn() });
 		h.render();
 
 		const collapsedAgain = getHeader();
@@ -877,9 +883,7 @@ describe("mobile header collapse", () => {
 		);
 		expect(toggle.props["aria-label"]).toBe("home.expandTools");
 		expect(toggle.props["aria-controls"]).toBe(tray.props.id);
-		const stopPropagation = vi.fn();
-		toggle.props.onClick!({ stopPropagation });
-		expect(stopPropagation).toHaveBeenCalled();
+		toggle.props.onClick!({ stopPropagation: vi.fn() });
 		h.render();
 		const expandedHeader = h.findElement(
 			h.tree(),
@@ -892,25 +896,10 @@ describe("mobile header collapse", () => {
 		expect(expandedToggle.props["aria-expanded"]).toBe(true);
 		expect(expandedToggle.props["aria-label"]).toBe("home.collapseTools");
 	});
-
-	it("stops propagation when clicking the header action buttons container", () => {
-		const h = harness();
-		const header = h.findElement(
-			h.tree(),
-			(element) => element.props.className?.includes("homeHeader") === true,
-		);
-		const actions = h.findElement(
-			header.props.right,
-			(element) => element.props.className === "flashcard-header-actions",
-		);
-		const stopPropagation = vi.fn();
-		actions.props.onClick!({ stopPropagation });
-		expect(stopPropagation).toHaveBeenCalled();
-	});
 });
 
 describe("landing page feature shortcuts", () => {
-	it("renders the host's catalog projection and opens the selected feature", () => {
+	it("groups workbench shortcuts into a labeled menu and opens the selected feature", () => {
 		const h = harness();
 		const openTranslation = vi.fn();
 		const openDictionary = vi.fn();
@@ -924,13 +913,238 @@ describe("landing page feature shortcuts", () => {
 			h.tree(),
 			(element) => element.props.className?.includes("homeHeader") === true,
 		);
-		const buttons = h.findAll(
+		const menu = h.findElement(
 			header.props.right,
-			(element) => element.props["aria-label"] === "AI 翻译",
-		);
-		expect(buttons).toHaveLength(1);
-		buttons[0]!.props.onClick!({ stopPropagation: vi.fn() });
+			(element) => element.type === FlashcardMenu,
+		) as React.ReactElement<React.ComponentProps<typeof FlashcardMenu>>;
+		expect(menu.props.triggerLabel).toBe("home.workbenchTools");
+		expect(menu.props.items.map((item) => item.label)).toEqual(["AI 翻译", "英语字典"]);
+		menu.props.items[0]!.onSelect();
 		expect(openTranslation).toHaveBeenCalledTimes(1);
 		expect(openDictionary).not.toHaveBeenCalled();
+	});
+});
+
+describe("home p1 improvements", () => {
+	it("disables reordering on single-item zones and blocks cross-zone drops when uncategorized", () => {
+		const h = harness([
+			{ id: "active-one", totalCards: 10, newCards: 5, studyCount: 1 },
+			{ id: "fresh-one", totalCards: 10, newCards: 10 },
+			{ id: "fresh-two", totalCards: 10, newCards: 10 },
+		]);
+		const cards = h.findAll(h.tree(), (element) => element.props.deck !== undefined);
+		const byId = new Map(
+			cards.map((card) => [
+				card.props.deck!.id,
+				card.props as unknown as Record<string, unknown>,
+			]),
+		);
+		expect(byId.get("active-one")?.canReorder).toBe(false);
+		expect(byId.get("fresh-one")?.canReorder).toBe(true);
+		expect(byId.get("fresh-two")?.canReorder).toBe(true);
+
+		const list = h.findElement(
+			h.tree(),
+			(element) => element.type === ReorderableList,
+		) as React.ReactElement<React.ComponentProps<typeof ReorderableList>>;
+		const canDrop = list.props.canDrop!;
+		expect(canDrop("fresh-one", "fresh-two")).toBe(true);
+		expect(canDrop("fresh-one", "active-one")).toBe(false);
+	});
+
+	it("reorders decks within a zone via menu move-up and move-down actions", () => {
+		const h = harness([
+			{ id: "active-one", totalCards: 10, newCards: 5, studyCount: 1 },
+			{ id: "fresh-one", totalCards: 10, newCards: 10 },
+			{ id: "fresh-two", totalCards: 10, newCards: 10 },
+		]);
+		const freshTwo = h.findElement(
+			h.tree(),
+			(element) => element.props.deck?.id === "fresh-two",
+		);
+		(freshTwo.props as unknown as { onMoveUp: (id: string) => void }).onMoveUp("fresh-two");
+		expect(h.act).toHaveBeenCalledWith({
+			kind: "reorder",
+			deckIds: ["active-one", "fresh-two", "fresh-one"],
+		});
+	});
+
+	it("switches the hero focus deck and marks the active row with isHeroDeck", () => {
+		const h = harness([
+			{ id: "alpha", totalCards: 10, newCards: 5, dueCards: 5, studyCount: 1 },
+			{ id: "beta", totalCards: 10, newCards: 8, dueCards: 2, studyCount: 1 },
+		]);
+		const hero = h.findElement(
+			h.tree(),
+			(element) => element.props.className?.includes("flashcard-home-hero") === true,
+		);
+		const switcher = h.findElement(
+			hero,
+			(element) => element.type === FlashcardMenu,
+		) as React.ReactElement<React.ComponentProps<typeof FlashcardMenu>>;
+		expect(switcher.props.items.map((item) => item.key)).toEqual(["alpha", "beta"]);
+		switcher.props.items[1]!.onSelect();
+		h.render();
+
+		const title = h.findElement(
+			h.tree(),
+			(element) => element.props.className?.includes("resumeTitle") === true,
+		);
+		expect(textOf(title.props.children)).toBe("beta");
+		const betaCard = h.findElement(h.tree(), (element) => element.props.deck?.id === "beta");
+		expect((betaCard.props as unknown as { isHeroDeck?: boolean }).isHeroDeck).toBe(true);
+	});
+
+	it("filters decks by search query and due-only toggle when library has more than 5 decks", () => {
+		const h = harness([
+			{ id: "d1", totalCards: 10, newCards: 10, dueCards: 0 },
+			{ id: "d2", totalCards: 10, newCards: 10, dueCards: 3 },
+			{ id: "d3", totalCards: 10, newCards: 10, dueCards: 0 },
+			{ id: "d4", totalCards: 10, newCards: 10, dueCards: 0 },
+			{ id: "d5", totalCards: 10, newCards: 10, dueCards: 0 },
+			{ id: "target-deck", totalCards: 10, newCards: 10, dueCards: 2 },
+		]);
+		const searchInput = h.findElement(
+			h.tree(),
+			(element) => element.type === FlashcardInput,
+		) as React.ReactElement<{ onChange: (event: { target: { value: string } }) => void }>;
+		searchInput.props.onChange({ target: { value: "target" } });
+		h.render();
+		expect(h.deckIds()).toEqual(["target-deck"]);
+		const filteredCard = h.findElement(
+			h.tree(),
+			(element) => element.props.deck?.id === "target-deck",
+		);
+		expect((filteredCard.props as unknown as { canReorder?: boolean }).canReorder).toBe(false);
+	});
+
+	it("shows configured flashcardTags and settings button in the empty state", () => {
+		const h = harness([]);
+		h.props.flashcardTags = ["#english", "#vocab"];
+		h.render();
+		expect(translate).toHaveBeenCalledWith("home.emptyHint", { tag: "#english / #vocab" });
+		const settingsButtons = h.findAll(
+			h.tree(),
+			(element) =>
+				element.type !== "div" &&
+				textOf(element.props.children).includes("home.configureTags"),
+		);
+		expect(settingsButtons.length).toBeGreaterThan(0);
+	});
+
+	it("persists collapsed categories across Home remounts via homeViewState", () => {
+		const viewState = createHomeViewState();
+		viewState.collapsedCategories.add("Reading");
+		const h = harness([
+			{ id: "first", totalCards: 2, newCards: 2 },
+			{ id: "second", totalCards: 2, newCards: 2 },
+		]);
+		const [first, second] = h.props.snapshot.decks;
+		h.props.homeViewState = viewState;
+		h.props.snapshot = {
+			...h.props.snapshot,
+			categories: [
+				{ name: "Reading", decks: [first!] },
+				{ name: "Speaking", decks: [second!] },
+			],
+		};
+		// Re-run with fresh hook state to simulate remounting DeckList.
+		hooks.cursor = 0;
+		hooks.state = [];
+		h.render();
+		expect(h.deckIds()).toEqual(["second"]);
+	});
+
+	it("sets tabIndex -1 on root, omits uncategorized hero badge, and nests zone headings as h4 when categorized", () => {
+		const h = harness([
+			{ id: "first", totalCards: 2, newCards: 2 },
+			{ id: "second", totalCards: 2, newCards: 2 },
+		]);
+		const [first, second] = h.props.snapshot.decks;
+		h.props.snapshot = {
+			...h.props.snapshot,
+			categories: [
+				{ name: "", decks: [first!] },
+				{ name: "Reading", decks: [second!] },
+			],
+		};
+		h.render();
+		const root = h.findElement(
+			h.tree(),
+			(element) => element.props.className?.includes("flashcard-home") === true,
+		) as React.ReactElement<{ tabIndex?: number }>;
+		expect(root.props.tabIndex).toBe(-1);
+		expect(
+			h.findAll(
+				h.tree(),
+				(element) => element.props.className?.includes("heroCategory") === true,
+			),
+		).toHaveLength(0);
+		expect(h.findAll(h.tree(), (element) => element.type === "h4").length).toBeGreaterThan(0);
+	});
+
+	it("uses neutral chip for due-only filter, announces filter count, and omits challenge when empty", () => {
+		const h = harness([
+			{ id: "due-deck", totalCards: 10, newCards: 10, dueCards: 2 },
+			{ id: "calm-deck", totalCards: 10, newCards: 10, dueCards: 0 },
+		]);
+		const dueBtn = h.findElement(
+			h.tree(),
+			(element) => element.props.className?.includes("dueFilterBtn") === true,
+		) as React.ReactElement<{ variant?: string; onClick?: () => void }>;
+		expect(dueBtn.props.variant).toBe("neutral");
+		dueBtn.props.onClick!();
+		h.render();
+		expect(h.deckIds()).toEqual(["due-deck"]);
+		expect(translate).toHaveBeenCalledWith("home.filterMatchCount", {
+			shown: "1",
+			total: "2",
+		});
+
+		const empty = harness([]);
+		empty.props.onOpenChallenge = vi.fn();
+		empty.render();
+		expect(
+			empty.findAll(empty.tree(), (element) =>
+				textOf(element.props.children).includes("challenge.title"),
+			),
+		).toHaveLength(0);
+	});
+
+	it("renders visible refresh banner, resume challenge label, and celebratory all-done next step", () => {
+		const h = harness([{ id: "done-deck", totalCards: 5, newCards: 0, studyCount: 1 }]);
+		h.props.onOpenChallenge = vi.fn();
+		h.props.snapshot = {
+			...h.props.snapshot,
+			totals: { ...h.props.snapshot.totals, newCards: 0 },
+			mutation: { kind: "refreshing" },
+			challenge: {
+				savedRoundId: "r1",
+				eligibleCount: 5,
+				lastMode: "random",
+				round: {
+					id: "r1",
+					mode: "random",
+					completedLevelCount: 2,
+					totalLevels: 5,
+					completedCardCount: 10,
+					totalCards: 25,
+				},
+			},
+		};
+		h.render();
+		expect(
+			h.findAll(
+				h.tree(),
+				(element) => element.props.className?.includes("refreshBanner") === true,
+			),
+		).toHaveLength(1);
+		expect(textOf(h.tree())).toContain("home.resumeChallenge");
+		expect(
+			h.findAll(
+				h.tree(),
+				(element) => element.props.className?.includes("allDoneAction") === true,
+			),
+		).toHaveLength(1);
 	});
 });

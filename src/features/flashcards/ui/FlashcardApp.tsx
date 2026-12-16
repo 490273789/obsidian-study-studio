@@ -21,6 +21,7 @@ import { ModalProvider } from "../../../core/ui/primitives/Modal";
 import { createAnswerPresentationTransition } from "./answerPresentationTransition";
 import { FlashcardShell } from "./flashcardShell";
 import { resolvePage, type FlashcardPageContext } from "./routes";
+import { createHomeViewState, type HomeViewState } from "./views/Home/HomeRoute";
 import { InputVisibilityProvider } from "./hooks/useSessionInputVisibility";
 import { CardPresentationProvider } from "./presentation/context";
 import styles from "./FlashcardApp.module.scss";
@@ -49,6 +50,15 @@ export const FlashcardApp: React.FC<FlashcardAppProps> = ({
 	onOpenSettings,
 }) => {
 	const deckHomeOwnerId = useId();
+	const homeViewStateStore = useMemo(() => {
+		let state = createHomeViewState();
+		return {
+			get: () => state,
+			update: (patch: Partial<HomeViewState>) => {
+				state = { ...state, ...patch };
+			},
+		};
+	}, []);
 	const t = useMemo(() => createTranslator(settings.language), [settings.language]);
 
 	const shell = useMemo(
@@ -142,6 +152,9 @@ export const FlashcardApp: React.FC<FlashcardAppProps> = ({
 		deckHome,
 		deckHomeOwnerId,
 		shortcuts,
+		flashcardTags: settings.flashcardTags,
+		homeViewState: homeViewStateStore.get(),
+		onHomeViewStateChange: homeViewStateStore.update,
 		wordLearningDecks: settings.wordLearningDecks,
 		answerPresentation: {
 			transition: answerPresentationTransition,

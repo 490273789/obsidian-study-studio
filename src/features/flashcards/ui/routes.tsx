@@ -27,7 +27,7 @@ import type {
 import type { FlashcardShell } from "./flashcardShell";
 import { ChallengeSetupModal, ChallengeSummary, ChallengeView } from "./views/Challenge";
 import { CardView } from "./views/Card";
-import { DeckHomeSnapshotRoute, HomeRoute } from "./views/Home/HomeRoute";
+import { DeckHomeSnapshotRoute, HomeRoute, type HomeViewState } from "./views/Home/HomeRoute";
 import { PracticeSetup, PracticeSummary, PracticeView } from "./views/Practice";
 import { SpellingSummary, SpellingView } from "./views/Spelling";
 import { StatsView } from "./views/Stats";
@@ -161,6 +161,9 @@ export interface FlashcardPageContext {
 	readonly deckHome: DeckHome;
 	readonly deckHomeOwnerId: string;
 	readonly shortcuts: readonly WorkbenchFeatureShortcut[];
+	readonly flashcardTags?: readonly string[];
+	readonly homeViewState?: HomeViewState;
+	readonly onHomeViewStateChange?: (patch: Partial<HomeViewState>) => void;
 	readonly wordLearningDecks: Readonly<Record<string, boolean>>;
 	readonly answerPresentation: {
 		readonly transition: AnswerPresentationTransition;
@@ -496,6 +499,9 @@ function renderHome(context: FlashcardPageContext): React.ReactNode {
 			onOpenAddCard={() => context.shell.openCreateCard()}
 			onOpenChallenge={() => context.shell.show(challengeSetup())}
 			shortcuts={context.shortcuts}
+			homeViewState={context.homeViewState}
+			onHomeViewStateChange={context.onHomeViewStateChange}
+			flashcardTags={context.flashcardTags}
 		/>
 	);
 }

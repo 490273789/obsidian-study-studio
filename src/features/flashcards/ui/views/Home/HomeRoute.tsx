@@ -7,6 +7,30 @@ import type {
 import type { WorkbenchFeatureShortcut } from "../../../../../core/host/workbench";
 import { DeckList } from "./DeckList";
 
+export interface HomeViewState {
+	collapsedCategories: Set<string>;
+	completedOverrides: Map<string, boolean>;
+	footprintOpen: boolean;
+	footprintExpanded: boolean;
+	focusedDeckId: string | null;
+	searchQuery: string;
+	dueOnly: boolean;
+	scrollTop: number;
+}
+
+export function createHomeViewState(): HomeViewState {
+	return {
+		collapsedCategories: new Set(),
+		completedOverrides: new Map(),
+		footprintOpen: false,
+		footprintExpanded: false,
+		focusedDeckId: null,
+		searchQuery: "",
+		dueOnly: false,
+		scrollTop: 0,
+	};
+}
+
 interface HomeRouteProps {
 	home: DeckHome;
 	ownerId: string;
@@ -18,6 +42,9 @@ interface HomeRouteProps {
 	onOpenAddCard: () => void;
 	onOpenChallenge?: () => void;
 	shortcuts: readonly WorkbenchFeatureShortcut[];
+	homeViewState?: HomeViewState;
+	onHomeViewStateChange?: (patch: Partial<HomeViewState>) => void;
+	flashcardTags?: readonly string[];
 }
 
 /**
@@ -42,6 +69,9 @@ export const HomeRoute = React.memo(function HomeRoute({ home, ...props }: HomeR
 			onOpenAddCard={props.onOpenAddCard}
 			onOpenChallenge={props.onOpenChallenge}
 			shortcuts={props.shortcuts}
+			homeViewState={props.homeViewState}
+			onHomeViewStateChange={props.onHomeViewStateChange}
+			flashcardTags={props.flashcardTags}
 		/>
 	);
 });

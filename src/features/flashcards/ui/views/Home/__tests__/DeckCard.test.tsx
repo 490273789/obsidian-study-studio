@@ -273,4 +273,138 @@ describe("DeckCard sort handle", () => {
 			disabled: { draggable: true, droppable: true },
 		});
 	});
+
+	it("hides the sort handle and disables sortable when canReorder is false", () => {
+		const deck = makeDeck(4);
+		const calls = handlers();
+		const element = (
+			DeckCard as unknown as {
+				type: (props: React.ComponentProps<typeof DeckCard>) => React.ReactElement;
+			}
+		).type({
+			deck,
+			isSettingsLocked: false,
+			isExporting: false,
+			isExportBusy: false,
+			language: "en",
+			isRecentlyDropped: false,
+			isMenuOpen: false,
+			canReorder: false,
+			onNavigate: calls.onNavigate as never,
+			onExport: calls.onExport as never,
+			onOpenSourceFile: calls.onOpenSourceFile as never,
+			onOpenSettings: calls.onOpenSettings as never,
+			onMenuOpenChange: calls.onMenuOpenChange as never,
+		}) as Element;
+		expect(findAll(element, (el) => el.props.onKeyDown === sort.activate)).toHaveLength(0);
+		expect(
+			findAll(element, (el) => el.props.className?.includes("sortSpacer") === true),
+		).toHaveLength(1);
+		expect(sort.useSortable).toHaveBeenCalledWith({
+			id: deck.id,
+			disabled: { draggable: true, droppable: true },
+		});
+	});
+
+	it("renders move-up, move-down, hero tag, clickable title, spelling cues, and inline exporting status", () => {
+		const freshDeck: DeckHomeDeckSnapshot = {
+			...makeDeck(10),
+			studyCount: 0,
+			stats: {
+				totalCards: 10,
+				newCards: 10,
+				dueCards: 0,
+				learningCards: 0,
+				reviewCards: 0,
+				relearningCards: 0,
+			},
+		};
+		const calls = handlers();
+		const onMoveUp = vi.fn();
+		const onMoveDown = vi.fn();
+		const element = (
+			DeckCard as unknown as {
+				type: (props: React.ComponentProps<typeof DeckCard>) => React.ReactElement;
+			}
+		).type({
+			deck: freshDeck,
+			isSettingsLocked: false,
+			isExporting: true,
+			isExportBusy: true,
+			language: "en",
+			isRecentlyDropped: false,
+			isMenuOpen: true,
+			canReorder: true,
+			canMoveUp: false,
+			canMoveDown: true,
+			isHeroDeck: true,
+			onNavigate: calls.onNavigate as never,
+			onExport: calls.onExport as never,
+			onOpenSourceFile: calls.onOpenSourceFile as never,
+			onOpenSettings: calls.onOpenSettings as never,
+			onMenuOpenChange: calls.onMenuOpenChange as never,
+			onMoveUp,
+			onMoveDown,
+		}) as Element;
+		const studyButton = findAll(
+			element,
+			(el) => el.props.className === "flashcard-deck-action-study",
+		)[0] as unknown as React.ReactElement<{ variant?: string }>;
+		expect(studyButton.props.variant).toBe("secondary");
+		const titleBtn = findAll(
+			element,
+			(el) => el.props.className?.includes("flashcard-deck-name") === true,
+		)[0]!;
+		expect(titleBtn.type).toBe("button");
+		titleBtn.props.onClick!({
+			target: null,
+			currentTarget: null,
+			stopPropagation: () => {},
+		});
+		expect(calls.onNavigate).toHaveBeenCalledWith("study", freshDeck.id);
+		expect(findAll(element, (el) => el.props.children === "home.heroBadge")).toHaveLength(1);
+		expect(
+			findAll(element, (el) => el.props.className?.includes("spellingReady") === true),
+		).toHaveLength(1);
+		expect(
+			findAll(element, (el) => el.props.className?.includes("exportingStatus") === true),
+		).toHaveLength(1);
+		const menu = menuOf(element);
+		expect(menu.items.map((item) => item.key)).toEqual([
+			"list",
+			"settings",
+			"source",
+			"move-up",
+			"move-down",
+			"export",
+		]);
+		expect(menu.items.find((item) => item.key === "move-up")?.disabled).toBe(true);
+		menu.items.find((item) => item.key === "move-down")?.onSelect();
+		expect(onMoveDown).toHaveBeenCalledWith(freshDeck.id);
+
+		const repairDeck: DeckHomeDeckSnapshot = {
+			...makeDeck(4),
+			spelling: {
+				enabled: true,
+				ready: false,
+				valid: false,
+				canStart: false,
+				hasStableIdentities: false,
+				issueCount: 1,
+				ignoredCardCount: 0,
+			},
+		};
+		const repairCard = renderCard(repairDeck, {}, false, calls);
+		const repairBtn = findAll(
+			repairCard,
+			(el) => el.props.className?.includes("spellingIssue") === true,
+		)[0]!;
+		expect(repairBtn.type).toBe("button");
+		repairBtn.props.onClick!({
+			target: null,
+			currentTarget: null,
+			stopPropagation: () => {},
+		});
+		expect(calls.onOpenSettings).toHaveBeenCalledWith(repairDeck.id);
+	});
 });

@@ -13,6 +13,10 @@
 .panel {
 	--fc-heatmap-cell: 12px;
 	--fc-heatmap-gap: 4px;
+	--fc-heat-1: color-mix(in srgb, var(--fc-tertiary-fill) 48%, var(--fc-surface-card));
+	--fc-heat-2: color-mix(in srgb, var(--fc-primary-fill) 68%, var(--fc-surface-card));
+	--fc-heat-3: color-mix(in srgb, var(--fc-primary) 76%, var(--fc-surface-card));
+	--fc-heat-4: var(--fc-primary);
 
 	flex: 0 0 auto;
 	padding: var(--fc-space-4) var(--fc-space-5) var(--fc-space-5);
@@ -24,20 +28,58 @@
 }
 
 .header {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--fc-space-3) var(--fc-space-5);
-	flex-wrap: wrap;
+	display: block;
 }
 
 .todayStatus {
-	display: flex;
+	display: inline-flex;
 	align-items: center;
 	flex-wrap: wrap;
+	justify-content: flex-end;
 	gap: var(--fc-space-1) var(--fc-space-3);
 	color: var(--fc-muted);
 	font-size: var(--fc-font-sm);
+	font-weight: var(--fc-weight-regular);
+}
+
+.recentStrip {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+}
+
+.recentDot {
+	box-sizing: border-box;
+	width: 8px;
+	height: 8px;
+	border-radius: 2.5px;
+	border: 1px solid color-mix(in srgb, var(--fc-text) 8%, transparent);
+	background: color-mix(in srgb, var(--fc-surface-card) 92%, var(--fc-text));
+
+	&.inProgress {
+		border-color: var(--fc-primary);
+		background: color-mix(in srgb, var(--fc-tertiary-fill) 28%, var(--fc-surface-card));
+	}
+
+	&.level1 {
+		background: var(--fc-heat-1);
+		border-color: color-mix(in srgb, var(--fc-tertiary-fill) 65%, transparent);
+	}
+
+	&.level2 {
+		background: var(--fc-heat-2);
+		border-color: color-mix(in srgb, var(--fc-primary-fill) 82%, transparent);
+	}
+
+	&.level3 {
+		background: var(--fc-heat-3);
+		border-color: color-mix(in srgb, var(--fc-primary) 82%, transparent);
+	}
+
+	&.level4 {
+		background: var(--fc-heat-4);
+		border-color: var(--fc-heat-4);
+	}
 }
 
 .headerStreak {
@@ -45,9 +87,9 @@
 	align-items: center;
 	padding: 1px var(--fc-space-2);
 	border-radius: var(--fc-radius-pill);
-	border: 1px solid color-mix(in srgb, var(--fc-lime) 30%, transparent);
-	background: color-mix(in srgb, var(--fc-lime) 10%, var(--fc-surface-card));
-	color: color-mix(in srgb, var(--fc-lime) 72%, var(--fc-text));
+	border: 1px solid color-mix(in srgb, var(--fc-tertiary-fill) 62%, var(--fc-line));
+	background: color-mix(in srgb, var(--fc-tertiary-fill) 24%, var(--fc-surface-card));
+	color: var(--fc-text);
 	font-size: var(--fc-font-xs);
 	font-weight: var(--fc-weight-medium);
 	font-variant-numeric: tabular-nums;
@@ -67,43 +109,55 @@
 
 .title {
 	margin: 0;
+	width: 100%;
 	color: var(--fc-text);
 	font-size: var(--fc-font-md);
 	font-weight: var(--fc-weight-semibold);
-	flex: none;
 }
 
 :global(.flashcard-root) button.panelToggle {
 	@include fc-button-reset;
-	display: inline-flex;
+	width: 100%;
+	display: flex;
 	align-items: center;
-	gap: var(--fc-space-2);
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: var(--fc-space-2) var(--fc-space-4);
 	min-height: var(--fc-control-sm);
-
+	padding: var(--fc-space-1) var(--fc-space-2);
+	margin-inline: calc(var(--fc-space-2) * -1);
 	border: 0;
-	border-radius: var(--fc-radius-sm);
+	border-radius: var(--fc-radius-md);
 	box-shadow: none;
 	color: var(--fc-text);
 	font-size: inherit;
 	font-weight: inherit;
-
-	svg {
-		color: var(--fc-muted);
-		transition: transform var(--fc-motion-quick) ease;
-	}
-
-	&[aria-expanded="true"] svg:last-child {
-		transform: rotate(180deg);
-	}
+	transition: background var(--fc-motion-quick) ease;
 
 	&:hover,
 	&:active {
-		background: transparent;
+		background: var(--fc-list-hover);
 		box-shadow: none;
 	}
 
 	&:focus-visible {
 		@include fc-focus-ring;
+	}
+
+	&[aria-expanded="true"] .toggleChevron {
+		transform: rotate(180deg);
+	}
+}
+
+.toggleLead {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--fc-space-2);
+	flex: none;
+
+	svg {
+		color: var(--fc-muted);
+		transition: transform var(--fc-motion-quick) ease;
 	}
 }
 
@@ -312,20 +366,25 @@ button.cell:not(:disabled) {
 	}
 }
 
+.cell.inProgress {
+	border-color: var(--fc-primary);
+	background: color-mix(in srgb, var(--fc-tertiary-fill) 28%, var(--fc-surface-card));
+}
+
 .cell.level1 {
-	background: color-mix(in srgb, var(--fc-primary) 32%, var(--fc-surface-card));
+	background: var(--fc-heat-1);
 }
 
 .cell.level2 {
-	background: color-mix(in srgb, var(--fc-primary) 54%, var(--fc-surface-card));
+	background: var(--fc-heat-2);
 }
 
 .cell.level3 {
-	background: color-mix(in srgb, var(--fc-primary) 76%, var(--fc-surface-card));
+	background: var(--fc-heat-3);
 }
 
 .cell.level4 {
-	background: var(--fc-primary);
+	background: var(--fc-heat-4);
 }
 
 .details {
@@ -340,6 +399,32 @@ button.cell:not(:disabled) {
 	strong {
 		color: var(--fc-text);
 		font-weight: var(--fc-weight-semibold);
+	}
+}
+
+.dayStepper {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--fc-space-1);
+}
+
+:global(.flashcard-root) button.dayStepBtn {
+	@include fc-button-reset;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border-radius: var(--fc-radius-sm);
+	color: var(--fc-muted);
+
+	&:hover:not(:disabled) {
+		background: var(--fc-surface-hover);
+		color: var(--fc-text);
+	}
+
+	&:focus-visible {
+		@include fc-focus-ring;
 	}
 }
 
@@ -487,23 +572,27 @@ button.cell:not(:disabled) {
 
 @media (pointer: coarse), (max-width: #{breakpoints.$phone}) {
 	:global(.flashcard-root) button.panelToggle,
-	:global(.flashcard-root) button.toggle {
+	:global(.flashcard-root) button.toggle,
+	:global(.flashcard-root) button.dayStepBtn {
 		min-height: var(--fc-touch-target);
 	}
 
-	/* Keep the legend compact. The calendar scrolls to today on opening. */
+	:global(.flashcard-root) button.dayStepBtn {
+		min-width: var(--fc-touch-target);
+	}
+
 	.heatmapLayout {
-		--fc-heatmap-cell: var(--fc-touch-target);
-		--fc-heatmap-gap: var(--fc-space-1);
+		--fc-heatmap-cell: 14px;
+		--fc-heatmap-gap: 3px;
 	}
 
 	.months {
-		line-height: var(--fc-space-7);
-		height: var(--fc-space-8);
+		line-height: var(--fc-heatmap-cell);
+		height: calc(var(--fc-heatmap-cell) + 5px);
 	}
 
 	.weekdays {
-		padding-top: calc(var(--fc-space-8) + var(--fc-heatmap-gap));
+		padding-top: calc(var(--fc-heatmap-cell) + var(--fc-heatmap-gap) + 5px);
 	}
 
 	.heatmapContent.recentHeatmap {

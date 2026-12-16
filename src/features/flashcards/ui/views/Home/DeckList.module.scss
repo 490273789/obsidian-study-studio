@@ -4,6 +4,10 @@
 :global(.flashcard-home.fc-page) {
 	gap: 0;
 
+	&:focus {
+		outline: none;
+	}
+
 	> :global(.fc-page__body) {
 		padding-block: var(--fc-page-padding) var(--fc-section-gap);
 		gap: var(--fc-section-gap);
@@ -13,7 +17,10 @@
 .homeHeader:global(.flashcard-common-header) {
 	background: var(--fc-surface-card);
 	border-color: var(--fc-line-soft);
-	padding-inline: var(--fc-space-7);
+	padding-inline: max(
+		var(--fc-space-7),
+		calc((100% - var(--fc-layout-max-width)) / 2 + var(--fc-space-4))
+	);
 
 	:global(.flashcard-header-badge) {
 		display: none;
@@ -37,10 +44,25 @@
 	gap: var(--fc-space-1);
 
 	+ .headerGroup {
-		margin-inline-start: var(--fc-space-3);
-		padding-inline-start: var(--fc-space-4);
+		margin-inline-start: var(--fc-space-2);
+		padding-inline-start: var(--fc-space-3);
 		border-inline-start: 1px solid var(--fc-line);
 	}
+}
+
+.workbenchTrigger {
+	font-weight: var(--fc-weight-medium);
+	color: var(--fc-text);
+}
+
+:global(.flashcard-root) button.headerActionBtn {
+	width: var(--fc-control-sm);
+	min-width: var(--fc-control-sm);
+	padding-inline: 0;
+}
+
+.headerActionLabel {
+	display: none;
 }
 
 .homeHeader:global(.flashcard-common-header) button.headerToggle {
@@ -85,7 +107,11 @@
 	align-items: center;
 	gap: var(--fc-space-8);
 	padding: var(--fc-space-8);
-	background: color-mix(in srgb, var(--fc-primary-fill) 13%, var(--fc-surface-card));
+	background: linear-gradient(
+		125deg,
+		color-mix(in srgb, var(--fc-primary-fill) 15%, var(--fc-surface-card)) 0%,
+		color-mix(in srgb, var(--fc-tertiary-fill) 10%, var(--fc-surface-card)) 100%
+	);
 	border-radius: var(--fc-radius-lg) var(--fc-radius-lg) 0 0;
 }
 
@@ -114,6 +140,27 @@
 		background: var(--fc-primary-fill);
 		transform: rotate(-5deg);
 	}
+}
+
+.planStackDone {
+	&::before {
+		background: var(--fc-tertiary-fill);
+	}
+
+	&::after {
+		background: color-mix(in srgb, var(--fc-lime) 36%, var(--fc-surface-card));
+	}
+
+	.planTotal {
+		min-width: 72px;
+		min-height: 72px;
+		align-items: center;
+		color: var(--fc-lime);
+	}
+}
+
+.allDoneAction {
+	flex: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -155,6 +202,30 @@
 .heroMain {
 	flex: 1;
 	min-width: 0;
+}
+
+.heroTitleRow {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--fc-space-2);
+}
+
+.heroCategory {
+	display: inline-flex;
+	align-items: center;
+	padding: 2px var(--fc-space-2);
+	border-radius: var(--fc-radius-pill);
+	border: 1px solid color-mix(in srgb, var(--fc-secondary-fill) 58%, var(--fc-line));
+	background: color-mix(in srgb, var(--fc-secondary-fill) 24%, var(--fc-surface-card));
+	color: var(--fc-text);
+	font-size: var(--fc-font-xs);
+	font-weight: var(--fc-weight-medium);
+	line-height: 1.3;
+}
+
+.heroSwitchTrigger {
+	font-weight: var(--fc-weight-medium);
 }
 
 .resumeTitle {
@@ -287,16 +358,6 @@
 	@include fc-list-group;
 }
 
-.freshRows {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	column-gap: var(--fc-space-7);
-
-	.deckItem:nth-child(-n + 2) {
-		border-top: 0;
-	}
-}
-
 .deckItem {
 	display: grid;
 	position: relative;
@@ -315,18 +376,8 @@
 }
 
 .freshRows .deckItem {
-	gap: var(--fc-row-gap);
+	gap: var(--fc-space-6);
 	padding-block: var(--fc-space-3);
-	background-color: transparent;
-
-	&:hover,
-	&:focus-within {
-		background-color: var(--fc-list-hover);
-	}
-
-	&.isDragging {
-		background-color: var(--fc-list-bg);
-	}
 }
 
 .deckMain {
@@ -336,15 +387,40 @@
 	gap: var(--fc-space-2);
 }
 
+.sortSpacer {
+	flex: none;
+	width: 26px;
+	height: 26px;
+}
+
 :global(.flashcard-root) button.deckSortHandle {
 	width: 26px;
 	color: color-mix(in srgb, var(--fc-muted) 78%, transparent);
-	transition: color var(--fc-motion-quick) ease;
+	transition:
+		color var(--fc-motion-quick) ease,
+		opacity var(--fc-motion-quick) ease;
 
 	&:hover,
 	&:focus-visible {
 		background: var(--fc-primary-bg);
 		color: var(--fc-primary);
+		opacity: 1;
+	}
+
+	&:focus-visible {
+		@include fc-focus-ring;
+	}
+}
+
+@media (hover: hover) and (pointer: fine) {
+	:global(.flashcard-root) button.deckSortHandle {
+		opacity: 0;
+	}
+
+	.deckItem:hover button.deckSortHandle,
+	.deckItem:focus-within button.deckSortHandle,
+	.deckItem.isDragging button.deckSortHandle {
+		opacity: 1;
 	}
 }
 
@@ -352,16 +428,69 @@
 	min-width: 0;
 }
 
-.deckName {
+.deckNameRow {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--fc-space-2);
+	min-width: 0;
+}
+
+.heroDeckTag,
+.spellingReady,
+.exportingStatus {
+	display: inline-flex;
+	align-items: center;
+	flex: none;
+	gap: var(--fc-space-1);
+	padding: 1px var(--fc-space-2);
+	border-radius: var(--fc-radius-pill);
+	font-size: var(--fc-font-xs);
+	font-weight: var(--fc-weight-medium);
+	line-height: 1.3;
+}
+
+.heroDeckTag {
+	border: 1px solid color-mix(in srgb, var(--fc-tertiary-fill) 62%, var(--fc-line));
+	background: color-mix(in srgb, var(--fc-tertiary-fill) 22%, var(--fc-surface-card));
+	color: var(--fc-text);
+}
+
+.spellingReady {
+	border: 1px solid var(--fc-line-soft);
+	background: var(--fc-surface-section);
+	color: var(--fc-muted);
+}
+
+.exportingStatus {
+	border: 1px solid color-mix(in srgb, var(--fc-primary) 28%, transparent);
+	background: var(--fc-primary-bg);
+	color: var(--fc-primary);
+}
+
+:global(.flashcard-root) button.deckName {
+	@include fc-button-reset;
 	display: block;
 	font-size: var(--fc-font-section-title);
 	color: var(--fc-text);
 	font-weight: var(--fc-weight-semibold);
 	line-height: 1.4;
 	overflow-wrap: anywhere;
+
+	&:hover {
+		color: var(--fc-primary);
+		text-decoration: underline;
+		text-underline-offset: 3px;
+	}
+
+	&:focus-visible {
+		@include fc-focus-ring;
+		border-radius: var(--fc-radius-xs);
+	}
 }
 
-.freshRows .deckName {
+.freshRows :global(.flashcard-root) button.deckName,
+.freshRows button.deckName {
 	font-size: var(--fc-font-item-title);
 	font-weight: var(--fc-weight-medium);
 }
@@ -378,12 +507,30 @@
 	font-weight: var(--fc-weight-regular);
 }
 
-.spellingIssue,
-.doneCount {
+:global(.flashcard-root) button.spellingIssue {
+	@include fc-button-reset;
 	display: inline-flex;
 	align-items: center;
 	gap: var(--fc-space-1);
 	color: var(--fc-orange);
+	font-size: var(--fc-font-sm);
+
+	&:hover:not(:disabled) {
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+
+	&:focus-visible {
+		@include fc-focus-ring;
+		border-radius: var(--fc-radius-xs);
+	}
+}
+
+.doneCount {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--fc-space-1);
+	color: var(--fc-lime);
 	font-size: var(--fc-font-sm);
 }
 
@@ -392,9 +539,11 @@
 }
 
 .deckCounts {
-	display: flex;
+	display: grid;
+	grid-template-columns: minmax(5.5em, auto) minmax(7.4em, auto);
 	align-items: baseline;
-	gap: var(--fc-space-6);
+	justify-items: end;
+	gap: var(--fc-space-4);
 	font-size: var(--fc-font-caption);
 	color: var(--fc-muted);
 }
@@ -411,16 +560,19 @@
 }
 
 .doneCount {
+	grid-column: 2;
 	align-items: center;
 	color: var(--fc-lime);
 }
 
 .dueCount {
+	grid-column: 1;
 	color: var(--fc-primary);
 }
 
-.focusRows .newCount {
-	min-width: 6em;
+.newCount {
+	grid-column: 2;
+	min-width: 0;
 }
 
 .metricValue {
@@ -448,6 +600,7 @@
 		@include fc-list-button;
 	}
 	:global(.flashcard-deck-action-study) {
+		min-width: 76px;
 		--fc-button-text: var(--fc-primary);
 		--fc-button-border: transparent;
 		--fc-button-bg: var(--fc-primary-bg);
@@ -458,10 +611,6 @@
 		min-width: var(--fc-button-height);
 		padding: 0;
 	}
-}
-
-.freshRows .deckActions :global(.flashcard-deck-action-study) {
-	--fc-button-bg: transparent;
 }
 
 :global(.flashcard-root) button.completedGroupHead {
@@ -496,13 +645,24 @@
 
 .completedGroupBody {
 	border-top: 1px solid var(--fc-list-divider);
-
-	.deckItem {
-		padding-inline-start: var(--fc-space-7);
-	}
 }
 
-/* ── Migration card ──────────────────────────────────────────────────────── */
+/* ── Refresh & Migration banners ─────────────────────────────────────────── */
+
+.refreshBanner {
+	display: flex;
+	align-items: center;
+	gap: var(--fc-space-2);
+	flex: none;
+	margin-block-start: var(--fc-space-2);
+	padding: var(--fc-space-2) var(--fc-space-3);
+	border: 1px solid color-mix(in srgb, var(--fc-primary) 24%, transparent);
+	border-radius: var(--fc-radius-md);
+	background: var(--fc-primary-bg);
+	color: var(--fc-primary);
+	font-size: var(--fc-font-xs);
+	font-weight: var(--fc-weight-medium);
+}
 
 .migrationCard {
 	display: flex;
@@ -512,9 +672,9 @@
 	flex: none;
 	margin-block-start: var(--fc-space-3);
 	padding: var(--fc-space-3) var(--fc-space-4);
-	border: 1px solid rgba(var(--fc-cyan-rgb), 0.3);
+	border: 1px solid color-mix(in srgb, var(--fc-primary) 28%, transparent);
 	border-radius: var(--fc-radius-md);
-	background: rgba(var(--fc-cyan-rgb), 0.06);
+	background: color-mix(in srgb, var(--fc-primary) 8%, var(--fc-surface-card));
 }
 
 .migrationCopy {
@@ -540,7 +700,7 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	color: var(--fc-cyan);
+	color: var(--fc-primary);
 }
 
 /* ── Empty state ─────────────────────────────────────────────────────────── */
@@ -577,18 +737,116 @@
 .emptyHint {
 	font-size: var(--fc-font-sm) !important;
 	color: var(--fc-muted) !important;
-	margin-bottom: var(--fc-space-4) !important;
+	margin-bottom: var(--fc-space-2) !important;
+}
+
+.emptyExample {
+	width: 100%;
+	max-width: 340px;
+	margin: 0 0 var(--fc-space-4);
+	padding: var(--fc-space-3) var(--fc-space-4);
+	border-radius: var(--fc-radius-md);
+	border: 1px solid var(--fc-line-soft);
+	background: var(--fc-surface-card);
+	color: var(--fc-text);
+	font-family: var(--fc-font-data);
+	font-size: var(--fc-font-xs);
+	line-height: 1.5;
+	text-align: left;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+/* ── Search & Filter Bar ────────────────────────────────────────────────── */
+
+.filterBar {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--fc-space-2) var(--fc-space-3);
+	margin-bottom: var(--fc-space-4);
+}
+
+.searchWrap {
+	position: relative;
+	display: flex;
+	align-items: center;
+	flex: 1 1 200px;
+	max-width: 280px;
+	min-width: 0;
+}
+
+.searchIcon {
+	position: absolute;
+	inset-inline-start: var(--fc-space-3);
+	color: var(--fc-muted);
+	pointer-events: none;
+}
+
+input.searchInput {
+	padding-inline: 28px;
+
+	&::-webkit-search-cancel-button {
+		-webkit-appearance: none;
+		appearance: none;
+	}
+}
+
+.dueFilterBtn {
+	font-weight: var(--fc-weight-medium);
+}
+
+.filterStatus {
+	color: var(--fc-muted);
+	font-size: var(--fc-font-xs);
+	font-variant-numeric: tabular-nums;
+}
+
+.collapseAllBtn {
+	margin-inline-start: auto;
+}
+
+button.searchClear {
+	@include fc-button-reset;
+	position: absolute;
+	inset-inline-end: 4px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border-radius: var(--fc-radius-sm);
+	color: var(--fc-muted);
+
+	&:hover {
+		background: var(--fc-surface-hover);
+		color: var(--fc-text);
+	}
+
+	&:focus-visible {
+		@include fc-focus-ring;
+	}
+}
+
+.filterEmpty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--fc-space-3);
+	padding: var(--fc-space-7) var(--fc-space-4);
+	border: 1px solid var(--fc-line-soft);
+	border-radius: var(--fc-radius-lg);
+	background: var(--fc-surface-card);
+	text-align: center;
+
+	p {
+		margin: 0;
+		color: var(--fc-muted);
+		font-size: var(--fc-font-sm);
+	}
 }
 
 @container flashcard-page (max-width: 960px) {
-	.freshRows {
-		grid-template-columns: minmax(0, 1fr);
-
-		.deckItem:nth-child(2) {
-			border-top: 1px solid var(--fc-list-divider);
-		}
-	}
-
 	.deckItem {
 		gap: var(--fc-space-3);
 	}
@@ -622,6 +880,38 @@
 	}
 }
 
+@container flashcard-page (max-width: 780px) {
+	.deckItem,
+	.freshRows .deckItem {
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: var(--fc-space-3) var(--fc-space-4);
+	}
+
+	.deckCounts {
+		grid-template-columns: auto auto;
+		gap: var(--fc-space-3);
+	}
+
+	.deckSide {
+		grid-column: 1 / -1;
+	}
+
+	.deckActions {
+		justify-content: flex-end;
+	}
+}
+
+@container flashcard-page (max-width: 720px) {
+	.homeHeader:global(.flashcard-common-header) {
+		padding-inline: var(--fc-space-4);
+	}
+
+	.headerGroup + .headerGroup {
+		margin-inline-start: var(--fc-space-1);
+		padding-inline-start: var(--fc-space-2);
+	}
+}
+
 @container flashcard-page (max-width: #{breakpoints.$phone}) {
 	:global(.flashcard-home.fc-page) > :global(.fc-page__body) {
 		padding: var(--fc-space-3) var(--fc-space-2) var(--fc-space-7);
@@ -634,7 +924,6 @@
 		grid-template-columns: minmax(0, 1fr);
 		min-height: auto;
 		padding: var(--fc-space-1) var(--fc-space-4);
-		cursor: pointer;
 
 		:global(.flashcard-header-center) {
 			grid-area: 1 / 1;
@@ -647,7 +936,6 @@
 
 		:global(.flashcard-header-right) {
 			grid-area: 2 / 1;
-			cursor: default;
 		}
 
 		:global(.flashcard-header-actions) {
@@ -657,11 +945,21 @@
 		}
 
 		.headerGroup {
-			gap: 0;
+			gap: var(--fc-space-1);
 			margin: 0;
 			padding: 0;
 			border: none;
 			flex-wrap: wrap;
+		}
+
+		button.headerActionBtn {
+			width: auto;
+			min-width: 0;
+			padding-inline: var(--fc-space-3);
+		}
+
+		.headerActionLabel {
+			display: inline;
 		}
 
 		&.isCollapsed {
@@ -733,6 +1031,7 @@
 	}
 
 	.deckCounts {
+		display: flex;
 		align-self: start;
 		flex-direction: column;
 		align-items: flex-end;
@@ -743,7 +1042,7 @@
 		align-self: center;
 	}
 
-	.focusRows .newCount {
+	.newCount {
 		min-width: 0;
 	}
 
@@ -754,10 +1053,10 @@
 	.deckActions {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
-	}
 
-	.freshRows .deckActions :global(.flashcard-deck-action-study) {
-		--fc-button-bg: var(--fc-primary-bg);
+		:global(.flashcard-deck-action-study) {
+			min-width: 0;
+		}
 	}
 
 	.deckMeta:global(.fc-meta) {
@@ -778,6 +1077,9 @@
 		margin-inline-start: 0;
 		order: 2;
 	}
+	.resumeDetail {
+		gap: var(--fc-space-1) var(--fc-space-3);
+	}
 	.resumeDetail > span + span::before {
 		display: none;
 	}
@@ -790,6 +1092,16 @@
 			min-width: var(--fc-touch-target);
 			min-height: var(--fc-touch-target);
 		}
+	}
+
+	button.searchClear {
+		width: var(--fc-touch-target);
+		height: var(--fc-touch-target);
+		inset-inline-end: 0;
+	}
+
+	input.searchInput {
+		padding-inline-end: var(--fc-touch-target);
 	}
 
 	.deckActions :global(.flashcard-menu-trigger).actionMore {
@@ -834,7 +1146,17 @@
 	}
 
 	.completedGroup {
-		background: var(--fc-surface-section);
+		background: transparent;
+		border-top: 1px solid var(--fc-line-soft);
+		border-radius: 0;
+	}
+
+	button.completedGroupHead {
+		padding: var(--fc-space-2) var(--fc-space-2);
+		min-height: 36px;
+		font-size: var(--fc-font-sm);
+		color: var(--fc-muted);
+		border-radius: var(--fc-radius-md);
 	}
 }
 

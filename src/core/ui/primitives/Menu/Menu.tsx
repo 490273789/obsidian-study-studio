@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { LucideIcon } from "lucide-react";
-import { Ellipsis, LoaderCircle } from "lucide-react";
+import { ChevronDown, Ellipsis, LoaderCircle } from "lucide-react";
 import { FlashcardButton, type ButtonSize, type ButtonVariant } from "../Button";
 import { computeFloatingMenuPosition, findTypeaheadMatchIndex } from "./menuPosition";
 
@@ -313,7 +313,8 @@ export const Menu: React.FC<MenuProps> = ({
 				variant={triggerVariant ?? (hasTextTrigger ? "ghost" : undefined)}
 				size={triggerSize}
 				icon={triggerIcon}
-				className={`flashcard-menu-trigger${triggerClassName ? ` ${triggerClassName}` : ""}`}
+				trailingIcon={hasTextTrigger ? ChevronDown : undefined}
+				className={`flashcard-menu-trigger${hasTextTrigger ? " has-label" : ""}${triggerClassName ? ` ${triggerClassName}` : ""}`}
 				onClick={(event) => {
 					if (stopPropagation) event.stopPropagation();
 					const fromKeyboard = event.detail === 0;

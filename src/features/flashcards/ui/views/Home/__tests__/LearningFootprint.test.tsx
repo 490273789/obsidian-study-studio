@@ -69,13 +69,16 @@ function day(date: string): LearningFootprintDay {
 	};
 }
 
-function renderFootprint(footprint: LearningFootprintSnapshot): React.ReactNode {
+function renderFootprint(
+	footprint: LearningFootprintSnapshot,
+	extraProps: Partial<React.ComponentProps<typeof LearningFootprint>> = {},
+): React.ReactNode {
 	hooks.cursor = 0;
 	hooks.id = 0;
 	const component = LearningFootprint as unknown as {
-		type: (props: { footprint: LearningFootprintSnapshot }) => React.ReactNode;
+		type: (props: React.ComponentProps<typeof LearningFootprint>) => React.ReactNode;
 	};
-	return component.type({ footprint });
+	return component.type({ footprint, ...extraProps });
 }
 
 interface ElementProps {
@@ -362,5 +365,95 @@ describe("learning footprint window disclosure", () => {
 		h.cells().slice(-1)[0]!.props.onKeyDown!({ key: "ArrowRight", preventDefault });
 		h.render();
 		expect(h.selectedDate()).toBe(h.days.slice(-1)[0]!.date);
+	});
+
+	it("restores initial open/expanded state and notifies persistence callbacks without polluting heatmap cell queries", () => {
+		const days = Array.from({ length: 16 * 7 }, (_, index) =>
+			day(new NativeDate(Date.UTC(2026, 0, 5 + index)).toISOString().slice(0, 10)),
+		);
+		const footprint: LearningFootprintSnapshot = {
+			today: days.slice(-1)[0]!.activity,
+			todayTotalSeconds: 0,
+			currentStreak: 3,
+			bestStreak: 5,
+			weeks: Array.from({ length: 16 }, (_, index) => ({
+				days: days.slice(index * 7, index * 7 + 7),
+			})),
+		};
+		const onOpenChange = vi.fn();
+		const onExpandedChange = vi.fn();
+		const tree = renderFootprint(footprint, {
+			initialOpen: true,
+			initialExpanded: true,
+			onOpenChange,
+			onExpandedChange,
+		});
+		const panelToggle = elements(tree).find(
+			(element) =>
+				element.props["aria-expanded"] !== undefined &&
+				element.props["aria-label"] ===
+					createTranslator(locale.language)("footprint.title"),
+		)!;
+		const yearToggle = elements(tree).find(
+			(element) =>
+				element.props["aria-expanded"] !== undefined &&
+				element.props["aria-label"] === undefined,
+		)!;
+		expect(panelToggle.props["aria-expanded"]).toBe(true);
+		expect(yearToggle.props["aria-expanded"]).toBe(true);
+		expect(
+			elements(tree).filter((element) => element.props["data-heatmap-day"] !== undefined),
+		).toHaveLength(16 * 7);
+		panelToggle.props.onClick!();
+		yearToggle.props.onClick!();
+		expect(onOpenChange).toHaveBeenCalledWith(false);
+		expect(onExpandedChange).toHaveBeenCalledWith(false);
+	});
+
+	it("marks partial-activity days as inProgress and supports prev/next day stepper buttons", () => {
+		locale.language = "zh";
+		const days = Array.from({ length: 14 * 7 }, (_, index) =>
+			day(new NativeDate(Date.UTC(2026, 0, 5 + index)).toISOString().slice(0, 10)),
+		);
+		const lastIndex = days.length - 1;
+		const todayDay: LearningFootprintDay = {
+			...days[lastIndex]!,
+			hasActivity: true,
+			level: 0,
+		};
+		days[lastIndex] = todayDay;
+		const footprint: LearningFootprintSnapshot = {
+			today: {
+				...todayDay.activity,
+				answers: { ...todayDay.activity.answers, study: 3 },
+			},
+			todayTotalSeconds: 67,
+			currentStreak: 0,
+			bestStreak: 0,
+			weeks: Array.from({ length: 14 }, (_, index) => ({
+				days: days.slice(index * 7, index * 7 + 7),
+			})),
+		};
+		let tree = renderFootprint(footprint, { initialOpen: true });
+		expect(
+			elements(tree).filter((element) =>
+				(element.props as { className?: string }).className?.includes("inProgress"),
+			).length,
+		).toBeGreaterThanOrEqual(2);
+
+		const dayDetailsEl = elements(tree).find((element) => typeof element.type === "function")!;
+		const dayDetailsTree = (dayDetailsEl.type as (props: unknown) => React.ReactNode)(
+			dayDetailsEl.props,
+		);
+		const prevBtn = elements(dayDetailsTree).find(
+			(element) => element.props["aria-label"] === "前一天",
+		)!;
+		prevBtn.props.onClick!();
+		tree = renderFootprint(footprint, { initialOpen: true });
+		const selected = elements(tree).find(
+			(element) =>
+				element.props["data-heatmap-day"] !== undefined && element.props.tabIndex === 0,
+		);
+		expect(selected?.props["data-heatmap-day"]).toBe(days.slice(-2)[0]!.date);
 	});
 });
