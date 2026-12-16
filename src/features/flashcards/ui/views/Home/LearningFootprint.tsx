@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { CalendarDays, ChevronDown } from "lucide-react";
 import type {
 	LearningFootprintDay,
 	LearningFootprintSnapshot,
@@ -126,6 +126,7 @@ export const LearningFootprint = React.memo(function LearningFootprint({
 						}
 						onClick={() => setIsPanelOpen((current) => !current)}
 					>
+						<CalendarDays size={16} aria-hidden="true" />
 						{t("footprint.title")}
 						<ChevronDown size={14} aria-hidden="true" />
 					</button>

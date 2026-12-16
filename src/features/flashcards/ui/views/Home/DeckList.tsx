@@ -6,7 +6,7 @@ import {
 } from "../../../../../core/ui/primitives/Sortable/Sortable";
 import {
 	BookOpen,
-	Brain,
+	ArrowRight,
 	ChartNoAxesColumn,
 	ChevronDown,
 	ChevronRight,
@@ -154,7 +154,6 @@ export const DeckList = React.memo(function DeckList({
 		}
 		return { activeRows: active, freshRows: fresh };
 	}, [visibleRows]);
-	const hasSplitZones = activeRows.length > 0 && freshRows.length > 0;
 	const handleCloseModal = useCallback(() => {
 		void home.act({ kind: "cancel-settings", ownerId });
 	}, [home, ownerId]);
@@ -177,9 +176,82 @@ export const DeckList = React.memo(function DeckList({
 	const todayPlan = nextDeck
 		? getStudyPlanSummary(nextDeck.stats, nextDeck.effectiveStudySettings)
 		: null;
-	const shouldReview = todayPlan !== null && todayPlan.todayReviewCount > 0;
-	const isFresh = nextDeck !== null && selectDeckVisualState(nextDeck) === "fresh";
 	const allNewCardsLearned = snapshot.totals.newCards === 0;
+	const count = (value: number) => formatDeckCount(language, value);
+	const deckCount = (value: number) => t("home.deckCountValue", { count: count(value) });
+	const renderDeck = (deck: DeckHomeDeckSnapshot) => (
+		<DeckCard
+			key={deck.id}
+			deck={deck}
+			isSettingsLocked={isDeckSettingsLocked(snapshot.settingsDraft, deck.id, ownerId)}
+			isExporting={snapshot.export.kind === "exporting" && snapshot.export.deckId === deck.id}
+			isExportBusy={snapshot.export.kind === "exporting"}
+			language={language}
+			isRecentlyDropped={recentlyDroppedDeckId === deck.id}
+			isMenuOpen={visibleOpenMenuDeckId === deck.id}
+			onNavigate={onNavigate}
+			onExport={handleExportDeck}
+			onOpenSourceFile={onOpenSourceFile}
+			onOpenSettings={handleOpenDeckSettings}
+			onMenuOpenChange={handleMenuOpenChange}
+		/>
+	);
+
+	const completedGroup = completedRows.length > 0 && (
+		<div className={styles.completedGroup}>
+			<button
+				type="button"
+				className={cls("flashcard-completed-group-toggle", styles.completedGroupHead)}
+				aria-expanded={isCompletedGroupOpen}
+				aria-controls={completedGroupId}
+				onClick={() => {
+					setIsCompletedGroupOpen((current) => !current);
+					setOpenMenuDeckId(null);
+				}}
+			>
+				{isCompletedGroupOpen ? (
+					<ChevronDown size={16} aria-hidden="true" />
+				) : (
+					<ChevronRight size={16} aria-hidden="true" />
+				)}
+				<span>{t("home.completedGroupTitle")}</span>
+				<span className={styles.zoneCount}>{deckCount(completedRows.length)}</span>
+				{completedDueCards > 0 && (
+					<span className={styles.completedDue}>
+						{t("home.dueReviewCount", { count: count(completedDueCards) })}
+					</span>
+				)}
+			</button>
+			<div
+				id={completedGroupId}
+				hidden={!isCompletedGroupOpen}
+				className={styles.completedGroupBody}
+			>
+				{isCompletedGroupOpen && completedRows.map(renderDeck)}
+			</div>
+		</div>
+	);
+
+	const addCard = (
+		<FlashcardButton
+			variant={snapshot.decks.length ? "outline" : "primary"}
+			className="flashcard-home-add-card"
+			icon={Plus}
+			onClick={onOpenAddCard}
+		>
+			{t("cardEditor.addCardTitle")}
+		</FlashcardButton>
+	);
+	const challenge = onOpenChallenge && (
+		<FlashcardButton
+			variant="ghost"
+			icon={Trophy}
+			onClick={onOpenChallenge}
+			title={t("home.challengeGuide")}
+		>
+			{t("challenge.title")}
+		</FlashcardButton>
+	);
 
 	return (
 		<>
@@ -202,6 +274,7 @@ export const DeckList = React.memo(function DeckList({
 								handleToggleHeader();
 							}}
 						>
+							{t("home.tools")}
 							<ChevronDown
 								size={16}
 								className={cls(
@@ -308,99 +381,75 @@ export const DeckList = React.memo(function DeckList({
 				<div className="fc-page__body">
 					{snapshot.decks.length > 0 && (
 						<div className={styles.overview}>
-							<section className={cls("flashcard-home-hero fc-hero", styles.hero)}>
-								<div className={styles.heroMain}>
-									<h2 className={styles.resumeTitle}>
-										{nextDeck
-											? t(
-													shouldReview
-														? "home.reviewHeading"
-														: isFresh
-															? "home.startHeading"
-															: "home.resumeHeading",
-													{ deck: nextDeck.name },
-												)
-											: t(
-													allNewCardsLearned
-														? "home.allDoneHeading"
-														: "home.noPlanHeading",
-												)}
-									</h2>
-									{todayPlan ? (
-										<div className={styles.heroPlanMetrics}>
-											<div className={cls("fc-hero__num", styles.heroNum)}>
-												<b>
-													{formatDeckCount(
-														language,
-														todayPlan.todayTotal,
+							<section className={cls("flashcard-home-hero", styles.hero)}>
+								{nextDeck && todayPlan ? (
+									<>
+										<div
+											className={styles.planStack}
+											title={t("home.todayPlan", {
+												total: count(todayPlan.todayTotal),
+												newCards: count(todayPlan.todayNewCount),
+												reviews: count(todayPlan.todayReviewCount),
+											})}
+										>
+											<div className={styles.planTotal}>
+												<b>{count(todayPlan.todayTotal)}</b>
+												<span>
+													{t(
+														todayPlan.todayTotal === 1
+															? "home.singleCardUnit"
+															: "home.heroUnit",
 													)}
-												</b>
-												<span>{t("home.heroUnit")}</span>
+												</span>
 											</div>
-											<p
-												className={styles.resumeDetail}
-												title={t("home.todayPlan", {
-													total: formatDeckCount(
-														language,
-														todayPlan.todayTotal,
-													),
-													newCards: formatDeckCount(
-														language,
-														todayPlan.todayNewCount,
-													),
-													reviews: formatDeckCount(
-														language,
-														todayPlan.todayReviewCount,
-													),
-												})}
-											>
+										</div>
+										<div className={styles.heroMain}>
+											<h2 className={styles.resumeTitle}>{nextDeck.name}</h2>
+											<p className={styles.resumeDetail}>
+												<span>{t("home.planScope")}</span>
 												{todayPlan.todayReviewCount > 0 && (
-													<span className={styles.heroChipReview}>
-														<b>
-															{formatDeckCount(
-																language,
+													<span>
+														{t("setup.reviewCards", {
+															count: count(
 																todayPlan.todayReviewCount,
-															)}
-														</b>{" "}
-														{t("home.dueShortLabel")}
+															),
+														})}
 													</span>
 												)}
 												{todayPlan.todayNewCount > 0 && (
-													<span className={styles.heroChipNew}>
-														<b>
-															{formatDeckCount(
-																language,
-																todayPlan.todayNewCount,
-															)}
-														</b>{" "}
-														{t("home.newShortLabel")}
+													<span>
+														{t("home.plannedNew", {
+															count: count(todayPlan.todayNewCount),
+														})}
 													</span>
 												)}
 											</p>
 										</div>
-									) : (
+										<FlashcardButton
+											variant="primary"
+											size="lg"
+											className={styles.resumeButton}
+											aria-label={t("home.openDeckPlan", {
+												deck: nextDeck.name,
+											})}
+											onClick={() => onNavigate("study", nextDeck.id)}
+										>
+											{t("home.openStudyPlan")}
+											<ArrowRight size={17} aria-hidden="true" />
+										</FlashcardButton>
+									</>
+								) : (
+									<div className={styles.heroMain}>
+										<h2 className={styles.resumeTitle}>
+											{t(
+												allNewCardsLearned
+													? "home.allDoneHeading"
+													: "home.noPlanHeading",
+											)}
+										</h2>
 										<p className={styles.resumeDetail}>
 											{t("home.noPlanHint")}
 										</p>
-									)}
-								</div>
-								{nextDeck && (
-									<div className="fc-hero__side">
-										<FlashcardButton
-											variant="primary"
-											size="md"
-											className={styles.resumeButton}
-											icon={Brain}
-											onClick={() => onNavigate("study", nextDeck.id)}
-										>
-											{t(
-												shouldReview
-													? "home.openStudyPlan"
-													: isFresh
-														? "home.startStudy"
-														: "home.continueStudy",
-											)}
-										</FlashcardButton>
 									</div>
 								)}
 							</section>
@@ -422,28 +471,23 @@ export const DeckList = React.memo(function DeckList({
 								{t("home.emptyHint", { tag: "#wordTag" })}
 							</p>
 							<div className={styles.homeActions}>
+								{addCard}
 								<FlashcardButton
-									variant="secondary"
-									className={cls("flashcard-home-add-card", styles.addCardBtn)}
-									icon={Plus}
-									onClick={onOpenAddCard}
+									variant="outline"
+									icon={RefreshCcw}
+									iconClassName={isLoading ? "spinning" : ""}
+									disabled={isMutationBusy}
+									onClick={() => void home.act({ kind: "refresh" })}
 								>
-									{t("cardEditor.addCardTitle")}
+									{t("home.refreshTitle")}
 								</FlashcardButton>
-								<FlashcardButton
-									variant="primary"
-									icon={Trophy}
-									onClick={onOpenChallenge}
-									title={t("home.challengeGuide")}
-								>
-									{t("challenge.title")}
-								</FlashcardButton>
+								{challenge}
 							</div>
 						</div>
 					) : (
 						<div className={cls("flashcard-home-workspace", styles.workspace)}>
 							<section
-								className={cls("flashcard-deck-index", styles.deckIndex)}
+								className="flashcard-deck-index"
 								aria-label={t("home.deckIndex")}
 							>
 								<div
@@ -452,305 +496,67 @@ export const DeckList = React.memo(function DeckList({
 										styles.deckIndexHeading,
 									)}
 								>
-									<h2>{t("home.deckSectionTitle")}</h2>
-									<span className={styles.deckIndexCount}>
-										{t("home.deckCountValue", {
-											count: formatDeckCount(
-												language,
-												snapshot.totals.deckCount,
-											),
-										})}
-									</span>
+									<div className={styles.libraryTitle}>
+										<h2>{t("home.deckSectionTitle")}</h2>
+										<span>{deckCount(snapshot.totals.deckCount)}</span>
+									</div>
 									<div className={styles.deckIndexMetrics}>
 										{snapshot.totals.dueCards > 0 && (
-											<span className={styles.deckIndexDue}>
+											<span>
 												{t("home.dueTotalSummary", {
-													count: formatDeckCount(
-														language,
-														snapshot.totals.dueCards,
-													),
+													count: count(snapshot.totals.dueCards),
 												})}
 											</span>
 										)}
-										<span className={styles.deckIndexPending}>
+										<span>
 											{t("home.deckPendingSummary", {
-												count: formatDeckCount(
-													language,
-													snapshot.totals.newCards,
-												),
+												count: count(snapshot.totals.newCards),
 											})}
 										</span>
 									</div>
+									<div className={styles.homeActions}>
+										{addCard}
+										{challenge}
+									</div>
 								</div>
+
 								<ReorderableList
 									interaction={sorting}
 									language={language}
 									strategy={rectSortingStrategy}
 								>
 									<div className={cls("flashcard-deck-list", styles.deckList)}>
-										{hasSplitZones ? (
-											<>
-												<div className={styles.focusZone}>
-													<div className={styles.zoneHeader}>
-														<span className={styles.zoneTitle}>
-															{t("home.activeFocusTitle")}
-														</span>
-														<span className={styles.zoneCount}>
-															{t("home.deckCountValue", {
-																count: formatDeckCount(
-																	language,
-																	activeRows.length,
-																),
-															})}
-														</span>
-													</div>
-													<div className={styles.focusZoneGrid}>
-														{activeRows.map((deck) => (
-															<DeckCard
-																key={deck.id}
-																deck={deck}
-																isSettingsLocked={isDeckSettingsLocked(
-																	snapshot.settingsDraft,
-																	deck.id,
-																	ownerId,
-																)}
-																isExporting={
-																	snapshot.export.kind ===
-																		"exporting" &&
-																	snapshot.export.deckId ===
-																		deck.id
-																}
-																isExportBusy={
-																	snapshot.export.kind ===
-																	"exporting"
-																}
-																language={language}
-																isRecentlyDropped={
-																	recentlyDroppedDeckId ===
-																	deck.id
-																}
-																isMenuOpen={
-																	visibleOpenMenuDeckId ===
-																	deck.id
-																}
-																onNavigate={onNavigate}
-																onExport={handleExportDeck}
-																onOpenSourceFile={onOpenSourceFile}
-																onOpenSettings={
-																	handleOpenDeckSettings
-																}
-																onMenuOpenChange={
-																	handleMenuOpenChange
-																}
-															/>
-														))}
-													</div>
-												</div>
-
-												<div className={styles.shelfZone}>
-													<div className={styles.zoneHeader}>
-														<span className={styles.zoneTitle}>
-															{t("home.freshShelfTitle")}
-														</span>
-														<span className={styles.zoneCount}>
-															{t("home.deckCountValue", {
-																count: formatDeckCount(
-																	language,
-																	freshRows.length,
-																),
-															})}
-														</span>
-													</div>
-													<div className={styles.shelfZoneGrid}>
-														{freshRows.map((deck) => (
-															<DeckCard
-																key={deck.id}
-																deck={deck}
-																isSettingsLocked={isDeckSettingsLocked(
-																	snapshot.settingsDraft,
-																	deck.id,
-																	ownerId,
-																)}
-																isExporting={
-																	snapshot.export.kind ===
-																		"exporting" &&
-																	snapshot.export.deckId ===
-																		deck.id
-																}
-																isExportBusy={
-																	snapshot.export.kind ===
-																	"exporting"
-																}
-																language={language}
-																isRecentlyDropped={
-																	recentlyDroppedDeckId ===
-																	deck.id
-																}
-																isMenuOpen={
-																	visibleOpenMenuDeckId ===
-																	deck.id
-																}
-																onNavigate={onNavigate}
-																onExport={handleExportDeck}
-																onOpenSourceFile={onOpenSourceFile}
-																onOpenSettings={
-																	handleOpenDeckSettings
-																}
-																onMenuOpenChange={
-																	handleMenuOpenChange
-																}
-															/>
-														))}
-													</div>
-												</div>
-											</>
-										) : (
-											visibleRows.map((deck) => (
-												<DeckCard
-													key={deck.id}
-													deck={deck}
-													isSettingsLocked={isDeckSettingsLocked(
-														snapshot.settingsDraft,
-														deck.id,
-														ownerId,
-													)}
-													isExporting={
-														snapshot.export.kind === "exporting" &&
-														snapshot.export.deckId === deck.id
-													}
-													isExportBusy={
-														snapshot.export.kind === "exporting"
-													}
-													language={language}
-													isRecentlyDropped={
-														recentlyDroppedDeckId === deck.id
-													}
-													isMenuOpen={visibleOpenMenuDeckId === deck.id}
-													onNavigate={onNavigate}
-													onExport={handleExportDeck}
-													onOpenSourceFile={onOpenSourceFile}
-													onOpenSettings={handleOpenDeckSettings}
-													onMenuOpenChange={handleMenuOpenChange}
-												/>
-											))
-										)}
-
-										{completedRows.length > 0 && (
-											<div className="fc-group">
-												<button
-													type="button"
-													className={cls(
-														"flashcard-completed-group-toggle fc-disclosure",
-														styles.completedGroupHead,
-													)}
-													aria-expanded={isCompletedGroupOpen}
-													aria-controls={completedGroupId}
-													onClick={() => {
-														setIsCompletedGroupOpen(
-															(current) => !current,
-														);
-														setOpenMenuDeckId(null);
-													}}
-												>
-													{isCompletedGroupOpen ? (
-														<ChevronDown size={13} aria-hidden="true" />
-													) : (
-														<ChevronRight
-															size={13}
-															aria-hidden="true"
-														/>
-													)}
-													<span>{t("home.completedGroupTitle")}</span>
-													<span className={styles.completedCount}>
-														{t("home.deckCountValue", {
-															count: formatDeckCount(
-																language,
-																completedRows.length,
-															),
-														})}
+										{activeRows.length > 0 && (
+											<section>
+												<h3 className={styles.zoneHeader}>
+													{t("home.activeFocusTitle")}
+													<span className={styles.zoneCount}>
+														{deckCount(activeRows.length)}
 													</span>
-													{completedDueCards > 0 && (
-														<span className={styles.completedDue}>
-															{t("home.dueReviewCount", {
-																count: formatDeckCount(
-																	language,
-																	completedDueCards,
-																),
-															})}
-														</span>
-													)}
-												</button>
-
-												<div
-													id={completedGroupId}
-													hidden={!isCompletedGroupOpen}
-													className={cls(
-														"fc-group__body",
-														styles.completedGroupBody,
-													)}
-												>
-													{isCompletedGroupOpen &&
-														completedRows.map((deck) => (
-															<DeckCard
-																key={deck.id}
-																deck={deck}
-																isSettingsLocked={isDeckSettingsLocked(
-																	snapshot.settingsDraft,
-																	deck.id,
-																	ownerId,
-																)}
-																isExporting={
-																	snapshot.export.kind ===
-																		"exporting" &&
-																	snapshot.export.deckId ===
-																		deck.id
-																}
-																isExportBusy={
-																	snapshot.export.kind ===
-																	"exporting"
-																}
-																language={language}
-																isRecentlyDropped={false}
-																isMenuOpen={
-																	visibleOpenMenuDeckId ===
-																	deck.id
-																}
-																onNavigate={onNavigate}
-																onExport={handleExportDeck}
-																onOpenSourceFile={onOpenSourceFile}
-																onOpenSettings={
-																	handleOpenDeckSettings
-																}
-																onMenuOpenChange={
-																	handleMenuOpenChange
-																}
-															/>
-														))}
+												</h3>
+												<div className={styles.focusRows}>
+													{activeRows.map(renderDeck)}
 												</div>
-											</div>
+											</section>
 										)}
+										{completedDueCards > 0 && completedGroup}
+										{freshRows.length > 0 && (
+											<section>
+												<h3 className={styles.zoneHeader}>
+													{t("home.freshShelfTitle")}
+													<span className={styles.zoneCount}>
+														{deckCount(freshRows.length)}
+													</span>
+												</h3>
+												<div className={styles.freshRows}>
+													{freshRows.map(renderDeck)}
+												</div>
+											</section>
+										)}
+										{completedDueCards === 0 && completedGroup}
 									</div>
 								</ReorderableList>
 							</section>
-
-							<div className={styles.homeActions}>
-								<FlashcardButton
-									variant="secondary"
-									className={cls("flashcard-home-add-card", styles.addCardBtn)}
-									icon={Plus}
-									onClick={onOpenAddCard}
-								>
-									{t("cardEditor.addCardTitle")}
-								</FlashcardButton>
-								<FlashcardButton
-									variant="primary"
-									icon={Trophy}
-									onClick={onOpenChallenge}
-									title={t("home.challengeGuide")}
-								>
-									{t("challenge.title")}
-								</FlashcardButton>
-							</div>
 						</div>
 					)}
 					{snapshot.decks.length === 0 && (

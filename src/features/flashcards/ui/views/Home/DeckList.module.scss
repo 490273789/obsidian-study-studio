@@ -1,721 +1,516 @@
 @use "../../../../../core/styles/breakpoints.scss";
 @use "../../../../../core/styles/mixins.scss" as *;
 
-/*
- * DeckList (Home View) styles.
- *
- * The shared structure lives in `core/styles/patterns.scss` and is consumed by
- * class name: `fc-hero`, `fc-rail-row`, `fc-meter`, `fc-meta`, `fc-group`,
- * `fc-disclosure`. This file keeps only what is specific to the deck home —
- * header composition, the deck identity line, the row action controls, and
- * the empty / migration blocks — plus the few Home-only adjustments on top of
- * the shared row.
- */
+:global(.flashcard-home.fc-page) {
+	gap: 0;
 
-/* ── Header ──────────────────────────────────────────────────────────────── */
+	> :global(.fc-page__body) {
+		padding-block: var(--fc-space-7) var(--fc-space-8);
+		gap: var(--fc-space-8);
+	}
+}
 
 .homeHeader:global(.flashcard-common-header) {
-	min-height: calc(var(--fc-header-height) + var(--fc-space-7));
-
-	border-bottom: 1px solid color-mix(in srgb, var(--fc-primary) 24%, var(--fc-line));
-	background:
-		linear-gradient(
-			110deg,
-			color-mix(in srgb, var(--fc-primary) 10%, transparent),
-			transparent 55%
-		),
-		var(--fc-surface-section);
+	background: var(--fc-surface-card);
+	border-color: var(--fc-line-soft);
+	padding-inline: var(--fc-space-7);
 
 	:global(.flashcard-header-badge) {
 		display: none;
 	}
 
-	:global(.flashcard-header-center) {
-		gap: var(--fc-space-4);
-
-		> svg {
-			width: var(--fc-control-lg);
-			height: var(--fc-control-lg);
-			padding: var(--fc-space-3);
-			border: 1px solid color-mix(in srgb, var(--fc-primary) 30%, transparent);
-			border-radius: var(--fc-radius-lg);
-			background: color-mix(in srgb, var(--fc-primary) 14%, var(--fc-surface-card));
-			color: var(--fc-primary);
-		}
+	:global(.flashcard-header-center) > svg {
+		background: transparent;
+		padding: 0;
+		width: 23px;
+		height: 23px;
 	}
 
 	:global(.flashcard-header-title-content) {
 		font-size: var(--fc-font-xl);
-		font-weight: var(--fc-weight-semibold);
-		letter-spacing: 0.03em;
 	}
 }
 
-/* Two quiet tool trays distinguish feature shortcuts from workspace controls. */
 .headerGroup {
-	display: inline-flex;
+	display: flex;
 	align-items: center;
 	gap: var(--fc-space-1);
-	padding: var(--fc-space-1);
-	border: 1px solid var(--fc-line-soft);
-	border-radius: var(--fc-radius-lg);
-	background: color-mix(in srgb, var(--fc-surface-canvas) 55%, transparent);
-}
 
-.homeHeader :global(.flashcard-header-actions) {
-	gap: var(--fc-space-3);
+	+ .headerGroup {
+		margin-inline-start: var(--fc-space-3);
+		padding-inline-start: var(--fc-space-4);
+		border-inline-start: 1px solid var(--fc-line);
+	}
 }
 
 .homeHeader:global(.flashcard-common-header) button.headerToggle {
 	@include fc-button-reset;
-	display: inline-flex;
+	display: flex;
 	align-items: center;
 	justify-content: center;
-	min-width: var(--fc-control-sm);
-	min-height: var(--fc-control-sm);
-	border-radius: var(--fc-radius-sm);
+	gap: var(--fc-space-1);
+	min-height: 40px;
+	min-width: 40px;
+	color: var(--fc-muted);
+	font-size: var(--fc-font-sm);
+	border-radius: var(--fc-radius-md);
 
-	&:focus-visible {
-		outline: 2px solid var(--fc-primary);
-		outline-offset: 2px;
-	}
-}
-
-:global(.flashcard-root)
-	.homeHeader:global(.flashcard-common-header)
-	button:global(.flashcard-btn-icon) {
-	--fc-button-bg-hover: var(--fc-primary-bg);
-	--fc-button-border-hover: color-mix(in srgb, var(--fc-primary) 32%, var(--fc-line));
-	color: color-mix(in srgb, var(--fc-text) 72%, var(--fc-muted));
-
-	&:hover:not(:disabled),
-	&:focus-visible {
+	&:hover {
 		color: var(--fc-primary);
 	}
-}
-
-/* ── Hero adjustments ────────────────────────────────────────────────────── */
-
-.overview {
-	/* Keep the expanded footprint at its content height in the scrollable page body. */
-	flex: 0 0 auto;
-	min-width: 0;
-	border: 1px solid color-mix(in srgb, var(--fc-primary) 26%, var(--fc-line));
-	border-radius: var(--fc-radius-lg);
-	background:
-		radial-gradient(
-			110% 160% at 0% 0%,
-			color-mix(in srgb, var(--fc-primary) 9%, transparent),
-			transparent 62%
-		),
-		var(--fc-surface-card);
-	overflow: hidden;
-}
-
-.hero:global(.fc-hero) {
-	padding: var(--fc-space-6);
-	border: 0;
-	border-radius: 0;
-	background: transparent;
-
-	:global(.fc-hero__side) {
-		gap: var(--fc-space-3);
+	&:focus-visible {
+		@include fc-focus-ring;
 	}
 }
 
-.overview .overviewFootprint {
-	padding: var(--fc-space-3) var(--fc-space-6) var(--fc-space-4);
-	border-top: 1px solid var(--fc-line-soft);
-	border-radius: 0;
-	background: color-mix(in srgb, var(--fc-surface-section) 65%, transparent);
+.collapseIcon {
+	transition: transform var(--fc-motion-base) var(--fc-ease-out);
+
+	&.isExpanded {
+		transform: rotate(180deg);
+	}
+}
+
+/* The front card gives the size of this plan. The collection totals live below. */
+.overview {
+	flex: none;
+	min-width: 0;
+	background: var(--fc-surface-card);
+	border-radius: var(--fc-radius-lg);
+	border: 1px solid var(--fc-line-soft);
+}
+
+.hero {
+	display: flex;
+	align-items: center;
+	gap: var(--fc-space-8);
+	padding: var(--fc-space-8);
+	background: color-mix(in srgb, var(--fc-primary-fill) 13%, var(--fc-surface-card));
+	border-radius: var(--fc-radius-lg) var(--fc-radius-lg) 0 0;
+}
+
+.planStack {
+	position: relative;
+	isolation: isolate;
+	flex: none;
+	margin-inline-start: var(--fc-space-2);
+
+	&::before,
+	&::after {
+		content: "";
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		border-radius: var(--fc-radius-lg);
+		transform-origin: 90% 76%;
+		transition: transform var(--fc-motion-page) var(--fc-ease-out);
+	}
+
+	&::before {
+		background: var(--fc-secondary-fill);
+		transform: rotate(-10deg);
+	}
+	&::after {
+		background: var(--fc-primary-fill);
+		transform: rotate(-5deg);
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.hero:has(.resumeButton:is(:hover, :focus-visible)) .planStack {
+		&::before {
+			transform: rotate(-16deg);
+		}
+		&::after {
+			transform: rotate(-8deg);
+		}
+	}
+}
+
+.planTotal {
+	display: flex;
+	align-items: baseline;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 0 var(--fc-space-1);
+	min-width: 92px;
+	max-width: 16ch;
+	padding: var(--fc-space-5) var(--fc-space-4);
+	border-radius: var(--fc-radius-lg);
+	border: 1px solid var(--fc-border-color);
+	background: var(--fc-surface-card);
+	color: var(--fc-muted);
+	font-size: var(--fc-font-sm);
+	line-height: var(--fc-line-tight);
+
+	b {
+		color: var(--fc-primary);
+		font-size: var(--fc-font-display);
+		font-weight: var(--fc-weight-bold);
+		font-variant-numeric: tabular-nums;
+		letter-spacing: -0.03em;
+	}
 }
 
 .heroMain {
+	flex: 1;
 	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: var(--fc-space-3);
 }
 
 .resumeTitle {
 	margin: 0;
+	font-size: var(--fc-font-2xl);
 	color: var(--fc-text);
-	font-size: var(--fc-font-xl);
 	font-weight: var(--fc-weight-semibold);
 	line-height: var(--fc-line-tight);
-	letter-spacing: -0.01em;
 	overflow-wrap: anywhere;
 }
 
-.heroPlanMetrics {
+.resumeDetail,
+.deckIndexMetrics {
 	display: flex;
 	align-items: baseline;
 	flex-wrap: wrap;
-	gap: var(--fc-space-2) var(--fc-space-4);
-}
+	gap: var(--fc-space-1) var(--fc-space-3);
+	color: var(--fc-muted);
+	font-size: var(--fc-font-sm);
+	font-variant-numeric: tabular-nums;
 
-.heroNum {
-	display: inline-flex;
-	align-items: baseline;
-	gap: var(--fc-space-1);
-
-	b {
-		color: var(--fc-primary);
-		font-family: var(--fc-font-data);
-		font-size: var(--fc-font-2xl);
-		font-weight: var(--fc-weight-bold);
-		font-variant-numeric: tabular-nums;
-		line-height: 1;
+	> span {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--fc-space-3);
 	}
 
-	span {
-		color: var(--fc-muted);
-		font-size: var(--fc-font-xs);
-		font-weight: var(--fc-weight-medium);
+	> span + span::before {
+		content: "";
+		flex: none;
+		width: 3px;
+		height: 3px;
+		background: currentColor;
+		border-radius: 50%;
 	}
 }
 
 .resumeDetail {
-	margin: 0;
-	display: inline-flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--fc-space-2);
-	color: var(--fc-muted);
-	font-size: var(--fc-font-sm);
-	font-variant-numeric: tabular-nums;
-}
+	margin: var(--fc-space-3) 0 0;
+	color: color-mix(in srgb, var(--fc-muted) 75%, var(--fc-text));
 
-.heroChipReview,
-.heroChipNew {
-	display: inline-flex;
-	align-items: baseline;
-	gap: var(--fc-space-1);
-	padding: var(--fc-space-half) var(--fc-space-2);
-	border-radius: var(--fc-radius-sm);
-	font-size: var(--fc-font-xs);
-	font-variant-numeric: tabular-nums;
-
-	b {
-		font-family: var(--fc-font-data);
-		font-weight: var(--fc-weight-semibold);
-	}
-}
-
-.heroChipReview {
-	border: 1px solid color-mix(in srgb, var(--fc-primary) 26%, transparent);
-	background: color-mix(in srgb, var(--fc-primary) 10%, var(--fc-surface-card));
-	color: color-mix(in srgb, var(--fc-primary) 72%, var(--fc-text));
-}
-
-.heroChipNew {
-	border: 1px solid var(--fc-line-soft);
-	background: var(--fc-surface-section);
-	color: var(--fc-muted);
-
-	b {
-		color: var(--fc-text);
-	}
-}
-
-.resumeButton {
-	flex: none;
-	padding-inline: var(--fc-space-5);
-}
-
-:global(.fc-rail-row__count) {
-	flex-direction: row;
-	align-items: baseline;
-	justify-content: flex-end;
-	gap: var(--fc-space-3);
-	min-width: 0;
-
-	.dueCount,
-	.newCount {
-		display: inline-flex;
-		align-items: baseline;
-		gap: var(--fc-space-1);
-		white-space: nowrap;
-		font-variant-numeric: tabular-nums;
-	}
-
-	.metricValue {
-		font-family: var(--fc-font-data);
-		font-size: var(--fc-font-md);
-		font-weight: var(--fc-weight-semibold);
-		letter-spacing: -0.01em;
-		line-height: 1.1;
-	}
-
-	.metricLabel {
-		font-size: var(--fc-font-xs);
-		font-weight: var(--fc-weight-regular);
-		letter-spacing: normal;
-	}
-
-	.dueCount {
-		padding: var(--fc-space-half) var(--fc-space-2);
-		border-radius: var(--fc-radius-sm);
-		border: 1px solid color-mix(in srgb, var(--fc-primary) 24%, transparent);
-		background: color-mix(in srgb, var(--fc-primary) 10%, var(--fc-surface-card));
-
-		.metricValue {
-			color: color-mix(in srgb, var(--fc-primary) 78%, var(--fc-text));
-		}
-
-		.metricLabel {
-			color: color-mix(in srgb, var(--fc-primary) 62%, var(--fc-muted));
-		}
-	}
-
-	.newCount {
-		.metricValue {
-			color: var(--fc-text);
-		}
-
-		.metricLabel {
-			color: var(--fc-muted);
-		}
-	}
-}
-
-.deckItem[data-state="fresh"] :global(.fc-rail-row__count) .newCount {
-	.metricValue {
-		color: var(--fc-muted);
+	> span:first-child {
+		color: var(--fc-primary);
 		font-weight: var(--fc-weight-medium);
 	}
-
-	.metricLabel {
-		color: var(--fc-faint);
-	}
 }
 
-@mixin compact-home-overview {
-	.hero:global(.fc-hero) {
-		grid-template-columns: minmax(0, 1fr) auto;
-		gap: var(--fc-space-2) var(--fc-space-3);
-		padding: var(--fc-space-3);
-
-		.heroMain {
-			display: contents;
-		}
-
-		.resumeTitle {
-			grid-column: 1 / -1;
-			font-size: var(--fc-font-lg);
-		}
-
-		.heroPlanMetrics,
-		.resumeDetail {
-			grid-column: 1;
-			align-self: center;
-			font-size: var(--fc-font-xs);
-			line-height: var(--fc-line-body);
-		}
-
-		:global(.fc-hero__side) {
-			grid-column: 2;
-			grid-row: 2;
-			align-self: center;
-		}
-
-		.resumeButton {
-			min-height: 40px;
-		}
-	}
-
-	.overview .overviewFootprint {
-		padding: var(--fc-space-2) var(--fc-space-3);
-	}
+.hero .resumeButton {
+	flex: none;
+	gap: var(--fc-space-4);
 }
 
-/* ── Workspace ───────────────────────────────────────────────────────────── */
+.overview .overviewFootprint {
+	padding: var(--fc-space-2) var(--fc-space-8);
+	border-radius: 0 0 var(--fc-radius-lg) var(--fc-radius-lg);
+	background: transparent;
+}
 
 .workspace {
-	min-height: 0;
-	flex: 0 0 auto;
-	display: flex;
-	gap: var(--fc-space-4);
-	flex-direction: column;
-}
-
-.deckIndex {
+	flex: none;
 	min-width: 0;
-	min-height: 0;
-	border-radius: var(--fc-radius-md);
-	display: flex;
-	flex-direction: column;
-	border: 0;
-	background: transparent;
-	overflow: visible;
-	width: 100%;
-	flex: 0 0 auto;
 }
 
 .deckIndexHeading {
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
-	gap: var(--fc-space-2);
-	padding: var(--fc-space-3) var(--fc-space-2);
-	border-bottom: 0;
+	gap: var(--fc-space-2) var(--fc-space-6);
+	margin-bottom: var(--fc-space-6);
+}
 
-	h2 {
-		margin: 0;
-		color: var(--fc-text);
-		font-size: var(--fc-font-md);
-		font-weight: var(--fc-weight-semibold);
+.libraryTitle,
+.zoneHeader {
+	display: flex;
+	align-items: baseline;
+	gap: var(--fc-space-3);
+}
+
+.libraryTitle h2 {
+	margin: 0;
+	color: var(--fc-text);
+	font-weight: var(--fc-weight-semibold);
+	font-size: var(--fc-font-xl);
+	line-height: var(--fc-line-tight);
+}
+
+.libraryTitle span,
+.zoneCount {
+	color: var(--fc-muted);
+	font-size: var(--fc-font-sm);
+	font-variant-numeric: tabular-nums;
+	font-weight: var(--fc-weight-regular);
+}
+
+.homeActions {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--fc-space-2);
+	flex-wrap: wrap;
+
+	:global(.flashcard-btn) {
+		font-weight: var(--fc-weight-medium);
+		--fc-button-height: var(--fc-control-sm);
+		padding-inline: var(--fc-space-3);
 	}
 }
 
-.deckIndexCount {
-	display: inline-flex;
-	align-items: center;
-	padding: 1px var(--fc-space-2);
-	border-radius: var(--fc-radius-pill);
-	background: var(--fc-surface-section);
-	color: var(--fc-muted);
-	font-size: var(--fc-font-xs);
-	font-variant-numeric: tabular-nums;
-}
-
-.deckIndexMetrics {
+.deckIndexHeading .homeActions {
 	margin-inline-start: auto;
-	display: inline-flex;
-	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--fc-space-2) var(--fc-space-3);
-}
-
-.deckIndexDue {
-	display: inline-flex;
-	align-items: center;
-	padding: 1px var(--fc-space-2);
-	border-radius: var(--fc-radius-pill);
-	border: 1px solid color-mix(in srgb, var(--fc-primary) 28%, transparent);
-	background: color-mix(in srgb, var(--fc-primary) 10%, var(--fc-surface-card));
-	color: color-mix(in srgb, var(--fc-primary) 75%, var(--fc-text));
-	font-size: var(--fc-font-xs);
-	font-weight: var(--fc-weight-medium);
-	font-variant-numeric: tabular-nums;
-}
-
-.deckIndexPending {
-	color: var(--fc-muted);
-	font-size: var(--fc-font-xs);
-	font-variant-numeric: tabular-nums;
 }
 
 .deckList {
-	flex: none;
-	box-sizing: border-box;
-	padding: var(--fc-space-1) 0 var(--fc-space-2);
-	margin: 0;
-	width: 100%;
-	gap: var(--fc-space-4);
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	/* Keep every row at its content height in the page's single scroll region. */
-	grid-auto-rows: max-content;
-	align-content: start;
-}
-
-.focusZone,
-.shelfZone {
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: var(--fc-space-2);
-}
-
-.shelfZone {
-	padding-top: var(--fc-space-2);
-	border-top: 1px solid var(--fc-line-soft);
+	gap: var(--fc-space-6);
 }
 
 .zoneHeader {
-	display: flex;
-	align-items: center;
-	gap: var(--fc-space-2);
-	padding: 0 var(--fc-space-2);
-}
-
-.zoneTitle {
-	color: var(--fc-muted);
-	font-size: var(--fc-font-xs);
+	margin: 0 0 var(--fc-space-3);
+	font-size: var(--fc-font-sm);
 	font-weight: var(--fc-weight-semibold);
-	letter-spacing: 0.02em;
+	color: var(--fc-muted);
+	line-height: var(--fc-line-body);
 }
 
-.focusZone .zoneTitle {
-	color: color-mix(in srgb, var(--fc-primary) 72%, var(--fc-text));
-}
-
-.zoneCount {
-	display: inline-flex;
-	align-items: center;
-	padding: 0 var(--fc-space-2);
-	border-radius: var(--fc-radius-pill);
-	background: var(--fc-surface-section);
-	color: var(--fc-faint);
-	font-size: var(--fc-font-2xs);
-	font-variant-numeric: tabular-nums;
-}
-
-.focusZoneGrid {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--fc-space-2);
-}
-
-.shelfZoneGrid {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
-	gap: var(--fc-space-2);
-
-	.deckItem:global(.fc-rail-row) {
-		min-height: 46px;
-		contain-intrinsic-size: auto 46px;
-		padding: var(--fc-space-2) var(--fc-space-3) var(--fc-space-2) var(--fc-space-4);
-		gap: var(--fc-space-3);
-		border-color: var(--fc-line-faint);
-		background: color-mix(in srgb, var(--fc-surface-card) 72%, var(--fc-surface-canvas));
-
-		&:hover {
-			border-color: color-mix(in srgb, var(--fc-primary) 32%, var(--fc-line));
-			background: var(--fc-surface-card);
-		}
-	}
-
-	.deckActions {
-		gap: var(--fc-space-1);
-
-		:global(.flashcard-btn):not(:global(.flashcard-btn-icon)) {
-			min-width: 3.75rem;
-			padding-inline: var(--fc-space-2);
-		}
-
-		:global(.flashcard-deck-action-practice) {
-			opacity: 0.72;
-		}
-	}
-
-	.deckItem:hover .deckActions :global(.flashcard-deck-action-practice),
-	.deckItem:focus-within .deckActions :global(.flashcard-deck-action-practice) {
-		opacity: 1;
-	}
-}
-
-/* ── Deck row: Home-only parts ───────────────────────────────────────────── */
-
-/*
- * Differentiate active working decks from untouched library decks.
- */
-.deckItem:global(.fc-rail-row) {
-	min-height: 58px;
-	content-visibility: auto;
-	contain-intrinsic-size: auto 58px;
-	border: 1px solid var(--fc-line-soft);
+.focusRows,
+.freshRows,
+.completedGroup {
 	background: var(--fc-surface-card);
+	border-radius: var(--fc-radius-lg);
+	border: 1px solid var(--fc-line-soft);
+}
 
-	&[data-state="active"] {
-		min-height: 68px;
-		padding: var(--fc-space-3) var(--fc-space-4);
-		border-color: color-mix(in srgb, var(--fc-primary) 28%, var(--fc-line-soft));
-		background:
-			linear-gradient(
-				90deg,
-				color-mix(in srgb, var(--fc-primary) 7%, transparent),
-				transparent 45%
-			),
-			var(--fc-surface-card);
+.freshRows {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	column-gap: var(--fc-space-7);
 
-		.deckName {
-			font-size: var(--fc-font-lg);
-		}
-
-		.deckBar {
-			--meter-width: 112px;
-			--meter-height: 5px;
-		}
+	.deckItem:nth-child(-n + 2) {
+		border-top: 0;
 	}
+}
 
-	&[data-state="fresh"] {
-		min-height: 50px;
-		border-color: var(--fc-line-faint);
-		background: color-mix(in srgb, var(--fc-surface-card) 82%, var(--fc-surface-canvas));
+.deckItem {
+	display: grid;
+	position: relative;
+	grid-template-columns: minmax(0, 1fr) auto auto;
+	align-items: center;
+	gap: var(--fc-space-6);
+	min-width: 0;
+	padding: var(--fc-space-4) var(--fc-space-4) var(--fc-space-4) var(--fc-space-3);
+	background: var(--fc-surface-card);
+	border-top: 1px solid var(--fc-line-soft);
 
-		.deckName {
-			font-weight: var(--fc-weight-medium);
-		}
+	&:first-child {
+		border-top: 0;
+		border-start-start-radius: var(--fc-radius-lg);
+		border-start-end-radius: var(--fc-radius-lg);
 	}
-
-	&:hover {
-		border-color: color-mix(in srgb, var(--fc-primary) 36%, var(--fc-line));
-		background: var(--fc-surface-card);
-		transform: none;
+	&:last-child {
+		border-end-start-radius: var(--fc-radius-lg);
+		border-end-end-radius: var(--fc-radius-lg);
 	}
+	&:hover,
+	&:focus-within {
+		background: var(--fc-surface-hover);
+	}
+	&.isDragging {
+		z-index: 12;
+		box-shadow: var(--fc-shadow-popover);
+		border-radius: var(--fc-radius-md);
+	}
+}
 
-	&[data-state="done"] {
-		background: color-mix(in srgb, var(--fc-surface-card) 65%, var(--fc-surface-canvas));
+.freshRows .deckItem {
+	gap: var(--fc-space-3);
+	padding-block: var(--fc-space-3);
+	background-color: transparent;
 
-		&:hover {
-			background: var(--fc-surface-card);
-		}
+	&:hover,
+	&:focus-within {
+		background-color: var(--fc-surface-hover);
 	}
 
 	&.isDragging {
-		content-visibility: visible;
-		opacity: 0.85;
-		z-index: 12;
+		background-color: var(--fc-surface-card);
 	}
 }
 
-.deckMain:global(.fc-rail-row__main) {
-	flex-direction: row;
+.deckMain {
+	display: flex;
 	align-items: center;
+	min-width: 0;
+	gap: var(--fc-space-2);
 }
 
 :global(.flashcard-root) button.deckSortHandle {
-	opacity: 0.35;
-	transition: opacity var(--fc-motion-quick) ease;
+	width: 26px;
+	color: color-mix(in srgb, var(--fc-muted) 78%, transparent);
+	transition: color var(--fc-motion-quick) ease;
 
 	&:hover,
 	&:focus-visible {
-		opacity: 1;
+		background: var(--fc-primary-bg);
+		color: var(--fc-primary);
 	}
-
-	@media (pointer: coarse) {
-		opacity: 0.7;
-		min-width: 40px;
-		min-height: 40px;
-	}
-}
-
-.deckItem:hover :global(.fc-sortable-handle) {
-	opacity: 0.85;
 }
 
 .deckHeadline {
 	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: var(--fc-space-1);
 }
 
-/* `fc-rail-row__title` sets the type; the deck name only adds its own truncation. */
 .deckName {
 	display: block;
-	min-width: 0;
-	max-width: 100%;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+	font-size: var(--fc-font-lg);
+	color: var(--fc-text);
+	font-weight: var(--fc-weight-semibold);
+	line-height: 1.4;
+	overflow-wrap: anywhere;
 }
 
-.deckMeta {
+.freshRows .deckName {
+	font-size: var(--fc-font-md);
+	font-weight: var(--fc-weight-medium);
+}
+
+.deckMeta:global(.fc-meta) {
+	gap: var(--fc-space-1) var(--fc-space-3);
+	margin-top: var(--fc-space-1);
 	flex-wrap: wrap;
+	font-variant-numeric: tabular-nums;
+	font-size: var(--fc-font-sm);
 }
 
-.spellingIssue {
+.studyCount {
+	font-weight: var(--fc-weight-regular);
+}
+
+.spellingIssue,
+.doneCount {
 	display: inline-flex;
 	align-items: center;
 	gap: var(--fc-space-1);
-	color: var(--fc-red);
-	font-size: var(--fc-font-xs);
-	font-weight: var(--fc-weight-medium);
+	color: var(--fc-orange);
+	font-size: var(--fc-font-sm);
+}
+
+.deckBar {
+	--meter-width: 96px;
+}
+
+.deckCounts {
+	display: flex;
+	align-items: baseline;
+	gap: var(--fc-space-6);
+	font-size: var(--fc-font-sm);
+	color: var(--fc-muted);
+}
+
+.newCount,
+.dueCount,
+.doneCount {
+	display: inline-flex;
+	align-items: baseline;
+	justify-content: flex-end;
+	gap: var(--fc-space-1);
+	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 }
 
-/* The ratio bar sits in a text line, so it takes the inline gap it needs. */
-.deckBar {
-	--meter-width: 88px;
-
-	> i {
-		min-width: 6px;
-	}
-
-	@container flashcard-pane (max-width: #{breakpoints.$phone}) {
-		--meter-width: 56px;
-	}
+.doneCount {
+	align-items: center;
+	color: var(--fc-lime);
 }
 
-/* ── Deck actions ────────────────────────────────────────────────────────── */
+.dueCount {
+	color: var(--fc-primary);
+}
+
+.focusRows .newCount {
+	min-width: 6em;
+}
+
+.metricValue {
+	font-size: var(--fc-font-lg);
+	font-weight: var(--fc-weight-semibold);
+}
+
+.freshRows .metricValue {
+	font-size: var(--fc-font-sm);
+	font-weight: var(--fc-weight-medium);
+}
+
+.metricLabel {
+	font-weight: var(--fc-weight-regular);
+}
+
+.deckSide {
+	min-width: 0;
+}
 
 .deckActions {
-	--fc-deck-tool-size: var(--fc-control-sm);
-	display: grid;
-	grid-template-columns: repeat(2, auto) var(--fc-deck-tool-size);
+	display: flex;
 	align-items: center;
-	gap: var(--fc-space-2);
-	width: auto;
+	gap: var(--fc-space-1);
 
-	:global(.flashcard-btn):not(:global(.flashcard-btn-icon)) {
+	:global(.flashcard-btn) {
 		--fc-button-height: var(--fc-control-sm);
+		font-weight: var(--fc-weight-medium);
 		padding-inline: var(--fc-space-3);
-		font-size: var(--fc-font-xs);
-		min-width: 4.5rem;
-		white-space: nowrap;
 	}
-
+	:global(.flashcard-deck-action-study) {
+		--fc-button-text: var(--fc-primary);
+		--fc-button-border: transparent;
+		--fc-button-bg: var(--fc-primary-bg);
+	}
 	:global(.flashcard-menu-trigger).actionMore {
-		--fc-button-height: var(--fc-deck-tool-size);
-		width: var(--fc-deck-tool-size);
-		height: var(--fc-deck-tool-size);
-		min-width: var(--fc-deck-tool-size);
+		width: var(--fc-button-height);
+		height: var(--fc-button-height);
+		min-width: var(--fc-button-height);
 		padding: 0;
-		flex: none;
 	}
 }
 
-.deckItem[data-state="active"] .deckActions :global(.flashcard-deck-action-study) {
-	--fc-button-bg: color-mix(in srgb, var(--fc-primary) 15%, var(--fc-surface-card));
-	--fc-button-bg-hover: color-mix(in srgb, var(--fc-primary) 24%, var(--fc-surface-card));
-	--fc-button-border: color-mix(in srgb, var(--fc-primary) 45%, var(--fc-line));
+.freshRows .deckActions :global(.flashcard-deck-action-study) {
+	--fc-button-bg: transparent;
 }
 
-.deckItem[data-state="fresh"] .deckActions :global(.flashcard-deck-action-study) {
-	color: var(--fc-muted);
+.deckItem .inlineActions {
+	grid-column: 1 / -1;
+	padding-top: var(--fc-space-3);
+	border-top: 1px solid var(--fc-line-soft);
 
-	&:hover:not(:disabled),
-	&:focus-visible {
-		border-color: color-mix(in srgb, var(--fc-primary) 45%, var(--fc-line));
-		background: color-mix(in srgb, var(--fc-primary) 10%, var(--fc-surface-card));
-		color: var(--fc-text);
+	.deckActions {
+		display: block;
 	}
 }
 
-.actionMore {
-	width: var(--fc-deck-tool-size);
-	min-width: var(--fc-deck-tool-size);
-	padding-inline: 0;
-	flex: none;
-}
-
-/* ── Completed group: Home-only parts ────────────────────────────────────── */
-
-/* Full-width hit target, visually a section heading rather than a CTA. */
 :global(.flashcard-root) button.completedGroupHead {
 	@include fc-button-reset;
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
-	justify-content: flex-start;
-	gap: var(--fc-space-2);
+	flex-wrap: wrap;
+	gap: var(--fc-space-3);
 	width: 100%;
 	min-height: var(--fc-control-lg);
-	padding: var(--fc-space-2) var(--fc-space-3);
-	border: 1px solid transparent;
-	border-radius: var(--fc-radius-md);
-	box-shadow: none;
-	color: var(--fc-muted);
+	height: auto;
+	padding: var(--fc-space-3) var(--fc-space-5);
+	border-radius: var(--fc-radius-lg);
+	color: var(--fc-text);
 	font-size: var(--fc-font-sm);
+	font-weight: var(--fc-weight-medium);
 
 	&:hover {
-		border-color: var(--fc-line-soft);
 		background: var(--fc-surface-hover);
-		color: var(--fc-text);
-		box-shadow: none;
 	}
 
 	&:focus-visible {
@@ -723,151 +518,17 @@
 	}
 }
 
-.completedCount {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	min-width: var(--fc-space-7);
-	padding: var(--fc-space-half) var(--fc-space-2);
-	border-radius: var(--fc-radius-pill);
-	background: var(--fc-surface-section);
-	font-size: var(--fc-font-xs);
-	font-variant-numeric: tabular-nums;
-}
-
 .completedDue {
 	margin-inline-start: auto;
-	display: inline-flex;
-	align-items: center;
-	padding: var(--fc-space-half) var(--fc-space-2);
-	border-radius: var(--fc-radius-pill);
-	border: 1px solid color-mix(in srgb, var(--fc-primary) 30%, transparent);
-	background: color-mix(in srgb, var(--fc-primary) 10%, var(--fc-surface-card));
-	color: color-mix(in srgb, var(--fc-primary) 78%, var(--fc-text));
-	font-size: var(--fc-font-xs);
-	font-weight: var(--fc-weight-medium);
+	color: var(--fc-primary);
 	font-variant-numeric: tabular-nums;
 }
 
 .completedGroupBody {
-	/* Wrapper exists so the group body can be tested/queried by role. */
-	display: flex;
-	flex-direction: column;
-	gap: var(--fc-space-2);
-	padding-top: var(--fc-space-2);
+	border-top: 1px solid var(--fc-line-soft);
 
-	&[hidden] {
-		display: none;
-	}
-}
-
-/* ── Home actions ────────────────────────────────────────────────────────── */
-
-:global(.flashcard-root) button:global(.flashcard-btn.flashcard-btn-secondary).addCardBtn,
-.addCardBtn {
-	border: 1px dashed var(--fc-line-strong);
-	color: var(--fc-muted);
-	margin: 0;
-
-	&:hover:not(:disabled),
-	&:focus-visible {
-		border-color: var(--fc-primary);
-		color: var(--fc-text);
-	}
-}
-
-.homeActions {
-	display: flex;
-	justify-content: center;
-	gap: var(--fc-space-3);
-	flex-shrink: 0;
-	width: 100%;
-
-	:global(.flashcard-btn),
-	button {
-		flex: 0 0 160px;
-		width: 160px;
-		min-width: 0;
-		margin: 0;
-	}
-}
-
-/* Desktop and tablet actions share the deck heading row; phones keep their bottom bar. */
-@media (min-width: #{breakpoints.$phone + 1px}) {
-	@container flashcard-pane (min-width: #{breakpoints.$phone + 1px}) {
-		:global(body:not(.is-phone)) .workspace {
-			display: grid;
-			grid-template-columns: minmax(0, 1fr) max-content;
-			grid-template-rows: auto auto;
-			gap: 0;
-
-			.deckIndex {
-				grid-area: 1 / 1 / -1 / -1;
-				display: grid;
-				grid-template-columns: subgrid;
-				grid-template-rows: subgrid;
-			}
-
-			.deckIndexHeading {
-				grid-area: 1 / 1;
-				align-items: center;
-			}
-
-			.deckList {
-				grid-area: 2 / 1 / 3 / -1;
-			}
-
-			.homeActions {
-				grid-area: 1 / 2;
-				align-self: center;
-				width: auto;
-				margin-inline-end: var(--fc-space-4);
-				gap: var(--fc-space-2);
-
-				:global(.flashcard-btn) {
-					--fc-button-height: var(--fc-control-sm);
-					flex: 0 0 auto;
-					width: auto;
-					padding: var(--fc-space-1) var(--fc-space-3);
-					font-weight: var(--fc-weight-medium);
-
-					&:focus-visible {
-						@include fc-focus-ring;
-					}
-
-					@media (pointer: coarse) {
-						min-width: 40px;
-						min-height: 40px;
-					}
-				}
-
-				.addCardBtn {
-					--fc-button-bg: transparent;
-					--fc-button-bg-hover: var(--fc-surface-hover);
-					--fc-button-border: var(--fc-line);
-					--fc-button-text: var(--fc-text);
-					border: 1px solid var(--fc-button-border);
-					color: var(--fc-button-text);
-
-					&:hover:not(:disabled) {
-						border-color: var(--fc-button-border-hover);
-					}
-				}
-
-				:global(.flashcard-btn-primary) {
-					--fc-button-accent: var(--fc-amber);
-					--fc-button-bg: color-mix(in srgb, var(--fc-amber) 12%, var(--fc-surface-card));
-					--fc-button-bg-hover: color-mix(
-						in srgb,
-						var(--fc-amber) 22%,
-						var(--fc-surface-card)
-					);
-					--fc-button-border: color-mix(in srgb, var(--fc-amber) 38%, var(--fc-line));
-					--fc-button-border-hover: var(--fc-amber);
-					--fc-button-text: color-mix(in srgb, var(--fc-amber) 62%, var(--fc-text));
-				}
-			}
-		}
+	.deckItem {
+		padding-inline-start: var(--fc-space-7);
 	}
 }
 
@@ -879,6 +540,7 @@
 	justify-content: space-between;
 	gap: var(--fc-space-3);
 	flex: none;
+	margin-block-start: var(--fc-space-3);
 	padding: var(--fc-space-3) var(--fc-space-4);
 	border: 1px solid rgba(var(--fc-cyan-rgb), 0.3);
 	border-radius: var(--fc-radius-md);
@@ -944,220 +606,232 @@
 
 .emptyHint {
 	font-size: var(--fc-font-sm) !important;
-	color: var(--fc-faint) !important;
+	color: var(--fc-muted) !important;
 	margin-bottom: var(--fc-space-4) !important;
 }
 
-/* ── Responsive: Home-only wrappers ──────────────────────────────────────── */
+@container flashcard-page (max-width: 960px) {
+	.freshRows {
+		grid-template-columns: minmax(0, 1fr);
 
-@mixin home-header-compact {
+		.deckItem:nth-child(2) {
+			border-top: 1px solid var(--fc-line-soft);
+		}
+	}
+
+	.deckItem {
+		gap: var(--fc-space-3);
+	}
+
+	.deckCounts {
+		gap: var(--fc-space-3);
+	}
+
+	.deckBar {
+		--meter-width: 60px;
+	}
+}
+
+@container flashcard-page (max-width: 800px) {
+	.deckIndexMetrics {
+		order: 1;
+		width: 100%;
+	}
+
+	.hero {
+		padding: var(--fc-space-7);
+		gap: var(--fc-space-6);
+	}
+
+	.resumeDetail span:first-child {
+		flex-basis: 100%;
+	}
+
+	.resumeDetail span:nth-child(2)::before {
+		display: none;
+	}
+}
+
+@container flashcard-page (max-width: #{breakpoints.$phone}) {
+	:global(.flashcard-home.fc-page) > :global(.fc-page__body) {
+		padding: var(--fc-space-3) var(--fc-space-2) var(--fc-space-7);
+		gap: var(--fc-space-4);
+	}
+
 	.homeHeader:global(.flashcard-common-header):global(.flashcard-navigation-header):not(
 			:global(.has-back)
 		) {
 		grid-template-columns: minmax(0, 1fr);
-		gap: var(--fc-space-3);
-		padding: var(--fc-space-3) var(--fc-space-4);
+		min-height: auto;
+		padding: var(--fc-space-1) var(--fc-space-4);
 		cursor: pointer;
-		user-select: none;
-
-		&:focus-visible {
-			@include fc-focus-ring;
-		}
 
 		:global(.flashcard-header-center) {
-			grid-column: 1;
-			grid-row: 1;
+			grid-area: 1 / 1;
 		}
 
 		:global(.flashcard-header-badge) {
 			display: inline-flex;
-			align-items: center;
-			justify-content: center;
-			margin-inline-start: var(--fc-space-2);
-		}
-
-		.collapseIcon {
-			display: inline-flex;
-			align-items: center;
-			justify-content: center;
-			color: var(--fc-muted);
-			transition: transform var(--fc-motion-base) var(--fc-ease-out);
-
-			&.isExpanded {
-				transform: rotate(180deg);
-			}
+			margin-inline-start: auto;
 		}
 
 		:global(.flashcard-header-right) {
-			grid-column: 1;
-			grid-row: 2;
-			width: 100%;
+			grid-area: 2 / 1;
 			cursor: default;
-			user-select: auto;
 		}
 
 		:global(.flashcard-header-actions) {
 			width: 100%;
-			justify-content: flex-start;
-			gap: var(--fc-space-2);
 			flex-wrap: wrap;
+			justify-content: space-between;
 		}
 
 		.headerGroup {
 			gap: 0;
+			margin: 0;
+			padding: 0;
+			border: none;
+			flex-wrap: wrap;
 		}
 
 		&.isCollapsed {
 			gap: 0;
-			min-height: auto;
 
 			:global(.flashcard-header-right) {
 				display: none;
 			}
 		}
 	}
-}
 
-/* Home deck layout for narrow viewports, panes, and Obsidian phones. */
-@mixin compact-deck-layout {
-	.deckList .deckItem {
-		min-height: auto;
-		gap: var(--fc-space-3);
-		padding: var(--fc-space-3);
-	}
-
-	.deckItem :global(.flashcard-deck-main) {
-		width: 100%;
-		min-height: auto;
-		flex: none;
-	}
-
-	.deckItem :global(.flashcard-deck-side) {
-		width: 100%;
-		align-self: stretch;
-		margin-top: 0;
-		flex: none;
-	}
-
-	.deckItem .deckActions {
+	.hero {
 		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr)) var(
-				--fc-deck-tool-size,
-				var(--fc-control-md)
-			);
-		gap: var(--fc-space-2);
-		width: 100%;
-	}
-}
-
-@mixin compact-home-actions {
-	.workspace {
-		gap: var(--fc-space-3);
+		grid-template-columns: auto minmax(0, 1fr);
+		padding: var(--fc-space-6);
 	}
 
-	.deckIndex {
-		order: 2;
+	.heroMain:only-child,
+	.hero .resumeButton {
+		grid-column: 1 / -1;
+	}
+
+	.resumeTitle {
+		font-size: var(--fc-font-xl);
+	}
+
+	.resumeDetail {
+		margin-top: var(--fc-space-1);
+		gap: 0 var(--fc-space-2);
+	}
+
+	.planTotal {
+		min-width: 68px;
+		max-width: 26cqi;
+		padding: var(--fc-space-4) var(--fc-space-2);
+
+		b {
+			font-size: var(--fc-font-2xl);
+			overflow-wrap: anywhere;
+		}
+	}
+
+	.overview .overviewFootprint {
+		padding: var(--fc-space-1) var(--fc-space-4);
 	}
 
 	.deckIndexHeading {
-		padding: var(--fc-space-3);
-	}
-
-	.homeActions {
-		order: 3;
-		flex: 0 0 auto;
-
-		:global(.flashcard-btn),
-		button {
-			flex: 1 1 0;
-			width: 100%;
-		}
-	}
-}
-
-@media (max-width: #{breakpoints.$phone}) {
-	@include compact-home-overview;
-
-	:global(.flashcard-home.fc-page) {
-		gap: var(--fc-space-3);
+		gap: var(--fc-space-1) var(--fc-space-3);
+		margin-bottom: var(--fc-space-3);
 	}
 
 	.deckList {
-		padding-bottom: var(--fc-space-4);
+		gap: var(--fc-space-4);
 	}
 
-	@include compact-deck-layout;
-	@include home-header-compact;
-	@include compact-home-actions;
+	.homeActions {
+		gap: var(--fc-space-1);
+	}
+
+	.deckItem,
+	.freshRows .deckItem {
+		grid-template-columns: minmax(0, 1fr) auto;
+		gap: var(--fc-space-2) var(--fc-space-3);
+		padding: var(--fc-space-3);
+	}
+
+	.deckMain {
+		gap: var(--fc-space-1);
+	}
+
+	.deckCounts {
+		align-self: start;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: var(--fc-space-1);
+	}
+
+	.freshRows .deckCounts {
+		align-self: center;
+	}
+
+	.focusRows .newCount {
+		min-width: 0;
+	}
+
+	.deckSide {
+		grid-column: 1 / -1;
+	}
+
+	.deckActions {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+	}
+
+	.freshRows .deckActions :global(.flashcard-deck-action-study) {
+		--fc-button-bg: var(--fc-primary-bg);
+	}
+
+	.deckMeta:global(.fc-meta) {
+		font-size: var(--fc-font-xs);
+	}
+
+	.deckBar {
+		--meter-width: 44px;
+	}
+
+	.migrationCard {
+		flex-wrap: wrap;
+	}
 }
 
-@container flashcard-pane (max-width: #{breakpoints.$phone}) {
-	@include compact-home-overview;
-	@include compact-deck-layout;
-	@include home-header-compact;
-	@include compact-home-actions;
+@container flashcard-page (max-width: 365px) {
+	.deckIndexHeading .homeActions {
+		margin-inline-start: 0;
+		order: 2;
+	}
+	.resumeDetail > span + span::before {
+		display: none;
+	}
 }
 
-:global(.is-phone) {
-	@include compact-home-overview;
-	@include compact-deck-layout;
-	@include home-header-compact;
-	@include compact-home-actions;
+@media (pointer: coarse), (max-width: #{breakpoints.$phone}) {
+	:global(.flashcard-home) {
+		:global(.flashcard-btn),
+		button.deckSortHandle {
+			min-width: 40px;
+			min-height: 40px;
+		}
+	}
+
+	.deckActions :global(.flashcard-menu-trigger).actionMore {
+		--fc-button-height: 40px;
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.collapseIcon {
+	.collapseIcon,
+	.deckBar > i,
+	.planStack::before,
+	.planStack::after {
 		transition: none;
 	}
-}
-
-/*
- * Row stacking (main + count, then a full-width action cluster) lives in the
- * `fc-rail-row-stacked` mixin. Home still has to lay its own action grid out,
- * because only this view knows it renders up to two labelled buttons and two
- * icon slots.
- */
-@mixin home-actions-grid {
-	.deckActions {
-		display: grid;
-		width: 100%;
-		grid-template-columns: repeat(2, minmax(0, 1fr)) var(--fc-deck-tool-size);
-		justify-content: end;
-
-		:global(.flashcard-btn):not(:global(.flashcard-btn-icon)) {
-			width: 100%;
-		}
-
-		/* Icon slots keep their square so the grid columns stay aligned. */
-		:global(.flashcard-menu-trigger).actionMore {
-			width: var(--fc-deck-tool-size);
-			min-width: var(--fc-deck-tool-size);
-		}
-	}
-}
-
-@media (max-width: #{breakpoints.$tablet}) {
-	@include home-actions-grid;
-}
-
-@container flashcard-pane (max-width: #{breakpoints.$tablet}) {
-	@include home-actions-grid;
-}
-
-.deckItem .inlineActions {
-	grid-column: 1 / -1;
-	width: 100%;
-	padding-block-start: var(--fc-space-2);
-	border-block-start: 1px solid var(--fc-line-soft);
-
-	.deckActions {
-		// The expanded menu owns its grid. Phone rules still size the usual action slots.
-		display: block;
-		width: 100%;
-	}
-}
-
-.deckItem:has(> .inlineActions) .deckName {
-	white-space: normal;
-	overflow-wrap: anywhere;
 }

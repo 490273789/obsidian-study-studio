@@ -527,8 +527,8 @@ describe("deck row presentation state", () => {
 			(element) => element.props.className?.includes("resumeButton") === true,
 		);
 
-		expect(textOf(title.props.children)).toBe("home.resumeHeading");
-		expect(textOf(button.props.children)).toBe("home.continueStudy");
+		expect(textOf(title.props.children)).toBe("started");
+		expect(textOf(button.props.children)).toBe("home.openStudyPlan");
 		button.props.onClick!({ stopPropagation: vi.fn() });
 		expect(h.props.onNavigate).toHaveBeenCalledWith("study", "started");
 	});
@@ -546,8 +546,8 @@ describe("deck row presentation state", () => {
 				(element) => element.props.className?.includes("resumeButton") === true,
 			);
 
-		expect(textOf(title().props.children)).toBe("home.startHeading");
-		expect(textOf(buttons()[0]!.props.children)).toBe("home.startStudy");
+		expect(textOf(title().props.children)).toBe("fresh");
+		expect(textOf(buttons()[0]!.props.children)).toBe("home.openStudyPlan");
 		h.props.snapshot = {
 			...h.props.snapshot,
 			decks: [
@@ -600,11 +600,37 @@ describe("deck row presentation state", () => {
 			(element) => element.props.className?.includes("resumeButton") === true,
 		);
 		expect(textOf(button.props.children)).toBe("home.openStudyPlan");
-		expect(translate).toHaveBeenCalledWith("home.reviewHeading", { deck: "finished" });
+		expect(translate).toHaveBeenCalledWith("home.openDeckPlan", { deck: "finished" });
 		expect(translate).toHaveBeenCalledWith("home.dueReviewCount", { count: "5" });
 		expect(h.deckIds()).toEqual(["new"]);
 		button.props.onClick!({ stopPropagation: vi.fn() });
 		expect(h.props.onNavigate).toHaveBeenCalledWith("study", "finished");
+	});
+
+	it.each([0, 3])("places the completed group according to its due count (%i)", (dueCards) => {
+		const h = harness([
+			{ id: "fresh", totalCards: 10, newCards: 10 },
+			{ id: "finished", totalCards: 7, newCards: 0, dueCards },
+			{ id: "started", totalCards: 10, newCards: 4 },
+		]);
+		h.clickTreeButton("flashcard-completed-group-toggle");
+		expect(h.deckIds()).toEqual(
+			dueCards ? ["started", "finished", "fresh"] : ["started", "fresh", "finished"],
+		);
+	});
+
+	it("shows a single status heading and only one quantity for untouched decks", () => {
+		const h = harness();
+		expect(textOf(h.tree())).toContain("home.freshShelfTitle");
+		const card = h.findElement(h.tree(), (element) => element.props.deck?.id === "first");
+		const article = renderDeckCard(card);
+		expect(
+			h.findAll(
+				article,
+				(element) => element.props.className?.includes("flashcard-deck-meta") === true,
+			),
+		).toHaveLength(0);
+		expect(textOf(article)).toContain("home.newShortLabel");
 	});
 
 	it("groups the recommendation and learning history before the complete deck list", () => {

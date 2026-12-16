@@ -3,16 +3,13 @@ import { Platform } from "obsidian";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
-	Brain,
 	Check,
 	FileDown,
 	FileText,
 	GripVertical,
 	List,
 	LoaderCircle,
-	RefreshCcw,
 	Settings,
-	Target,
 	TriangleAlert,
 	X,
 } from "lucide-react";
@@ -85,6 +82,8 @@ export const DeckCard = memo(function DeckCard({
 	const spellingReady = deck.spelling.ready;
 	const mobile = Platform.isMobile;
 	const showInlineActions = mobile && isMenuOpen;
+	const showProgress = state !== "fresh";
+	const needsRepair = deck.spelling.enabled && !spellingReady;
 	const moreActionsLabel = t("home.deckActions", { deckName: deck.name });
 
 	const moreActions: FlashcardMenuItem[] = [
@@ -120,11 +119,7 @@ export const DeckCard = memo(function DeckCard({
 	return (
 		<article
 			ref={isDone ? undefined : setNodeRef}
-			className={cls(
-				"flashcard-deck-item fc-rail-row",
-				styles.deckItem,
-				isDragging && styles.isDragging,
-			)}
+			className={cls("flashcard-deck-item", styles.deckItem, isDragging && styles.isDragging)}
 			data-deck-id={deck.id}
 			data-state={state}
 			style={{
@@ -132,7 +127,7 @@ export const DeckCard = memo(function DeckCard({
 				transition: isDragging || isRecentlyDropped ? "none" : transition,
 			}}
 		>
-			<div className={cls("flashcard-deck-main fc-rail-row__main", styles.deckMain)}>
+			<div className={cls("flashcard-deck-main", styles.deckMain)}>
 				{!isDone && (
 					<button
 						type="button"
@@ -147,88 +142,48 @@ export const DeckCard = memo(function DeckCard({
 					</button>
 				)}
 				<div className={cls("flashcard-deck-headline", styles.deckHeadline)}>
-					<span
-						className={cls("flashcard-deck-name fc-rail-row__title", styles.deckName)}
-					>
+					<span className={cls("flashcard-deck-name", styles.deckName)} title={deck.name}>
 						{deck.name}
 					</span>
 
-					<div className={cls("flashcard-deck-meta fc-meta", styles.deckMeta)}>
-						{state === "active" && (
-							<>
-								<span
-									className={cls("fc-meter", styles.deckBar)}
-									aria-hidden="true"
-								>
-									<i style={{ width: `${progressPercent}%` }} />
-								</span>
-								<span className="fc-meta__text">
-									{t("home.deckLearnedProgress", {
-										learned: formatDeckCount(language, learnedCards),
-										total: formatDeckCount(language, totalCards),
-									})}
-								</span>
-								{deck.studyCount > 0 && (
-									<>
-										<span className="fc-meta__dot" aria-hidden="true" />
-										<span className="fc-meta__text">
+					{(showProgress || needsRepair) && (
+						<div className={cls("flashcard-deck-meta fc-meta", styles.deckMeta)}>
+							{showProgress && (
+								<>
+									<span
+										className={cls("fc-meter", styles.deckBar)}
+										data-tone={isDone ? "done" : undefined}
+										aria-hidden="true"
+									>
+										<i style={{ width: `${progressPercent}%` }} />
+									</span>
+									<span>
+										{t("home.deckLearnedProgress", {
+											learned: formatDeckCount(language, learnedCards),
+											total: formatDeckCount(language, totalCards),
+										})}
+									</span>
+									{deck.studyCount > 0 && (
+										<span className={styles.studyCount}>
 											{t("home.studyCountValue", {
-												count: deck.studyCount,
+												count: formatDeckCount(language, deck.studyCount),
 											})}
 										</span>
-									</>
-								)}
-							</>
-						)}
-						{state === "fresh" && (
-							<>
-								<span className="fc-meta__text">{t("home.deckNotStarted")}</span>
-								<span className="fc-meta__dot" aria-hidden="true" />
-								<span className="fc-meta__text">
-									{t("home.deckTotalCards", {
-										count: formatDeckCount(language, totalCards),
-									})}
+									)}
+								</>
+							)}
+							{needsRepair && (
+								<span className={styles.spellingIssue}>
+									<TriangleAlert size={12} aria-hidden="true" />
+									{t("home.wordLearningNeedsRepair")}
 								</span>
-							</>
-						)}
-						{state === "done" && (
-							<>
-								<span
-									className={cls("fc-meter", styles.deckBar)}
-									data-tone="done"
-									aria-hidden="true"
-								>
-									<i style={{ width: "100%" }} />
-								</span>
-								<span className="fc-meta__text">
-									{t("home.deckLearnedProgress", {
-										learned: formatDeckCount(language, totalCards),
-										total: formatDeckCount(language, totalCards),
-									})}
-								</span>
-								{deck.studyCount > 0 && (
-									<>
-										<span className="fc-meta__dot" aria-hidden="true" />
-										<span className="fc-meta__text">
-											{t("home.studyCountValue", {
-												count: deck.studyCount,
-											})}
-										</span>
-									</>
-								)}
-							</>
-						)}
-						{deck.spelling.enabled && !spellingReady && (
-							<span className={styles.spellingIssue}>
-								<TriangleAlert size={12} aria-hidden="true" />
-								{t("home.wordLearningNeedsRepair")}
-							</span>
-						)}
-					</div>
+							)}
+						</div>
+					)}
 				</div>
 			</div>
 
-			<div className="flashcard-deck-count fc-rail-row__count">
+			<div className={cls("flashcard-deck-count", styles.deckCounts)}>
 				{dueCards > 0 && (
 					<span
 						className={styles.dueCount}
@@ -241,7 +196,7 @@ export const DeckCard = memo(function DeckCard({
 					</span>
 				)}
 				{isDone ? (
-					<span className="flashcard-deck-done fc-rail-row__badge">
+					<span className={cls("flashcard-deck-done", styles.doneCount)}>
 						<Check size={13} aria-hidden="true" />
 						{t("home.deckCompleted")}
 					</span>
@@ -260,7 +215,8 @@ export const DeckCard = memo(function DeckCard({
 
 			<div
 				className={cls(
-					"flashcard-deck-side fc-rail-row__actions",
+					"flashcard-deck-side",
+					styles.deckSide,
 					showInlineActions && styles.inlineActions,
 				)}
 			>
@@ -269,21 +225,24 @@ export const DeckCard = memo(function DeckCard({
 						<>
 							<FlashcardButton
 								variant={
-									state === "fresh" && dueCards === 0 ? "outline" : "secondary"
+									state === "fresh" && dueCards === 0 ? "ghost" : "secondary"
 								}
 								size="md"
 								className="flashcard-deck-action-study"
-								icon={isDone ? RefreshCcw : Brain}
+								aria-label={t("home.studyDeck", {
+									action: isDone ? t("home.review") : t("home.study"),
+									deck: deck.name,
+								})}
 								onClick={() => onNavigate("study", deck.id)}
 								title={isDone ? t("home.review") : t("home.studyModeTitle")}
 							>
 								<span>{isDone ? t("home.review") : t("home.study")}</span>
 							</FlashcardButton>
 							<FlashcardButton
-								variant={state === "fresh" ? "ghost" : "outline"}
+								variant="ghost"
 								size="md"
 								className="flashcard-deck-action-practice"
-								icon={Target}
+								aria-label={t("home.practiceDeck", { deck: deck.name })}
 								onClick={() => onNavigate("practice", deck.id)}
 								title={t("home.practiceModeTitle")}
 							>
