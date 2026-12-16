@@ -124,10 +124,11 @@ export const PracticeView = React.memo(function PracticeView({
 						<FlashcardButton
 							preset="prev"
 							icon={RotateCcw}
-							iconSize={24}
+							iconSize={18}
 							onClick={handlePrevious}
 							disabled={!session.canPrevious || isTransitioning}
 							title={`${t("common.undo")} (Z / Backspace)`}
+							aria-label={`${t("common.undo")} (Z / Backspace)`}
 						/>
 						<div
 							className={cls(
@@ -136,7 +137,6 @@ export const PracticeView = React.memo(function PracticeView({
 							)}
 						>
 							<FlashcardButton
-								preset="practice-wrong"
 								className={styles.btnWrong}
 								size="lg"
 								disabled={isTransitioning}
@@ -153,7 +153,6 @@ export const PracticeView = React.memo(function PracticeView({
 								</span>
 							</FlashcardButton>
 							<FlashcardButton
-								preset="practice-correct"
 								className={styles.btnCorrect}
 								size="lg"
 								disabled={isTransitioning}

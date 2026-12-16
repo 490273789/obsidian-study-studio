@@ -119,8 +119,6 @@ export const CardView = React.memo(function CardView({
 		<FlashcardButton
 			key={btn.rating}
 			size="lg"
-			preset="rating"
-			rating={btn.rating}
 			className={cls(styles.ratingBtn, RATING_CLASSES[btn.rating])}
 			disabled={isTransitioning}
 			onClick={() => void handleRate(btn.rating)}

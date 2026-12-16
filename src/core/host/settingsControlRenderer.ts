@@ -1,6 +1,7 @@
 import { App, SecretComponent, Setting } from "obsidian";
 import { createSharedTranslator } from "../i18n";
 import type { Language } from "../shared/types";
+import { mountGroupedList } from "./settingsGroupedList";
 import { mountSettingsSorting, type SortableSettingRow } from "./settingsSorting";
 import { SortableInteraction } from "../ui/primitives/Sortable/sortableInteraction";
 import {
@@ -183,6 +184,19 @@ class SettingsControlRenderer {
 		control: SettingsEditableListSnapshot,
 		presentation: SettingsPresentation,
 	): void {
+		if (control.grouping) {
+			const container = setting.settingEl.createDiv({
+				cls: "fc-settings-list fc-group-editor",
+			});
+			this.disposers.push(
+				mountGroupedList(container, {
+					control,
+					groups: control.grouping,
+					dispatch: (action, value) => this.dispatch(presentation, action, value),
+				}),
+			);
+			return;
+		}
 		this.renderEditableTextList(setting.settingEl, {
 			values: [...control.values],
 			listClass: "flashcard-tags-list-settings",
@@ -250,7 +264,7 @@ class SettingsControlRenderer {
 				const tagBtn = tagsContainer.createEl("button", {
 					type: "button",
 					text: choice.label,
-					cls: `flashcard-btn flashcard-btn-outline flashcard-btn-sm flashcard-tag-button${activeCls}`,
+					cls: `flashcard-btn flashcard-btn-neutral flashcard-btn-sm flashcard-tag-button${activeCls}`,
 				});
 				if (control.value !== undefined) {
 					tagBtn.setAttribute("aria-pressed", isSelected ? "true" : "false");

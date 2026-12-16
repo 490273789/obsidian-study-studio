@@ -1,25 +1,41 @@
 # Button
 
-`FlashcardButton` 将视觉层级（`variant`）、尺寸（`size`）和形状（`preset`）独立组合。
+`Button`（兼容别名 `FlashcardButton`）将 5 级视觉层级（`variant`）、强调度（`emphasis`）、尺寸（`size`）和几何形状（`iconOnly`、`fullWidth`、`preset`）正交组合。
 
-| variant     | 视觉                 | 使用场景                           |
-| ----------- | -------------------- | ---------------------------------- |
-| `primary`   | 强调色淡底、清晰边框 | 开始学习、确认保存等主操作         |
-| `secondary` | 强调色淡底、清晰描边 | 刷题、与主操作并列的次级入口       |
-| `neutral`   | 中性表面、细边框     | 工具、弹窗辅助操作；普通按钮默认值 |
-| `outline`   | 透明底、中性描边     | 更多、返回等低优先级入口           |
-| `ghost`     | 透明底，悬停出现表面 | 工具栏；icon / prev 预设的默认值   |
-| `danger`    | 危险色淡底及描边     | 删除、清空等破坏性操作             |
+| variant     | 视觉                     | 使用场景                                        |
+| ----------- | ------------------------ | ----------------------------------------------- |
+| `primary`   | 主强调色实心填充、深墨字 | 开始学习、确认保存等主操作                      |
+| `secondary` | 强调色轻染、清晰描边     | 刷题、与主操作并列的次级入口                    |
+| `neutral`   | 卡片底面、清晰中性边框   | 工具、取消、弹窗辅助动作（默认值）              |
+| `ghost`     | 透明底，悬停出现表面     | 工具栏、纯图标控制（`iconOnly` 默认值）         |
+| `danger`    | 危险色淡底及描边         | 行内删除、清空；弹窗确认可用 `emphasis="solid"` |
 
 ```tsx
-<FlashcardButton variant="secondary" icon={Target}>刷题</FlashcardButton>
-<FlashcardButton variant="neutral" preset="icon" size="md" icon={Keyboard} aria-label="拼写" />
+<Button variant="primary" trailingIcon={ArrowRight} onClick={handleStart}>开始学习</Button>
+<Button variant="secondary" icon={Target} pressed={isActive} onClick={toggle}>刷题</Button>
+<Button iconOnly icon={Keyboard} onClick={openSpelling} aria-label="拼写" title="拼写" />
+<Button variant="danger" emphasis="solid" onClick={confirmDelete}>确认删除</Button>
+<Button variant="primary" loading={isSaving} onClick={save}>保存中</Button>
 ```
 
-按钮提供 `sm`、`md`（默认）与 `lg` 尺寸，分别使用 `--fc-control-sm/md/lg`，实际桌面高度可按组件内容与密度调整，没有统一的 38px 限制。图标按钮保持对应尺寸的正方形；触摸设备点击区域至少为 40 × 40px，多行按钮按内容自然增高。完整规则见 [控件尺寸规范](../../../styles/README.md#间距与尺寸)。
+## 尺寸与触控
 
-所有按钮及其悬停、选中、按下状态均不使用阴影，通过底色与边框区分层级；键盘焦点使用 outline。
+- 提供 `sm`、`md`（默认）与 `lg` 三档，对应 `--fc-control-sm/md/lg`；默认图标随尺寸缩放为 `14px / 16px / 18px`，可通过 `iconSize` 覆盖。
+- 内置 `@media (pointer: coarse)` 触控保底：粗指针下所有按钮最小热区不低于 `--fc-touch-target`（`40px`），纯图标按钮同步扩展宽高；无悬停能力设备（`@media (hover: none)`）下的文字 `ghost` 按钮自动附带浅底与柔框以表明可点击性。
+- 快捷键槽（`shortcut`）以 `--fc-font-data` 渲染并在粗指针设备自动隐藏。
 
-按钮默认 `type="button"`；表单提交需显式传 `type="submit"`。纯图标按钮应提供 `aria-label`。`active` 控制视觉选中态；切换按钮仍需传 `aria-pressed`，展开按钮传 `aria-expanded`。选中态、键盘焦点、按下态与禁用态由组件统一管理。
+## 无障碍与状态
 
-业务视图只处理布局；如需独有颜色，可以在视图的按钮类上设置局部 `--fc-button-*` 变量（例如 `--fc-button-bg` / `--fc-button-bg-hover` / `--fc-button-border` / `--fc-button-text`），避免再写一套宿主覆盖规则。
+- 默认 `type="button"`；表单提交需显式传 `type="submit"`。
+- 纯图标按钮（`iconOnly` / `preset="icon"` / `preset="prev"`）应始终提供 `aria-label`。
+- 切换按钮优先使用 `pressed`（自动同步 `aria-pressed` 与视觉激活态），展开触发器传 `aria-expanded`。
+- `loading` 自动设置 `aria-busy="true"`、阻断点击、展示旋转指示器，并在 `prefers-reduced-motion` 下保持静态可见等待态。
+
+## 令牌化覆写
+
+业务视图如需定制局部配色或状态反馈，只需在按钮选择器上覆盖 `--fc-button-*` 变量（无需 `!important`）：
+
+- 常规态：`--fc-button-bg`、`--fc-button-border`、`--fc-button-text`
+- 悬停/按压态：`--fc-button-bg-hover`、`--fc-button-border-hover`、`--fc-button-text-hover`、`--fc-button-bg-press`
+- 激活态：`--fc-button-bg-active`、`--fc-button-bg-active-hover`、`--fc-button-border-active`、`--fc-button-border-active-hover`、`--fc-button-text-active`
+- 焦点环与尺寸：`--fc-button-focus-ring`、`--fc-button-height`、`--fc-button-icon-size`

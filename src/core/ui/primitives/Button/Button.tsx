@@ -1,142 +1,197 @@
 import React from "react";
-import type { LucideIcon } from "lucide-react";
+import { LoaderCircle, type LucideIcon } from "lucide-react";
 
 /**
  * Visual variant for the button.
  * Maps directly to CSS classes: `flashcard-btn-{variant}`
  */
-export type ButtonVariant = "primary" | "secondary" | "neutral" | "outline" | "ghost" | "danger";
+export type ButtonVariant = "primary" | "secondary" | "neutral" | "ghost" | "danger";
 
 export type ButtonSize = "sm" | "md" | "lg";
 
+export type ButtonEmphasis = "default" | "solid";
+
 /**
- * Special button presets that override the default shape / behavior.
- * - `"icon"`       — compact square icon-only button
- * - `"show"`       — full-width "Show Answer" button
- * - `"prev"`       — undo / previous-card button (square)
- * - `"rating"`     — FSRS rating button (used inside rating grid)
- * - `"practice-wrong"`  — practice wrong-answer button
- * - `"practice-correct"` — practice correct-answer button
+ * Special button presets kept for structural layouts.
+ * - `"icon"` — compact square icon-only button
+ * - `"show"` — full-width "Show Answer" button
+ * - `"prev"` — undo / previous-card button (square)
  */
-export type ButtonPreset =
-	| "icon"
-	| "show"
-	| "prev"
-	| "rating"
-	| "practice-wrong"
-	| "practice-correct";
+export type ButtonPreset = "icon" | "show" | "prev";
 
 /** CSS class applied per preset. Presets shape the button; variants color it. */
 const PRESET_CLASSES: Record<ButtonPreset, string> = {
 	icon: "flashcard-btn-icon",
 	show: "flashcard-btn-show",
 	prev: "flashcard-btn-prev",
-	rating: "flashcard-rating-btn",
-	"practice-wrong": "flashcard-practice-btn-wrong",
-	"practice-correct": "flashcard-practice-btn-correct",
 };
 
-/** Default icon size in pixels when not explicitly provided. */
-const DEFAULT_ICON_SIZE = 16;
+/** Default icon size in pixels scaled to button size. */
+const SIZE_ICON_DEFAULTS: Record<ButtonSize, number> = {
+	sm: 14,
+	md: 16,
+	lg: 18,
+};
 
 export interface FlashcardButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 	/** Visual hierarchy. Defaults to neutral, or ghost for icon/previous controls. */
 	variant?: ButtonVariant;
 	/** Control size. Defaults to the shared medium size; views may override the height token. */
 	size?: ButtonSize;
+	/** Surface emphasis. `"solid"` gives destructive confirm actions a high-contrast solid fill. */
+	emphasis?: ButtonEmphasis;
 	/** Special shape / behavior preset. Class generation combines preset and variant. */
 	preset?: ButtonPreset;
-	/** FSRS rating (1-5). Adds `flashcard-rating-{n}`; normally combined with preset="rating". */
-	rating?: 1 | 2 | 3 | 4 | 5;
+	/** Render as a compact square icon-only control (defaults variant to ghost). */
+	iconOnly?: boolean;
+	/** Span the full container width. */
+	fullWidth?: boolean;
 	/** Optional Lucide icon element rendered before children. */
 	icon?: LucideIcon;
-	/** Icon size in pixels. Defaults to 16 when not set. */
+	/** Optional Lucide icon element rendered after children and shortcut. */
+	trailingIcon?: LucideIcon;
+	/** Icon size in pixels. Defaults to 14/16/18 for sm/md/lg when not set. */
 	iconSize?: number;
 	/** Extra CSS class names appended after the generated ones. */
 	className?: string;
 	/** Extra CSS class names applied to the icon element. */
 	iconClassName?: string;
-	/** Active state — appends `active` class (useful for toggle buttons). */
+	/** Busy state — disables activation, sets `aria-busy`, and shows a spinner. */
+	loading?: boolean;
+	/** Toggle state — syncs `aria-pressed` and applies active styling. */
+	pressed?: boolean;
+	/** Active state — appends `active` class (prefer `pressed` for toggle controls). */
 	active?: boolean;
+	/** Optional keyboard shortcut hint hidden on coarse-pointer touch devices. */
+	shortcut?: string;
 }
 
+export type ButtonProps = FlashcardButtonProps;
+
 /**
- * Unified flashcard button.
+ * Unified Study Studio button primitive.
  *
- * `preset` shapes the button, `variant` colors it, and the two compose:
- * `preset="show" variant="primary"` renders `flashcard-btn-show flashcard-btn-primary`.
+ * `variant` sets the 5-tier visual hierarchy (`primary`, `secondary`, `neutral`,
+ * `ghost`, `danger`), `emphasis="solid"` intensifies destructive confirmations,
+ * and geometry props (`iconOnly`, `fullWidth`, `preset`) compose cleanly.
  *
- * The rendered element defaults to `type="button"` and marks its icon as
- * decorative (`aria-hidden`), so callers only need to provide an accessible
- * name when the button has no visible text.
+ * Defaults to `type="button"` and marks decorative icons as `aria-hidden="true"`.
  *
  * Usage examples:
  * ```tsx
- * <FlashcardButton variant="primary" onClick={handleSave}>Save</FlashcardButton>
- * <FlashcardButton preset="icon" icon={X} onClick={onClose} title="Close" />
- * <FlashcardButton variant="secondary" icon={Target} active={isActive}>Practice</FlashcardButton>
+ * <Button variant="primary" trailingIcon={ArrowRight} onClick={handleStart}>开始学习</Button>
+ * <Button iconOnly icon={X} onClick={onClose} aria-label="关闭" title="关闭" />
+ * <Button variant="secondary" icon={Target} pressed={isActive} onClick={toggle}>练习</Button>
  * ```
  */
-export const FlashcardButton = React.forwardRef<HTMLButtonElement, FlashcardButtonProps>(
-	function FlashcardButton(
-		{
-			variant,
-			size = "md",
-			preset,
-			rating,
-			icon: Icon,
-			iconSize,
-			className: extraClassName = "",
-			iconClassName,
-			active = false,
-			children,
-			...rest
-		},
-		ref,
-	) {
-		const resolvedVariant =
-			variant ?? (preset === "icon" || preset === "prev" ? "ghost" : "neutral");
-		const classes: string[] = [
-			"flashcard-btn",
-			`flashcard-btn-${size}`,
-			`flashcard-btn-${resolvedVariant}`,
-		];
-
-		if (preset) {
-			classes.push(PRESET_CLASSES[preset]);
-		}
-		if (rating !== undefined) {
-			classes.push(`flashcard-rating-${rating}`);
-		}
-		if (active) {
-			classes.push("active");
-		}
-		if (extraClassName) {
-			classes.push(extraClassName);
-		}
-
-		// Resolve icon size: use explicit iconSize if provided, otherwise default to 16px
-		const resolvedIconSize = iconSize ?? DEFAULT_ICON_SIZE;
-
-		return (
-			// `type="button"` is the safe default; callers may override via `type`.
-			<button ref={ref} type="button" className={classes.join(" ")} {...rest}>
-				{Icon && (
-					<Icon
-						size={resolvedIconSize}
-						className={iconClassName}
-						style={{
-							width: resolvedIconSize,
-							height: resolvedIconSize,
-							minWidth: resolvedIconSize,
-							minHeight: resolvedIconSize,
-							flexShrink: 0,
-						}}
-						aria-hidden="true"
-					/>
-				)}
-				{children}
-			</button>
-		);
+export const Button = React.forwardRef<HTMLButtonElement, FlashcardButtonProps>(function Button(
+	{
+		variant,
+		size = "md",
+		emphasis = "default",
+		preset,
+		iconOnly = false,
+		fullWidth = false,
+		icon: Icon,
+		trailingIcon: TrailingIcon,
+		iconSize,
+		className: extraClassName = "",
+		iconClassName,
+		loading = false,
+		pressed,
+		active = false,
+		shortcut,
+		disabled,
+		style,
+		children,
+		"aria-busy": ariaBusy,
+		"aria-pressed": ariaPressed,
+		...rest
 	},
-);
+	ref,
+) {
+	const isIconControl = iconOnly || preset === "icon" || preset === "prev";
+	const resolvedVariant = variant ?? (isIconControl ? "ghost" : "neutral");
+	const isActive = Boolean(active || pressed);
+	const isDisabled = Boolean(disabled || loading);
+
+	const classes: string[] = [
+		"flashcard-btn",
+		`flashcard-btn-${size}`,
+		`flashcard-btn-${resolvedVariant}`,
+	];
+
+	if (emphasis === "solid") {
+		classes.push("flashcard-btn-solid");
+	}
+	if (preset) {
+		classes.push(PRESET_CLASSES[preset]);
+	}
+	if (iconOnly && preset !== "icon") {
+		classes.push("flashcard-btn-icon");
+	}
+	if (fullWidth) {
+		classes.push("flashcard-btn-full");
+	}
+	if (isActive) {
+		classes.push("active");
+	}
+	if (loading) {
+		classes.push("is-loading");
+	}
+	if (extraClassName) {
+		classes.push(extraClassName);
+	}
+
+	const resolvedIconSize = iconSize ?? SIZE_ICON_DEFAULTS[size];
+	const resolvedStyle =
+		iconSize !== undefined
+			? ({ ...style, "--fc-button-icon-size": `${iconSize}px` } as React.CSSProperties)
+			: style;
+	const resolvedAriaPressed = ariaPressed ?? pressed;
+	const resolvedAriaBusy = ariaBusy ?? (loading ? true : undefined);
+	const spinnerClassName = iconClassName
+		? `flashcard-btn-spinner ${iconClassName}`
+		: "flashcard-btn-spinner";
+
+	return (
+		// `type="button"` is the safe default; callers may override via `type`.
+		<button
+			ref={ref}
+			type="button"
+			className={classes.join(" ")}
+			disabled={isDisabled}
+			aria-busy={resolvedAriaBusy}
+			aria-pressed={resolvedAriaPressed}
+			style={resolvedStyle}
+			{...rest}
+		>
+			{loading ? (
+				<LoaderCircle
+					size={resolvedIconSize}
+					className={spinnerClassName}
+					aria-hidden="true"
+				/>
+			) : (
+				Icon && (
+					<Icon size={resolvedIconSize} className={iconClassName} aria-hidden="true" />
+				)
+			)}
+			{children}
+			{shortcut && (
+				<span className="flashcard-shortcut" aria-hidden="true">
+					{shortcut}
+				</span>
+			)}
+			{TrailingIcon && (
+				<TrailingIcon
+					size={resolvedIconSize}
+					className={iconClassName}
+					aria-hidden="true"
+				/>
+			)}
+		</button>
+	);
+});
+
+export const FlashcardButton = Button;

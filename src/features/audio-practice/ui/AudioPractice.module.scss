@@ -502,22 +502,24 @@
 	background: var(--fc-surface-sunken);
 
 	:global(button.flashcard-btn) {
-		border-color: transparent;
-		background: transparent;
-		box-shadow: none;
-		color: var(--fc-muted);
-	}
-
-	:global(button.flashcard-btn:hover:not(:disabled)) {
-		border-color: transparent;
-		background: var(--fc-surface-hover);
-		color: var(--fc-text);
+		--fc-button-border: transparent;
+		--fc-button-bg: transparent;
+		--fc-button-text: var(--fc-muted);
+		--fc-button-border-hover: transparent;
+		--fc-button-bg-hover: var(--fc-surface-hover);
+		--fc-button-text-hover: var(--fc-text);
+		--fc-button-border-active: color-mix(in srgb, var(--fc-primary) 34%, var(--fc-line));
+		--fc-button-border-active-hover: color-mix(in srgb, var(--fc-primary) 48%, var(--fc-line));
+		--fc-button-bg-active: color-mix(in srgb, var(--fc-primary) 14%, var(--fc-surface-card));
+		--fc-button-bg-active-hover: color-mix(
+			in srgb,
+			var(--fc-primary) 20%,
+			var(--fc-surface-card)
+		);
+		--fc-button-text-active: var(--fc-text);
 	}
 
 	:global(button.flashcard-btn:is(.active, [aria-pressed="true"])) {
-		border-color: color-mix(in srgb, var(--fc-primary) 34%, var(--fc-line));
-		background: color-mix(in srgb, var(--fc-primary) 14%, var(--fc-surface-card));
-		color: var(--fc-text);
 		font-weight: var(--fc-weight-medium);
 
 		svg {

@@ -196,7 +196,6 @@ const ChallengeQuestion = memo(function ChallengeQuestion({
 							children: (
 								<div className={styles.answerButtons}>
 									<FlashcardButton
-										preset="practice-wrong"
 										className={styles.btnWrong}
 										size="lg"
 										disabled={isTransitioning}
@@ -213,7 +212,6 @@ const ChallengeQuestion = memo(function ChallengeQuestion({
 										</span>
 									</FlashcardButton>
 									<FlashcardButton
-										preset="practice-correct"
 										className={styles.btnCorrect}
 										size="lg"
 										disabled={isTransitioning}

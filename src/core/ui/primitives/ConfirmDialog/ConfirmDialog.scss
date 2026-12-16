@@ -89,21 +89,6 @@
 
 	.flashcard-btn {
 		min-width: 96px;
-		border-width: 1px;
-		border-style: solid;
-
-		&.flashcard-confirm-cancel {
-			border-color: var(--fc-line);
-			background: var(--fc-surface-card);
-			color: var(--fc-text);
-
-			&:hover:not(:disabled),
-			&:focus-visible {
-				border-color: var(--fc-line-strong);
-				background: var(--fc-surface-hover);
-				color: var(--fc-text);
-			}
-		}
 	}
 }
 

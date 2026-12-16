@@ -3,14 +3,7 @@
 // =============================================================================
 
 .flashcard-root button.flashcard-btn.flashcard-pronunciation-button {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: var(--fc-control-sm);
-	height: var(--fc-control-sm);
-	min-width: var(--fc-control-sm);
-	min-height: var(--fc-control-sm);
-	padding: 0;
+	--fc-button-height: var(--fc-control-sm);
 	--fc-button-border: rgba(var(--fc-cyan-rgb), 0.3);
 	--fc-button-border-hover: rgba(var(--fc-cyan-rgb), 0.72);
 	--fc-button-bg:
@@ -20,33 +13,20 @@
 		linear-gradient(135deg, rgba(var(--fc-cyan-rgb), 0.2), transparent 72%),
 		rgba(var(--fc-bg-elevated-rgb), 0.88);
 	--fc-button-text: var(--fc-cyan);
+	--fc-button-text-hover: var(--fc-cyan);
 	--fc-button-accent: var(--fc-cyan);
-	border: 1px solid var(--fc-button-border);
+	--fc-button-focus-ring: var(--fc-cyan);
 	border-radius: var(--fc-radius-pill, 999px);
-	background: var(--fc-button-bg);
-	color: var(--fc-button-text);
-	box-shadow: none;
-	cursor: pointer;
-	user-select: none;
-	-webkit-user-select: none;
-	transition:
-		transform var(--fc-motion-quick) ease,
-		border-color var(--fc-motion-quick) ease,
-		background-color var(--fc-motion-quick) ease;
 
-	&:hover {
-		border-color: rgba(var(--fc-cyan-rgb), 0.72);
-		background:
-			linear-gradient(135deg, rgba(var(--fc-cyan-rgb), 0.2), transparent 72%),
-			rgba(var(--fc-bg-elevated-rgb), 0.88);
+	@media (pointer: coarse) {
+		--fc-button-height: var(--fc-touch-target);
 	}
 
 	&.is-speaking {
-		border-color: var(--fc-cyan);
-		background:
+		--fc-button-border: var(--fc-cyan);
+		--fc-button-bg:
 			linear-gradient(135deg, rgba(var(--fc-cyan-rgb), 0.24), transparent 72%),
 			rgba(var(--fc-bg-elevated-rgb), 0.92);
-		box-shadow: none;
 		animation: flashcard-pronunciation-pulse 900ms ease-in-out infinite alternate;
 	}
 }

@@ -1,14 +1,35 @@
 // One recipe owns the surface and every interaction state. Variants only supply
-// colors, so Obsidian overrides cannot silently erase a secondary button's edge.
+// `--fc-button-*` tokens, so feature styles and the Obsidian host shield stay composable.
 .flashcard-btn {
 	--fc-button-height: var(--fc-control-md);
+	--fc-button-icon-size: 16px;
 	--fc-button-accent: var(--fc-primary);
-	--fc-button-ink: color-mix(in srgb, var(--fc-button-accent) 48%, var(--fc-text));
-	--fc-button-bg: color-mix(in srgb, var(--fc-surface-card) 94%, var(--fc-text));
-	--fc-button-bg-hover: color-mix(in srgb, var(--fc-surface-card) 89%, var(--fc-text));
-	--fc-button-border: var(--fc-line-strong);
-	--fc-button-border-hover: color-mix(in srgb, var(--fc-surface-card) 70%, var(--fc-text));
+	--fc-button-ink: color-mix(in srgb, var(--fc-button-accent) 68%, var(--fc-text));
+	--fc-button-bg: var(--fc-surface-card);
+	--fc-button-bg-hover: var(--fc-surface-hover);
+	--fc-button-bg-press: color-mix(in srgb, var(--fc-primary-fill) 22%, var(--fc-surface-card));
+	--fc-button-border: color-mix(in srgb, var(--fc-surface-card) 45%, var(--fc-text));
+	--fc-button-border-hover: color-mix(in srgb, var(--fc-surface-card) 34%, var(--fc-text));
 	--fc-button-text: var(--fc-text);
+	--fc-button-text-hover: var(--fc-button-text);
+	--fc-button-bg-active: color-mix(in srgb, var(--fc-button-accent) 18%, var(--fc-surface-card));
+	--fc-button-bg-active-hover: color-mix(
+		in srgb,
+		var(--fc-button-accent) 26%,
+		var(--fc-surface-card)
+	);
+	--fc-button-border-active: color-mix(
+		in srgb,
+		var(--fc-button-accent) 68%,
+		var(--fc-line-strong)
+	);
+	--fc-button-border-active-hover: color-mix(
+		in srgb,
+		var(--fc-button-accent) 84%,
+		var(--fc-line-strong)
+	);
+	--fc-button-text-active: var(--fc-button-ink);
+	--fc-button-focus-ring: var(--fc-button-accent);
 
 	box-sizing: border-box;
 	position: relative;
@@ -19,9 +40,10 @@
 	align-items: center;
 	justify-content: center;
 	gap: var(--fc-space-2);
-	padding: var(--fc-space-2) var(--fc-space-4);
+	padding: var(--fc-space-2) var(--fc-space-5);
 	border-radius: var(--fc-radius-md);
 	font: var(--fc-weight-semibold) var(--fc-font-sm) / var(--fc-line-tight) var(--fc-font-ui);
+	letter-spacing: -0.005em;
 	text-align: center;
 	vertical-align: middle;
 	cursor: pointer;
@@ -35,20 +57,30 @@
 
 	svg {
 		display: block;
+		width: var(--fc-button-icon-size);
+		height: var(--fc-button-icon-size);
+		min-width: var(--fc-button-icon-size);
+		min-height: var(--fc-button-icon-size);
 		flex: 0 0 auto;
 		stroke: currentColor;
 	}
 
 	&:where(.flashcard-btn-sm) {
 		--fc-button-height: var(--fc-control-sm);
-		padding: var(--fc-space-1) var(--fc-space-3);
+		--fc-button-icon-size: 14px;
+		padding: var(--fc-space-1) var(--fc-space-4);
 		font-size: var(--fc-font-xs);
 	}
 
 	&:where(.flashcard-btn-lg) {
 		--fc-button-height: var(--fc-control-lg);
-		padding: var(--fc-space-3) var(--fc-space-6);
+		--fc-button-icon-size: 18px;
+		padding: var(--fc-space-3) var(--fc-space-7);
 		font-size: var(--fc-font-md);
+	}
+
+	&:where(.flashcard-btn-full) {
+		width: 100%;
 	}
 
 	&:where(.flashcard-btn-icon, .flashcard-btn-prev) {
@@ -66,54 +98,108 @@
 		font-weight: var(--fc-weight-semibold);
 	}
 
-	// The pastel fill and its ink stay paired across every primary state.
+	@media (pointer: coarse) {
+		min-height: max(var(--fc-button-height), var(--fc-touch-target));
+
+		&:where(.flashcard-btn-icon, .flashcard-btn-prev) {
+			width: max(var(--fc-button-height), var(--fc-touch-target));
+			height: max(var(--fc-button-height), var(--fc-touch-target));
+			min-width: max(var(--fc-button-height), var(--fc-touch-target));
+		}
+
+		.flashcard-shortcut {
+			display: none;
+		}
+	}
+
+	// Solid pastel primary CTA with dark ink and crisp border in both light and dark modes.
 	&:where(.flashcard-btn-primary) {
 		--fc-button-bg: var(--fc-primary-fill);
 		--fc-button-bg-hover: var(--fc-primary-hover);
-		--fc-button-border: color-mix(in srgb, var(--fc-primary) 35%, var(--fc-primary-fill));
+		--fc-button-bg-press: var(--fc-primary-active);
+		--fc-button-border: color-mix(in srgb, var(--fc-primary-fill) 64%, var(--fc-primary-text));
 		--fc-button-border-hover: color-mix(
 			in srgb,
-			var(--fc-primary) 55%,
-			var(--fc-primary-hover)
+			var(--fc-primary-hover) 58%,
+			var(--fc-primary-text)
 		);
 		--fc-button-text: var(--fc-primary-text);
+		--fc-button-bg-active: var(--fc-primary-hover);
+		--fc-button-bg-active-hover: var(--fc-primary-active);
+		--fc-button-border-active: var(--fc-button-border-hover);
+		--fc-button-border-active-hover: color-mix(
+			in srgb,
+			var(--fc-primary-active) 52%,
+			var(--fc-primary-text)
+		);
+		--fc-button-text-active: var(--fc-primary-text);
 	}
 
-	// Tinted: visibly actionable at rest, subordinate to the solid CTA.
+	// Tinted dopamine-accent secondary action, visibly subordinate to primary.
 	&:where(.flashcard-btn-secondary) {
-		--fc-button-bg: color-mix(in srgb, var(--fc-primary) 12%, var(--fc-surface-card));
-		--fc-button-bg-hover: color-mix(in srgb, var(--fc-primary) 20%, var(--fc-surface-card));
-		--fc-button-border: color-mix(in srgb, var(--fc-primary) 36%, var(--fc-line));
-		--fc-button-border-hover: color-mix(in srgb, var(--fc-primary) 70%, var(--fc-line));
+		--fc-button-bg: color-mix(in srgb, var(--fc-primary-fill) 20%, var(--fc-surface-card));
+		--fc-button-bg-hover: color-mix(
+			in srgb,
+			var(--fc-primary-fill) 32%,
+			var(--fc-surface-card)
+		);
+		--fc-button-bg-press: color-mix(
+			in srgb,
+			var(--fc-primary-fill) 42%,
+			var(--fc-surface-card)
+		);
+		--fc-button-border: color-mix(in srgb, var(--fc-primary) 56%, var(--fc-line-strong));
+		--fc-button-border-hover: color-mix(in srgb, var(--fc-primary) 78%, var(--fc-line-strong));
 		--fc-button-text: var(--fc-button-ink);
-	}
-
-	// Neutral is the base recipe: a quiet utility surface.
-	&:where(.flashcard-btn-outline) {
-		--fc-button-bg: transparent;
-		--fc-button-bg-hover: var(--fc-surface-hover);
 	}
 
 	&:where(.flashcard-btn-ghost) {
 		--fc-button-bg: transparent;
 		--fc-button-bg-hover: var(--fc-surface-hover);
+		--fc-button-bg-press: color-mix(
+			in srgb,
+			var(--fc-primary-fill) 22%,
+			var(--fc-surface-card)
+		);
 		--fc-button-border: transparent;
 		--fc-button-border-hover: var(--fc-line);
 		--fc-button-text: var(--fc-muted);
+		--fc-button-text-hover: var(--fc-text);
+
+		// Text-only ghost triggers gain a subtle resting surface on touch screens without hover.
+		@media (hover: none) {
+			&:not(.flashcard-btn-icon):not(.flashcard-btn-prev) {
+				--fc-button-bg: color-mix(in srgb, var(--fc-text) 5%, transparent);
+				--fc-button-border: var(--fc-line-soft);
+				--fc-button-text: var(--fc-text);
+			}
+		}
 	}
 
 	&:where(.flashcard-btn-danger) {
 		--fc-button-accent: var(--fc-danger);
-		--fc-button-bg: color-mix(in srgb, var(--fc-danger) 9%, var(--fc-surface-card));
-		--fc-button-bg-hover: color-mix(in srgb, var(--fc-danger) 17%, var(--fc-surface-card));
-		--fc-button-border: color-mix(in srgb, var(--fc-danger) 38%, var(--fc-line));
+		--fc-button-ink: color-mix(in srgb, var(--fc-danger) 78%, var(--fc-text));
+		--fc-button-bg: color-mix(in srgb, var(--fc-danger) 10%, var(--fc-surface-card));
+		--fc-button-bg-hover: color-mix(in srgb, var(--fc-danger) 18%, var(--fc-surface-card));
+		--fc-button-bg-press: color-mix(in srgb, var(--fc-danger) 26%, var(--fc-surface-card));
+		--fc-button-border: color-mix(in srgb, var(--fc-danger) 56%, var(--fc-line-strong));
 		--fc-button-border-hover: var(--fc-danger);
 		--fc-button-text: var(--fc-button-ink);
+
+		&:where(.flashcard-btn-solid) {
+			--fc-button-bg: var(--fc-danger);
+			--fc-button-bg-hover: color-mix(in srgb, var(--fc-danger) 88%, var(--fc-text));
+			--fc-button-bg-press: color-mix(in srgb, var(--fc-danger) 78%, var(--fc-text));
+			--fc-button-border: color-mix(in srgb, var(--fc-danger) 82%, var(--fc-text));
+			--fc-button-border-hover: color-mix(in srgb, var(--fc-danger) 72%, var(--fc-text));
+			--fc-button-text: var(--fc-surface-card);
+			--fc-button-text-hover: var(--fc-surface-card);
+			--fc-button-text-active: var(--fc-surface-card);
+		}
 	}
 }
 
-// Only appearance needs extra specificity against the host. Keep dimensions,
-// typography and variant tokens in the low-priority recipe above.
+// Host shield exclusively consumes `--fc-button-*` tokens so feature overrides never need `!important`.
 .flashcard-btn,
 :is(.flashcard-root, .flashcard-settings-tab, .flashcard-modal-backdrop, .fc-overlay)
 	:is(button.flashcard-btn, .setting-item :where(button.flashcard-btn)) {
@@ -126,7 +212,7 @@
 	&:hover:not(:disabled) {
 		border-color: var(--fc-button-border-hover);
 		background: var(--fc-button-bg-hover);
-		color: var(--fc-button-text);
+		color: var(--fc-button-text-hover);
 	}
 
 	&:is(.mod-cta, .mod-warning, .mod-destructive) {
@@ -137,30 +223,31 @@
 		&:hover:not(:disabled) {
 			border-color: var(--fc-button-border-hover);
 			background: var(--fc-button-bg-hover);
-			color: var(--fc-button-text);
+			color: var(--fc-button-text-hover);
 		}
 	}
 
 	// Selection is independent of hover and remains visible for icon controls.
 	&:is(.active, [aria-pressed="true"], [aria-expanded="true"]) {
-		border-color: color-mix(in srgb, var(--fc-button-accent) 65%, var(--fc-line));
-		background: color-mix(in srgb, var(--fc-button-accent) 18%, var(--fc-surface-card));
-		color: var(--fc-button-ink);
+		border-color: var(--fc-button-border-active);
+		background: var(--fc-button-bg-active);
+		color: var(--fc-button-text-active);
 		box-shadow: none;
 
 		&:hover:not(:disabled) {
-			border-color: color-mix(in srgb, var(--fc-button-accent) 80%, var(--fc-line));
-			background: color-mix(in srgb, var(--fc-button-accent) 24%, var(--fc-surface-card));
-			color: var(--fc-button-ink);
+			border-color: var(--fc-button-border-active-hover);
+			background: var(--fc-button-bg-active-hover);
+			color: var(--fc-button-text-active);
 		}
 	}
 
 	&:focus-visible {
-		outline: 2px solid var(--fc-button-accent);
+		outline: 2px solid var(--fc-button-focus-ring);
 		outline-offset: 2px;
 	}
 
 	&:active:not(:disabled) {
+		background: var(--fc-button-bg-press);
 		transform: translateY(1px);
 		box-shadow: none;
 	}
@@ -172,20 +259,11 @@
 		box-shadow: none;
 	}
 
-	&.flashcard-btn-primary {
-		&:is(.active, [aria-pressed="true"], [aria-expanded="true"]) {
-			background: var(--fc-primary-hover);
-			color: var(--fc-primary-text);
-		}
+	&.is-loading {
+		cursor: progress;
 
-		&:active:not(:disabled) {
-			background: var(--fc-primary-active);
-		}
-	}
-
-	&.flashcard-btn-ghost {
-		&:hover:not(:disabled) {
-			color: var(--fc-text);
+		&:disabled {
+			opacity: 0.78;
 		}
 	}
 
@@ -198,13 +276,18 @@
 	}
 }
 
-.flashcard-shortcut,
-.flashcard-rating-interval {
-	color: inherit;
-	font-size: var(--fc-font-xs);
-	font-family: var(--fc-font-data);
+.flashcard-btn-spinner {
+	animation: var(--fc-motion-spin);
+
+	@media (prefers-reduced-motion: reduce) {
+		animation: none;
+		opacity: 0.72;
+	}
 }
 
 .flashcard-shortcut {
-	opacity: 0.72;
+	color: inherit;
+	font-size: var(--fc-font-xs);
+	font-family: var(--fc-font-data);
+	opacity: 0.86;
 }

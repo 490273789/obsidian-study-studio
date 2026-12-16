@@ -69,26 +69,14 @@
 	--fc-button-border: transparent;
 	--fc-button-border-hover: var(--fc-line-soft);
 	--fc-button-text: var(--fc-muted);
+	--fc-button-text-hover: var(--fc-text);
+	--fc-button-bg-active: var(--fc-primary-bg);
+	--fc-button-bg-active-hover: color-mix(in srgb, var(--fc-primary) 16%, var(--fc-surface-card));
+	--fc-button-border-active: transparent;
+	--fc-button-border-active-hover: var(--fc-line-soft);
+	--fc-button-text-active: var(--fc-button-ink);
 	padding: 0 var(--fc-space-3);
 	border-radius: calc(var(--fc-radius-md) - 2px);
-	box-shadow: none;
-	&.active {
-		--fc-button-bg: var(--fc-primary-bg);
-		--fc-button-bg-hover: color-mix(in srgb, var(--fc-primary) 16%, var(--fc-surface-card));
-		--fc-button-border: transparent;
-		--fc-button-text: var(--fc-button-ink);
-		animation: none;
-		background: var(--fc-button-bg);
-		border-color: var(--fc-button-border);
-		color: var(--fc-button-text);
-		box-shadow: none;
-	}
-	&:hover:not(:disabled) {
-		background: var(--fc-button-bg-hover);
-		border-color: var(--fc-button-border-hover);
-		color: var(--fc-button-text);
-		box-shadow: none;
-	}
 }
 @container (max-width: #{breakpoints.$phone}) {
 	.flashcard-setup-control-group {

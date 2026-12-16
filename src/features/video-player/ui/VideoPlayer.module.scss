@@ -300,38 +300,28 @@
 	right: var(--fc-space-4);
 	bottom: var(--fc-space-2);
 	z-index: 3;
-	width: 32px !important;
-	height: 32px !important;
-	min-width: 32px !important;
-	min-height: 32px !important;
-	color: var(--vp-console-muted) !important;
-	background: transparent !important;
-	border: 1px solid transparent !important;
+	--fc-button-height: 32px;
+	--fc-button-text: var(--vp-console-muted);
+	--fc-button-text-hover: var(--vp-console-text);
+	--fc-button-bg: transparent;
+	--fc-button-bg-hover: var(--vp-console-hover);
+	--fc-button-bg-press: var(--vp-console-hover);
+	--fc-button-border: transparent;
+	--fc-button-border-hover: transparent;
+	--fc-button-focus-ring: var(--fc-primary-fill);
 	border-radius: var(--fc-radius-md);
-	box-shadow: none !important;
 	transition:
 		background-color var(--fc-motion-quick) ease,
 		border-color var(--fc-motion-quick) ease,
 		color var(--fc-motion-quick) ease;
-
-	&:hover,
-	&:focus-visible {
-		color: var(--vp-console-text) !important;
-		background: var(--vp-console-hover) !important;
-	}
-
-	&:focus-visible {
-		outline: 2px solid var(--fc-primary-fill) !important;
-		outline-offset: 2px;
-	}
 }
 
 .surface :global(button.flashcard-btn).controlsToggleHiddenState {
 	position: static;
 	align-self: flex-end;
-	background: var(--vp-console-bg) !important;
-	border-color: var(--vp-console-border) !important;
-	color: var(--vp-console-text) !important;
+	--fc-button-bg: var(--vp-console-bg);
+	--fc-button-border: var(--vp-console-border);
+	--fc-button-text: var(--vp-console-text);
 }
 
 .controls {
@@ -349,45 +339,31 @@
 	:global(button.flashcard-btn) {
 		min-width: 34px;
 		min-height: 34px;
-		color: var(--vp-console-muted) !important;
-		background: transparent !important;
-		border-color: transparent !important;
+		--fc-button-text: var(--vp-console-muted);
+		--fc-button-text-hover: var(--vp-console-text);
+		--fc-button-bg: transparent;
+		--fc-button-bg-hover: var(--vp-console-hover);
+		--fc-button-bg-press: var(--vp-console-hover);
+		--fc-button-border: transparent;
+		--fc-button-border-hover: transparent;
+		--fc-button-focus-ring: var(--fc-primary-fill);
 		border-radius: var(--fc-radius-md);
-		box-shadow: none !important;
 		transition:
 			background-color var(--fc-motion-quick) ease,
 			color var(--fc-motion-quick) ease;
-
-		&:hover:not(:disabled) {
-			color: var(--vp-console-text) !important;
-			background: var(--vp-console-hover) !important;
-		}
-
-		&:focus-visible {
-			outline: 2px solid var(--fc-primary-fill) !important;
-			outline-offset: 2px !important;
-		}
-
-		&:disabled {
-			opacity: var(--fc-opacity-disabled) !important;
-			cursor: not-allowed;
-		}
 	}
 
 	:global(button.flashcard-btn).playBtn {
-		width: 38px !important;
-		height: 38px !important;
-		min-width: 38px !important;
-		min-height: 38px !important;
-		border-radius: 50% !important;
+		--fc-button-height: 38px;
+		border-radius: 50%;
 		corner-shape: round;
-		background: color-mix(
-			in srgb,
-			var(--fc-primary-fill) 20%,
-			var(--vp-console-surface)
-		) !important;
-		color: var(--fc-primary-fill) !important;
-		border: 1px solid color-mix(in srgb, var(--fc-primary-fill) 42%, transparent) !important;
+		--fc-button-bg: color-mix(in srgb, var(--fc-primary-fill) 20%, var(--vp-console-surface));
+		--fc-button-bg-hover: var(--fc-primary-fill);
+		--fc-button-bg-press: var(--fc-primary-active);
+		--fc-button-text: var(--fc-primary-fill);
+		--fc-button-text-hover: var(--fc-primary-text);
+		--fc-button-border: color-mix(in srgb, var(--fc-primary-fill) 42%, transparent);
+		--fc-button-border-hover: var(--fc-primary-fill);
 		transition:
 			background-color var(--fc-motion-quick) ease,
 			color var(--fc-motion-quick) ease,
@@ -395,9 +371,6 @@
 			transform var(--fc-motion-quick) var(--fc-ease-out);
 
 		&:hover:not(:disabled) {
-			background: var(--fc-primary-fill) !important;
-			color: var(--fc-primary-text) !important;
-			border-color: var(--fc-primary-fill) !important;
 			transform: scale(1.04);
 		}
 	}
@@ -1107,19 +1080,19 @@
 }
 
 .floatingHeaderActions :global(button.flashcard-btn) {
-	color: var(--vp-console-muted) !important;
-	background: transparent !important;
-	border-color: transparent !important;
-
-	&:hover:not(:disabled) {
-		color: var(--vp-console-text) !important;
-		background: rgba(255, 255, 255, 0.08) !important;
-	}
+	--fc-button-text: var(--vp-console-muted);
+	--fc-button-text-hover: var(--vp-console-text);
+	--fc-button-bg: transparent;
+	--fc-button-bg-hover: rgba(255, 255, 255, 0.08);
+	--fc-button-bg-press: rgba(255, 255, 255, 0.14);
+	--fc-button-border: transparent;
+	--fc-button-border-hover: transparent;
+	--fc-button-focus-ring: var(--fc-primary-fill);
 }
 
 .floatingHeaderActions :global(button.flashcard-btn):focus-visible,
 .floatingPlayer .resizeHandle:focus-visible {
-	outline: 2px solid var(--fc-primary-fill) !important;
+	outline: 2px solid var(--fc-primary-fill);
 	outline-offset: -2px;
 }
 
@@ -1221,6 +1194,7 @@
 
 @media (pointer: coarse) {
 	.controls :global(button.flashcard-btn),
+	.surface :global(button.flashcard-btn).controlsToggle,
 	.queueItem .actionBtn,
 	.queueItem .dragHandle,
 	.floatingHeaderActions :global(button.flashcard-btn),
@@ -1228,8 +1202,9 @@
 	.page .queueAddBtn,
 	.page .queueItem .sourceContent,
 	.shadowToggle {
-		min-width: var(--fc-touch-target) !important;
-		min-height: var(--fc-touch-target) !important;
+		--fc-button-height: var(--fc-touch-target);
+		min-width: var(--fc-touch-target);
+		min-height: var(--fc-touch-target);
 	}
 
 	.queueItem {

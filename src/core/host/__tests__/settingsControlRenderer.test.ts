@@ -796,7 +796,7 @@ describe("renderSettingsControls", () => {
 		const chosen = named(container, "Choose one");
 		expect(chosen.classList.contains("flashcard-tag-button")).toBe(true);
 		expect(chosen.classList.contains("flashcard-btn")).toBe(true);
-		expect(chosen.classList.contains("flashcard-btn-outline")).toBe(true);
+		expect(chosen.classList.contains("flashcard-btn-neutral")).toBe(true);
 		expect(chosen.classList.contains("active")).toBe(true);
 		expect(chosen.classList.contains("is-active")).toBe(true);
 		expect(chosen.attributes.get("aria-pressed")).toBe("true");

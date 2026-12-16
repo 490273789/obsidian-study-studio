@@ -20,6 +20,7 @@ import {
 import {
 	isDeckSettingsLocked,
 	type DeckHome,
+	type DeckHomeCategory,
 	type DeckHomeDeckSnapshot,
 	type DeckHomeDestination,
 	type DeckHomeSnapshot,
@@ -78,7 +79,8 @@ export const DeckList = React.memo(function DeckList({
 	const draft = snapshot.settingsDraft?.ownerId === ownerId ? snapshot.settingsDraft : null;
 	const [recentlyDroppedDeckId, setRecentlyDroppedDeckId] = useState<string | null>(null);
 	const [openMenuDeckId, setOpenMenuDeckId] = useState<string | null>(null);
-	const [isCompletedGroupOpen, setIsCompletedGroupOpen] = useState(false);
+	const [openCompleted, setOpenCompleted] = useState(new Set<string>());
+	const [collapsed, setCollapsed] = useState(new Set<string>());
 	const [isHeaderCollapsed, setIsHeaderCollapsed] = useState(true);
 	useEffect(() => {
 		if (recentlyDroppedDeckId === null) return;
@@ -94,66 +96,53 @@ export const DeckList = React.memo(function DeckList({
 		setOpenMenuDeckId((current) => (open ? deckId : current === deckId ? null : current));
 	}, []);
 
-	/**
-	 * Finished decks leave the sortable list so the working set stays readable.
-	 * The split is presentation only: `deckOrder` still holds every deck id, and
-	 * the reorder action writes the working set back with the finished
-	 * decks appended in their existing order.
-	 */
-	const { sortableRows, completedRows, completedDueCards } = useMemo(() => {
-		const active: DeckHomeDeckSnapshot[] = [];
-		const fresh: DeckHomeDeckSnapshot[] = [];
-		const completed: DeckHomeDeckSnapshot[] = [];
-		let dueCards = 0;
-		for (const deck of snapshot.decks) {
-			const state = selectDeckVisualState(deck);
-			if (state === "done") {
-				completed.push(deck);
-				dueCards += deck.stats.dueCards;
-			} else if (state === "active" || deck.stats.dueCards > 0) {
-				active.push(deck);
-			} else {
-				fresh.push(deck);
-			}
-		}
-		return {
-			sortableRows: [...active, ...fresh],
-			completedRows: completed,
-			completedDueCards: dueCards,
-		};
-	}, [snapshot.decks]);
+	const categorized = snapshot.categories.length > 0;
+	const groups = useMemo(() => {
+		const sections = snapshot.categories.length
+			? snapshot.categories
+			: [{ name: "", decks: snapshot.decks }];
+		return sections.map((section) =>
+			buildGroup(section, categorized && collapsed.has(section.name)),
+		);
+	}, [snapshot.categories, snapshot.decks, categorized, collapsed]);
+	const allCollapsed = groups.every((group) => group.closed);
 	const visibleOpenMenuDeckId = snapshot.decks.some((deck) => deck.id === openMenuDeckId)
 		? openMenuDeckId
 		: null;
-
-	const sortableDeckIds = useMemo(() => sortableRows.map((deck) => deck.id), [sortableRows]);
-	const completedDeckIds = useMemo(() => completedRows.map((deck) => deck.id), [completedRows]);
+	const { sortableDeckIds, zones } = useMemo(() => {
+		const zones = new Map<string, readonly DeckHomeDeckSnapshot[]>();
+		for (const group of groups) {
+			if (group.closed) continue;
+			for (const rows of [group.active, group.fresh]) {
+				for (const deck of rows) zones.set(deck.id, rows);
+			}
+		}
+		return { sortableDeckIds: [...zones.keys()], zones };
+	}, [groups]);
 	const { interaction: sorting, snapshot: sortingSnapshot } = useSortableInteraction({
 		items: sortableDeckIds,
 		disabled: visibleOpenMenuDeckId !== null,
 		optimistic: true,
 		onMove: async ({ activeId, items }) => {
 			setRecentlyDroppedDeckId(activeId);
-			await home.act({ kind: "reorder", deckIds: [...items, ...completedDeckIds] });
+			// Keep hidden categories and other study states in their existing global slots.
+			const zone = zones.get(activeId);
+			const moved = items.filter((id) => zones.get(id) === zone);
+			let next = 0;
+			const deckIds = categorized
+				? snapshot.decks.map(({ id }) => (zones.get(id) === zone ? moved[next++]! : id))
+				: [...items, ...groups[0]!.completed.map((deck) => deck.id)];
+			await home.act({ kind: "reorder", deckIds });
 		},
 	});
-	const visibleDeckIds = sortingSnapshot.items;
-	const visibleRows = useMemo(
-		() => orderDeckRows(sortableRows, visibleDeckIds),
-		[sortableRows, visibleDeckIds],
+	const positions = useMemo(
+		() => new Map(sortingSnapshot.items.map((id, index) => [id, index])),
+		[sortingSnapshot.items],
 	);
-	const { activeRows, freshRows } = useMemo(() => {
-		const active: DeckHomeDeckSnapshot[] = [];
-		const fresh: DeckHomeDeckSnapshot[] = [];
-		for (const deck of visibleRows) {
-			if (selectDeckVisualState(deck) === "active" || deck.stats.dueCards > 0) {
-				active.push(deck);
-			} else {
-				fresh.push(deck);
-			}
-		}
-		return { activeRows: active, freshRows: fresh };
-	}, [visibleRows]);
+	const ordered = (rows: DeckHomeDeckSnapshot[]) =>
+		sortingSnapshot.busy
+			? [...rows].sort((a, b) => positions.get(a.id)! - positions.get(b.id)!)
+			: rows;
 	const handleCloseModal = useCallback(() => {
 		void home.act({ kind: "cancel-settings", ownerId });
 	}, [home, ownerId]);
@@ -197,44 +186,124 @@ export const DeckList = React.memo(function DeckList({
 		/>
 	);
 
-	const completedGroup = completedRows.length > 0 && (
-		<div className={styles.completedGroup}>
-			<button
-				type="button"
-				className={cls("flashcard-completed-group-toggle", styles.completedGroupHead)}
-				aria-expanded={isCompletedGroupOpen}
-				aria-controls={completedGroupId}
-				onClick={() => {
-					setIsCompletedGroupOpen((current) => !current);
-					setOpenMenuDeckId(null);
-				}}
-			>
-				{isCompletedGroupOpen ? (
-					<ChevronDown size={16} aria-hidden="true" />
-				) : (
-					<ChevronRight size={16} aria-hidden="true" />
-				)}
-				<span>{t("home.completedGroupTitle")}</span>
-				<span className={styles.zoneCount}>{deckCount(completedRows.length)}</span>
-				{completedDueCards > 0 && (
-					<span className={styles.completedDue}>
-						{t("home.dueReviewCount", { count: count(completedDueCards) })}
-					</span>
-				)}
-			</button>
-			<div
-				id={completedGroupId}
-				hidden={!isCompletedGroupOpen}
-				className={styles.completedGroupBody}
-			>
-				{isCompletedGroupOpen && completedRows.map(renderDeck)}
+	const renderRows = (group: ReturnType<typeof buildGroup>, bodyId: string) => {
+		const { completed: completedRows, completedDueCards } = group;
+		const isCompletedGroupOpen = openCompleted.has(group.name);
+		const completedGroup = completedRows.length > 0 && (
+			<div className={styles.completedGroup}>
+				<button
+					type="button"
+					className={cls("flashcard-completed-group-toggle", styles.completedGroupHead)}
+					aria-expanded={isCompletedGroupOpen}
+					aria-controls={bodyId}
+					onClick={() => {
+						setOpenCompleted(toggleName(group.name));
+						setOpenMenuDeckId(null);
+					}}
+				>
+					{isCompletedGroupOpen ? (
+						<ChevronDown size={16} aria-hidden="true" />
+					) : (
+						<ChevronRight size={16} aria-hidden="true" />
+					)}
+					<span>{t("home.completedGroupTitle")}</span>
+					<span className={styles.zoneCount}>{deckCount(completedRows.length)}</span>
+					{completedDueCards > 0 && (
+						<span className={styles.completedDue}>
+							{t("home.dueReviewCount", { count: count(completedDueCards) })}
+						</span>
+					)}
+				</button>
+				<div
+					id={bodyId}
+					hidden={!isCompletedGroupOpen}
+					className={styles.completedGroupBody}
+				>
+					{isCompletedGroupOpen && completedRows.map(renderDeck)}
+				</div>
 			</div>
-		</div>
-	);
+		);
+
+		return (
+			<div className={cls("flashcard-deck-list", styles.deckList)}>
+				{group.active.length > 0 && (
+					<section>
+						<h3 className={styles.zoneHeader}>
+							{t("home.activeFocusTitle")}
+							<span className={styles.zoneCount}>
+								{deckCount(group.active.length)}
+							</span>
+						</h3>
+						<div className={styles.focusRows}>
+							{ordered(group.active).map(renderDeck)}
+						</div>
+					</section>
+				)}
+				{completedDueCards > 0 && completedGroup}
+				{group.fresh.length > 0 && (
+					<section>
+						<h3 className={styles.zoneHeader}>
+							{t("home.freshShelfTitle")}
+							<span className={styles.zoneCount}>
+								{deckCount(group.fresh.length)}
+							</span>
+						</h3>
+						<div className={styles.freshRows}>
+							{ordered(group.fresh).map(renderDeck)}
+						</div>
+					</section>
+				)}
+				{completedDueCards === 0 && completedGroup}
+			</div>
+		);
+	};
+
+	const renderCategory = (group: ReturnType<typeof buildGroup>, index: number) => {
+		const id = `${completedGroupId}-category-${index}`;
+		return (
+			<section className={styles.category} key={group.name}>
+				<h3>
+					<button
+						type="button"
+						className={cls("flashcard-category-toggle", styles.categoryHead)}
+						aria-expanded={!group.closed}
+						aria-controls={id}
+						onClick={() => {
+							setCollapsed(toggleName(group.name));
+							setOpenMenuDeckId(null);
+						}}
+					>
+						{group.closed ? (
+							<ChevronRight size={17} aria-hidden="true" />
+						) : (
+							<ChevronDown size={17} aria-hidden="true" />
+						)}
+						<span>{group.name || t("settings.uncategorized")}</span>
+						<span className={styles.zoneCount}>{deckCount(group.decks.length)}</span>
+						{group.due > 0 && (
+							<span className={styles.completedDue}>
+								{t("home.dueReviewCount", {
+									count: count(group.due),
+								})}
+							</span>
+						)}
+					</button>
+				</h3>
+				<div id={id} hidden={group.closed}>
+					{!group.closed && renderRows(group, id + "-completed")}
+				</div>
+			</section>
+		);
+	};
+
+	const toggleAllCategories = () => {
+		setCollapsed(new Set(allCollapsed ? [] : groups.map(({ name }) => name)));
+		setOpenMenuDeckId(null);
+	};
 
 	const addCard = (
 		<FlashcardButton
-			variant={snapshot.decks.length ? "outline" : "primary"}
+			variant={snapshot.decks.length ? "neutral" : "primary"}
 			className="flashcard-home-add-card"
 			icon={Plus}
 			onClick={onOpenAddCard}
@@ -428,6 +497,7 @@ export const DeckList = React.memo(function DeckList({
 										<FlashcardButton
 											variant="primary"
 											size="lg"
+											trailingIcon={ArrowRight}
 											className={styles.resumeButton}
 											aria-label={t("home.openDeckPlan", {
 												deck: nextDeck.name,
@@ -435,7 +505,6 @@ export const DeckList = React.memo(function DeckList({
 											onClick={() => onNavigate("study", nextDeck.id)}
 										>
 											{t("home.openStudyPlan")}
-											<ArrowRight size={17} aria-hidden="true" />
 										</FlashcardButton>
 									</>
 								) : (
@@ -473,7 +542,7 @@ export const DeckList = React.memo(function DeckList({
 							<div className={styles.homeActions}>
 								{addCard}
 								<FlashcardButton
-									variant="outline"
+									variant="neutral"
 									icon={RefreshCcw}
 									iconClassName={isLoading ? "spinning" : ""}
 									disabled={isMutationBusy}
@@ -515,6 +584,18 @@ export const DeckList = React.memo(function DeckList({
 										</span>
 									</div>
 									<div className={styles.homeActions}>
+										{categorized && groups.length > 1 && (
+											<FlashcardButton
+												variant="ghost"
+												onClick={toggleAllCategories}
+											>
+												{t(
+													allCollapsed
+														? "home.expandCategories"
+														: "home.collapseCategories",
+												)}
+											</FlashcardButton>
+										)}
 										{addCard}
 										{challenge}
 									</div>
@@ -524,36 +605,17 @@ export const DeckList = React.memo(function DeckList({
 									interaction={sorting}
 									language={language}
 									strategy={rectSortingStrategy}
+									canDrop={
+										categorized
+											? (active, over) =>
+													zones.get(active) === zones.get(over)
+											: undefined
+									}
 								>
-									<div className={cls("flashcard-deck-list", styles.deckList)}>
-										{activeRows.length > 0 && (
-											<section>
-												<h3 className={styles.zoneHeader}>
-													{t("home.activeFocusTitle")}
-													<span className={styles.zoneCount}>
-														{deckCount(activeRows.length)}
-													</span>
-												</h3>
-												<div className={styles.focusRows}>
-													{activeRows.map(renderDeck)}
-												</div>
-											</section>
-										)}
-										{completedDueCards > 0 && completedGroup}
-										{freshRows.length > 0 && (
-											<section>
-												<h3 className={styles.zoneHeader}>
-													{t("home.freshShelfTitle")}
-													<span className={styles.zoneCount}>
-														{deckCount(freshRows.length)}
-													</span>
-												</h3>
-												<div className={styles.freshRows}>
-													{freshRows.map(renderDeck)}
-												</div>
-											</section>
-										)}
-										{completedDueCards === 0 && completedGroup}
+									<div className={styles.deckList}>
+										{categorized
+											? groups.map(renderCategory)
+											: renderRows(groups[0]!, completedGroupId)}
 									</div>
 								</ReorderableList>
 							</section>
@@ -591,25 +653,32 @@ export const DeckList = React.memo(function DeckList({
 	);
 });
 
-function orderDeckRows(
-	rows: readonly DeckHomeDeckSnapshot[],
-	deckIds: readonly string[],
-): readonly DeckHomeDeckSnapshot[] {
-	if (rows.length === 0 || deckIds.length === 0) return rows;
-	if (rows.length === deckIds.length) {
-		let matches = true;
-		for (let i = 0; i < rows.length; i++) {
-			if (rows[i]!.id !== deckIds[i]) {
-				matches = false;
-				break;
-			}
+function toggleName(name: string) {
+	return (current: Set<string>) => {
+		const next = new Set(current);
+		if (next.has(name)) next.delete(name);
+		else next.add(name);
+		return next;
+	};
+}
+
+function buildGroup(section: DeckHomeCategory, closed: boolean) {
+	const active: DeckHomeDeckSnapshot[] = [];
+	const fresh: DeckHomeDeckSnapshot[] = [];
+	const completed: DeckHomeDeckSnapshot[] = [];
+	let due = 0;
+	let completedDueCards = 0;
+	for (const deck of section.decks) {
+		due += deck.stats.dueCards;
+		const state = selectDeckVisualState(deck);
+		if (state === "done") {
+			completed.push(deck);
+			completedDueCards += deck.stats.dueCards;
+		} else if (state === "active" || deck.stats.dueCards > 0) {
+			active.push(deck);
+		} else {
+			fresh.push(deck);
 		}
-		if (matches) return rows;
 	}
-	const rowsById = new Map(rows.map((row) => [row.id, row]));
-	const orderedRows = deckIds
-		.map((deckId) => rowsById.get(deckId))
-		.filter((row): row is DeckHomeDeckSnapshot => row !== undefined);
-	const seen = new Set(orderedRows.map((row) => row.id));
-	return [...orderedRows, ...rows.filter((row) => !seen.has(row.id))];
+	return { ...section, closed, active, fresh, completed, due, completedDueCards };
 }

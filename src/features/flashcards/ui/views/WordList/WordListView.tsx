@@ -356,7 +356,7 @@ export const WordListView = React.memo(function WordListView({
 				<FlashcardButton
 					variant="primary"
 					className={styles.shuffle}
-					active={isShuffled}
+					pressed={isShuffled}
 					onClick={handleShuffleToggle}
 				>
 					{isShuffled ? t("wordList.restoreOrder") : t("wordList.shuffle")}
@@ -368,7 +368,7 @@ export const WordListView = React.memo(function WordListView({
 							key={column.key}
 							variant={column.variant}
 							className={COLUMN_STYLES[column.key].button}
-							active={isMasked}
+							pressed={isMasked}
 							onClick={() => handleToggleColumnMask(column.key)}
 						>
 							{isMasked ? t(column.unmaskKey) : t(column.maskKey)}

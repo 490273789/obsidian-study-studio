@@ -69,7 +69,7 @@ export const ConfirmDialog = memo(function ConfirmDialog({
 
 					<div className="flashcard-modal-footer flashcard-confirm-footer">
 						<FlashcardButton
-							variant="secondary"
+							variant="neutral"
 							className="flashcard-confirm-cancel"
 							onClick={requestClose}
 							{...initialFocusProps}
@@ -78,6 +78,7 @@ export const ConfirmDialog = memo(function ConfirmDialog({
 						</FlashcardButton>
 						<FlashcardButton
 							variant={tone === "danger" ? "danger" : "primary"}
+							emphasis={tone === "danger" ? "solid" : "default"}
 							icon={Check}
 							onClick={onConfirm}
 						>

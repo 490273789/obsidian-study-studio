@@ -234,8 +234,8 @@ Portal 到 `document.body` 的插件浮层（如浮动视频窗口）必须包�
 ### 圆角、边框与层级
 
 - 标签：`--fc-radius-xs`（2px）。
-- 控件和列表项：`--fc-radius-sm`（4px）。
-- 卡片和面板：`--fc-radius-md`（6px）。
+- 输入框与列表项：`--fc-radius-sm`（4px）。
+- 按钮、卡片和面板：`--fc-radius-md`（6px）。
 - 大型弹窗：`--fc-radius-lg`（8px）。
 - 胶囊：`--fc-radius-pill`。
 - 普通边框统一为 1px；当前项、问答卡等状态强调边可使用 3px。

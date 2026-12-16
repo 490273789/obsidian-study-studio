@@ -28,26 +28,35 @@
 }
 
 .shuffle {
-	&:global(.active) {
-		border-color: rgba(var(--fc-lime-rgb), 0.52);
-		background: rgba(var(--fc-lime-rgb), 0.12);
-		color: var(--fc-lime);
+	&:global(.active),
+	&[aria-pressed="true"] {
+		--fc-button-border-active: rgba(var(--fc-lime-rgb), 0.56);
+		--fc-button-border-active-hover: rgba(var(--fc-lime-rgb), 0.78);
+		--fc-button-bg-active: rgba(var(--fc-lime-rgb), 0.14);
+		--fc-button-bg-active-hover: rgba(var(--fc-lime-rgb), 0.22);
+		--fc-button-text-active: var(--fc-lime);
 	}
 }
 
 .columnFront {
-	&:global(.active) {
-		border-color: rgba(var(--fc-blue-rgb), 0.52);
-		background: rgba(var(--fc-blue-rgb), 0.12);
-		color: var(--fc-blue);
+	&:global(.active),
+	&[aria-pressed="true"] {
+		--fc-button-border-active: rgba(var(--fc-blue-rgb), 0.56);
+		--fc-button-border-active-hover: rgba(var(--fc-blue-rgb), 0.78);
+		--fc-button-bg-active: rgba(var(--fc-blue-rgb), 0.14);
+		--fc-button-bg-active-hover: rgba(var(--fc-blue-rgb), 0.22);
+		--fc-button-text-active: var(--fc-blue);
 	}
 }
 
 .columnBack {
-	&:global(.active) {
-		border-color: rgba(var(--fc-orange-rgb), 0.52);
-		background: rgba(var(--fc-orange-rgb), 0.12);
-		color: var(--fc-orange);
+	&:global(.active),
+	&[aria-pressed="true"] {
+		--fc-button-border-active: rgba(var(--fc-orange-rgb), 0.56);
+		--fc-button-border-active-hover: rgba(var(--fc-orange-rgb), 0.78);
+		--fc-button-bg-active: rgba(var(--fc-orange-rgb), 0.14);
+		--fc-button-bg-active-hover: rgba(var(--fc-orange-rgb), 0.22);
+		--fc-button-text-active: var(--fc-orange);
 	}
 }
 
