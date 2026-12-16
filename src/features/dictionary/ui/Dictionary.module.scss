@@ -836,8 +836,8 @@
 			top: 50%;
 			left: 50%;
 			transform: translate(-50%, -50%);
-			min-width: 40px;
-			min-height: 40px;
+			min-width: var(--fc-touch-target);
+			min-height: var(--fc-touch-target);
 		}
 
 		&:hover {

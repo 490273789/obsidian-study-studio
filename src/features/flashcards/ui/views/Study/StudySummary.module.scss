@@ -241,6 +241,6 @@
 
 @media (pointer: coarse) {
 	.cardActions :global(.flashcard-btn) {
-		min-height: 40px;
+		min-height: var(--fc-touch-target);
 	}
 }

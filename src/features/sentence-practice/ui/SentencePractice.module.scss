@@ -1082,11 +1082,11 @@
 	:global(.flashcard-root) .root button.segmentBtn,
 	:global(.flashcard-root) .root button.quickCountChip,
 	:global(.flashcard-root) .root button.historyPathBtn {
-		min-height: 40px;
+		min-height: var(--fc-touch-target);
 	}
 
 	:global(.flashcard-root) .root button.quickCountChip {
-		min-width: 40px;
+		min-width: var(--fc-touch-target);
 	}
 
 	:global(.flashcard-root) .root button.historyRowMain {

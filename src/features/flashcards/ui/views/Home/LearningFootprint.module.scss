@@ -489,12 +489,12 @@ button.cell:not(:disabled) {
 @media (pointer: coarse), (max-width: #{breakpoints.$phone}) {
 	:global(.flashcard-root) button.panelToggle,
 	:global(.flashcard-root) button.toggle {
-		min-height: 40px;
+		min-height: var(--fc-touch-target);
 	}
 
 	/* Keep the legend compact. The calendar scrolls to today on opening. */
 	.heatmapLayout {
-		--fc-heatmap-cell: 40px;
+		--fc-heatmap-cell: var(--fc-touch-target);
 		--fc-heatmap-gap: var(--fc-space-1);
 	}
 

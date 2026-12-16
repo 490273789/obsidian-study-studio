@@ -2,6 +2,8 @@
 
 Read this guide before changing React UI, deck home behavior, Obsidian view/settings adapters, localization, modals, or CSS.
 
+For flashcard pages and dialogs, follow the [flashcard UI standard](flashcard-ui.md). Compare the result with the deck home at the same pane width and theme.
+
 ## React and Obsidian boundaries
 
 - Keep React components functional and organized by layer without barrel re-exports (import leaf modules directly): shared UI primitives under `src/core/ui/primitives/` (colocated `.scss`), feature views under `src/features/<id>/ui/` (colocated `*.module.scss`).

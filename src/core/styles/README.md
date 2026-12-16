@@ -1,5 +1,7 @@
 # 闪卡 UI 规范
 
+后续闪卡页面重构以 [首页设计标准](../../../docs/agents/flashcard-ui.md) 为准。下文的通用主区和状态行是可选实现。首页使用 [独立的计划区与分组列表](../../features/flashcards/ui/views/Home/DeckList.module.scss)，同组共用底面、细线分行。
+
 插件保留当前低饱和、舒适紧凑的风格。界面使用独立配色，默认选用雾蓝鸢尾并跟随 Obsidian 明暗。颜色用于表达操作层级和状态，不用于装饰无语义的数据。普通层级依靠背景、边框和留白建立，阴影只用于菜单、弹窗等真正离开文档流的浮层。
 
 `index.scss` 是 `src/core/host/main.ts` 引入的唯一样式入口。Vite 会跟随它的导入并通过 Sass 预处理器编译生成 Obsidian 使用的根目录 `styles.css`。不要手工编辑根目录 `styles.css`，应运行 `pnpm run build` 重新生成。
@@ -112,6 +114,10 @@ Portal 到 `document.body` 的插件浮层（如浮动视频窗口）必须包�
 
 **每个模式只负责结构，不负责内容。** 视图决定放几个按钮、显示哪些字段；模式决定它们如何排列、间距多大、状态如何表达。
 
+### 分组列表
+
+闪卡页面优先复用 [mixins.scss](mixins.scss) 中的首页列表样式。分组容器使用 `@include fc-list-group`，直属行使用 `@include fc-list-row`，操作区使用 `@include fc-list-actions`，行内按钮使用 `@include fc-list-button`。列表底面、分隔线、悬停与焦点反馈由 `--fc-list-bg`、`--fc-list-divider` 和 `--fc-list-hover` 控制。各页面负责列宽、窄屏重排和多列首行的分隔线处理。
+
 ### 页面主区（Hero）
 
 一个页面**最多一个** hero，它承载该页唯一的 headline 数字。
@@ -120,11 +126,11 @@ Portal 到 `document.body` 的插件浮层（如浮动视频窗口）必须包�
 | ------------------- | ------------------------------------- |
 | `.fc-hero`          | 网格容器；左侧文本列 + 右侧动作列     |
 | `.fc-hero__label`   | 数字上方的小标签（eyebrow）           |
-| `.fc-hero__num`     | 数字本体，`--fc-font-3xl`（28px）等宽 |
+| `.fc-hero__num`     | 数字本体，`--fc-font-3xl`（26px）等宽 |
 | `.fc-hero__summary` | 数字下方的说明句                      |
 | `.fc-hero__side`    | 右侧列，放连续天数一类的状态与主按钮  |
 
-关键约束：**一个页面只允许一个大号数字**。hero 之外的所有数值保持 `xs`–`sm`，否则页面失去入口。hero 不使用阴影，层级由 tinted 表面与强调边框建立。
+每页最多一个主数字。其他数量跟随正文或行标题字号，保持清晰可读。主区用浅底和间距建立层级。
 
 ```tsx
 <section className={cls("fc-hero", styles.hero)}>
@@ -208,16 +214,19 @@ Portal 到 `document.body` 的插件浮层（如浮动视频窗口）必须包�
 
 ### 字体
 
-- 字号只使用 `--fc-font-2xs/xs/sm/md/lg/xl/display/hero/focus`，分别为 10、11、13、14、15、18、20、24、32px。
+- 字号只使用 `--fc-font-2xs/xs/sm/md/lg/xl/2xl/3xl/display`，分别为 10、12、13、14、15、18、22、26、28px。
+- 页面标题、分区标题、列表项标题和辅助说明优先使用 `--fc-font-page-title`、`--fc-font-section-title`、`--fc-font-item-title` 和 `--fc-font-caption`，默认分别为 18、15、14、13px。
 - 控件默认使用 `--fc-font-sm`，正文使用 `--fc-font-md`，桌面卡片阅读内容使用 `--fc-font-lg`。
-- `--fc-font-2xs`（10px）专用于键盘热键徽章（kbd / shortcut pill）、微型状态徽章与紧凑角标；常规辅助文字不得小于 `--fc-font-xs`（11px）；窄屏阅读内容可降为 `--fc-font-md`，不得继续缩小。
+- `--fc-font-2xs`（10px）专用于键盘热键徽章（kbd / shortcut pill）、微型状态徽章与紧凑角标；常规辅助文字不得小于 `--fc-font-xs`（12px）；窄屏阅读内容可降为 `--fc-font-md`，不得继续缩小。
 - 字重只使用 `--fc-weight-regular/medium/semibold/bold`（400/500/600/700）。
 - 紧凑标签使用 `--fc-line-tight`，普通正文使用 `--fc-line-body`，长文和 Markdown 内容使用 `--fc-line-reading`。
 
 ### 间距与尺寸
 
-- 间距只使用 `--fc-space-half` 和 `--fc-space-1` 至 `--fc-space-10`，对应 2、4、6、8、12、14、16、20、24、28、40px。
-- 内联元素间距使用 4–8px，控件内边距默认 8px × 12px，卡片内边距使用 12–16px，区块间距使用 16px，弹窗大区块使用 20px。
+- 基础间距使用 `--fc-space-half` 和 `--fc-space-1` 至 `--fc-space-8`，对应 2、4、6、8、12、14、16、20、24px。
+- 页面内边距、区块间距、分组间距和行内间距优先使用 `--fc-page-padding`、`--fc-section-gap`、`--fc-group-gap` 和 `--fc-row-gap`，默认分别为 20、24、16、8px。视图可根据分栏宽度局部覆盖。
+- 触控目标最小尺寸使用 `--fc-touch-target`（40px），保留更大的现有目标。
+- 内联元素间距使用 4–8px，控件内边距默认 8px × 12px，卡片内边距使用 12–16px，弹窗大区块使用 20px。
 - 桌面控件高度根据字号、内容、操作层级和页面密度确定，不设置统一的 38px 上限或下限。`--fc-control-sm/md/lg` 是可复用的尺寸基准，组件可按需要选用或局部覆盖。
 - 优先复用共享尺寸 token；按钮可通过局部 `--fc-button-height` 调整。保留组件自身的尺寸选择，避免用页面级规则统一锁定所有按钮高度；触摸点击区域要求不直接套用到桌面。
 - 多行按钮、文本域、包含说明的选项卡片按内容自然增高；标题栏、列表行、卡片等内容容器不套用控件高度。控件应完整显示内容，尺寸由实际内容或明确的产品需求决定。
@@ -232,12 +241,12 @@ Portal 到 `document.body` 的插件浮层（如浮动视频窗口）必须包�
 - 普通边框统一为 1px；当前项、问答卡等状态强调边可使用 3px。
 - 分隔线使用 `--fc-line`（普通）、`--fc-line-soft`（弱分隔）与 `--fc-line-faint`（更弱分隔），强调边框使用 `--fc-line-strong`；组件不得再使用硬编码的分隔线颜色（如 `rgba(139,159,181,α)`）。
 - 常驻精细滚动区复用 `.fc-scrollbar`（CSS Modules 使用 `composes: fc-scrollbar from global`）；仅限特定断点或子元素的规则使用 `@include fc-scrollbar`，滑块颜色通过设计 token `--fc-scrollbar-thumb` 与 `--fc-scrollbar-thumb-hover` 控制，自动按插件正文颜色混合并适配亮暗主题。
-- 遮罩（backdrop scrim）使用 `--fc-overlay`（普通弹窗）与 `--fc-overlay-heavy`（重确认弹窗），两者都从固定的 `--fc-black-rgb` 派生。
-- `--fc-surface-canvas`：页面画布，继承 `--background-secondary`。
+- 共享弹窗的遮罩由 `Modal.scss` 使用 `--fc-black-rgb` 派生。
+- `--fc-surface-canvas`：页面画布，映射到 `--background-secondary`。
 - `--fc-surface-section`：页面内的大区块，位于画布与卡片之间。
-- `--fc-surface-card`：主要内容卡片，继承 `--background-primary`。
+- `--fc-surface-card`：主要内容卡片，映射到 `--background-primary`。
 - `--fc-surface-raised`：菜单等悬浮表面，仅与 `--fc-shadow-popover` 配套使用。
-- `--fc-surface-control`：按钮等可交互控件表面，继承 `--interactive-normal`。
+- `--fc-surface-control`：按钮等可交互控件表面，映射到 `--interactive-normal`。
 - 静态卡片和普通按钮不使用阴影；菜单使用 `--fc-shadow-popover`，大型弹窗使用 `--fc-shadow-overlay`，键盘焦点使用 `--fc-focus-ring`。组件不得重新发明同层级阴影或焦点环。
 
 ### 颜色
@@ -245,7 +254,7 @@ Portal 到 `document.body` 的插件浮层（如浮动视频窗口）必须包�
 - 表面必须从 `--fc-surface-canvas/section/card/raised/control` 派生。
 - 强调文字和焦点使用 `--fc-primary`，实心按钮使用 `--fc-primary-fill` 搭配 `--fc-primary-text`。辅助色、点缀色填充分别为 `--fc-secondary-fill` 和 `--fc-tertiary-fill`。窄进度条使用 `--fc-progress`。危险操作使用 `--fc-danger`。
 - 普通文字使用 `--fc-text`，次要信息使用 `--fc-muted`，弱提示使用 `--fc-faint`。不得通过随机彩色文字区分无状态含义的数据。
-- 首页学习与刷题主操作沿用共享按钮样式；其他按钮默认保持中性，仅在激活、危险或明确状态时使用语义色。
+- 首页「查看学习计划」使用实心主按钮，行内「计划学习」和「自由练习」使用浅底或文字按钮。其他页面按相同的操作层级选择共享按钮。
 - 暗色和亮色主题的普通文字对背景需达到 WCAG AA 4.5:1；新增配色时应保持对比度达标，并在 Obsidian 中检查亮/暗主题。
 
 ### 交互状态与遮罩
@@ -267,7 +276,7 @@ Portal 到 `document.body` 的插件浮层（如浮动视频窗口）必须包�
 ## 响应式与主题
 
 - 通用页面外壳、跨视图布局模式和控件的响应式规则集中在 `responsive.scss`；Header、Modal 等组件及业务视图专属规则与对应样式就近存放。
-- 宽度断点只有两档，统一从 `breakpoints.scss` 引用：`breakpoints.$phone`（≤640px）和 `breakpoints.$tablet`（≤1024px）。641–1024px 为平板布局，宽于 1024px 使用桌面默认布局；平板规则先写，手机规则随后覆盖，避免另加 400、480、720、768、900 或 960px 宽度断点。
+- 全局宽度断点有两档，统一从 `breakpoints.scss` 引用：`breakpoints.$phone`（≤640px）和 `breakpoints.$tablet`（≤1024px）。641–1024px 为平板布局，宽于 1024px 使用桌面默认布局；平板规则先写，手机规则随后覆盖，列表列数等局部重排可按实际内容宽度使用容器查询。
 - 同一样式文件中，相同条件的 `@media` 合并为一个区块。`@media`（视口宽度）、`@container`（面板宽度）与 Obsidian 手机环境类的触发条件不同，按需分别保留。
 - 内容区默认最大宽度为 1024px，与 `breakpoints.$tablet` 共用定义；`.flashcard-root` 与 `.fc-page` 填满视图，宽度约束由正文块承担，页面可通过 `--page-content-width` 按需覆盖。平板断点按宿主 `flashcard-pane` 的实际宽度判断。手机及学习卡片的内容适配继续使用 `flashcard-page`、`session` 或组件自身容器；窄桌面分栏也能正常适配。
 - 平板允许折叠栏位和重排工具栏，但不缩小基础字号；手机布局可以堆叠，信息层级保持不变。

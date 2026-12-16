@@ -5,8 +5,8 @@
 	gap: 0;
 
 	> :global(.fc-page__body) {
-		padding-block: var(--fc-space-7) var(--fc-space-8);
-		gap: var(--fc-space-8);
+		padding-block: var(--fc-page-padding) var(--fc-section-gap);
+		gap: var(--fc-section-gap);
 	}
 }
 
@@ -27,7 +27,7 @@
 	}
 
 	:global(.flashcard-header-title-content) {
-		font-size: var(--fc-font-xl);
+		font-size: var(--fc-font-page-title);
 	}
 }
 
@@ -49,8 +49,8 @@
 	align-items: center;
 	justify-content: center;
 	gap: var(--fc-space-1);
-	min-height: 40px;
-	min-width: 40px;
+	min-height: var(--fc-touch-target);
+	min-width: var(--fc-touch-target);
 	color: var(--fc-muted);
 	font-size: var(--fc-font-sm);
 	border-radius: var(--fc-radius-md);
@@ -173,7 +173,7 @@
 	flex-wrap: wrap;
 	gap: var(--fc-space-1) var(--fc-space-3);
 	color: var(--fc-muted);
-	font-size: var(--fc-font-sm);
+	font-size: var(--fc-font-caption);
 	font-variant-numeric: tabular-nums;
 
 	> span {
@@ -270,7 +270,7 @@
 .deckList {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: var(--fc-space-6);
+	gap: var(--fc-group-gap);
 }
 
 .zoneHeader {
@@ -284,9 +284,7 @@
 .focusRows,
 .freshRows,
 .completedGroup {
-	background: var(--fc-surface-card);
-	border-radius: var(--fc-radius-lg);
-	border: 1px solid var(--fc-line-soft);
+	@include fc-list-group;
 }
 
 .freshRows {
@@ -307,22 +305,8 @@
 	gap: var(--fc-space-6);
 	min-width: 0;
 	padding: var(--fc-space-4) var(--fc-space-4) var(--fc-space-4) var(--fc-space-3);
-	background: var(--fc-surface-card);
-	border-top: 1px solid var(--fc-line-soft);
+	@include fc-list-row;
 
-	&:first-child {
-		border-top: 0;
-		border-start-start-radius: var(--fc-radius-lg);
-		border-start-end-radius: var(--fc-radius-lg);
-	}
-	&:last-child {
-		border-end-start-radius: var(--fc-radius-lg);
-		border-end-end-radius: var(--fc-radius-lg);
-	}
-	&:hover,
-	&:focus-within {
-		background: var(--fc-surface-hover);
-	}
 	&.isDragging {
 		z-index: 12;
 		box-shadow: var(--fc-shadow-popover);
@@ -331,17 +315,17 @@
 }
 
 .freshRows .deckItem {
-	gap: var(--fc-space-3);
+	gap: var(--fc-row-gap);
 	padding-block: var(--fc-space-3);
 	background-color: transparent;
 
 	&:hover,
 	&:focus-within {
-		background-color: var(--fc-surface-hover);
+		background-color: var(--fc-list-hover);
 	}
 
 	&.isDragging {
-		background-color: var(--fc-surface-card);
+		background-color: var(--fc-list-bg);
 	}
 }
 
@@ -370,7 +354,7 @@
 
 .deckName {
 	display: block;
-	font-size: var(--fc-font-lg);
+	font-size: var(--fc-font-section-title);
 	color: var(--fc-text);
 	font-weight: var(--fc-weight-semibold);
 	line-height: 1.4;
@@ -378,7 +362,7 @@
 }
 
 .freshRows .deckName {
-	font-size: var(--fc-font-md);
+	font-size: var(--fc-font-item-title);
 	font-weight: var(--fc-weight-medium);
 }
 
@@ -387,7 +371,7 @@
 	margin-top: var(--fc-space-1);
 	flex-wrap: wrap;
 	font-variant-numeric: tabular-nums;
-	font-size: var(--fc-font-sm);
+	font-size: var(--fc-font-caption);
 }
 
 .studyCount {
@@ -411,7 +395,7 @@
 	display: flex;
 	align-items: baseline;
 	gap: var(--fc-space-6);
-	font-size: var(--fc-font-sm);
+	font-size: var(--fc-font-caption);
 	color: var(--fc-muted);
 }
 
@@ -458,14 +442,10 @@
 }
 
 .deckActions {
-	display: flex;
-	align-items: center;
-	gap: var(--fc-space-1);
+	@include fc-list-actions;
 
 	:global(.flashcard-btn) {
-		--fc-button-height: var(--fc-control-sm);
-		font-weight: var(--fc-weight-medium);
-		padding-inline: var(--fc-space-3);
+		@include fc-list-button;
 	}
 	:global(.flashcard-deck-action-study) {
 		--fc-button-text: var(--fc-primary);
@@ -487,7 +467,7 @@
 .deckItem .inlineActions {
 	grid-column: 1 / -1;
 	padding-top: var(--fc-space-3);
-	border-top: 1px solid var(--fc-line-soft);
+	border-top: 1px solid var(--fc-list-divider);
 
 	.deckActions {
 		display: block;
@@ -510,7 +490,7 @@
 	font-weight: var(--fc-weight-medium);
 
 	&:hover {
-		background: var(--fc-surface-hover);
+		background: var(--fc-list-hover);
 	}
 
 	&:focus-visible {
@@ -525,7 +505,7 @@
 }
 
 .completedGroupBody {
-	border-top: 1px solid var(--fc-line-soft);
+	border-top: 1px solid var(--fc-list-divider);
 
 	.deckItem {
 		padding-inline-start: var(--fc-space-7);
@@ -615,7 +595,7 @@
 		grid-template-columns: minmax(0, 1fr);
 
 		.deckItem:nth-child(2) {
-			border-top: 1px solid var(--fc-line-soft);
+			border-top: 1px solid var(--fc-list-divider);
 		}
 	}
 
@@ -817,13 +797,13 @@
 	:global(.flashcard-home) {
 		:global(.flashcard-btn),
 		button.deckSortHandle {
-			min-width: 40px;
-			min-height: 40px;
+			min-width: var(--fc-touch-target);
+			min-height: var(--fc-touch-target);
 		}
 	}
 
 	.deckActions :global(.flashcard-menu-trigger).actionMore {
-		--fc-button-height: 40px;
+		--fc-button-height: var(--fc-touch-target);
 	}
 }
 

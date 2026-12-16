@@ -81,7 +81,7 @@
 			background: transparent;
 
 			@media (pointer: coarse) {
-				min-height: 40px;
+				min-height: var(--fc-touch-target);
 			}
 		}
 	}

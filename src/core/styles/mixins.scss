@@ -65,3 +65,45 @@
 		display: none;
 	}
 }
+
+// Grouped lists share surfaces and feedback. Each view owns its column layout.
+@mixin fc-list-group {
+	background: var(--fc-list-bg);
+	border-radius: var(--fc-radius-lg);
+	border: 1px solid var(--fc-list-divider);
+}
+
+@mixin fc-list-row {
+	background: var(--fc-list-bg);
+	border-top: 1px solid var(--fc-list-divider);
+
+	&:first-child {
+		border-top: 0;
+		border-start-start-radius: var(--fc-radius-lg);
+		border-start-end-radius: var(--fc-radius-lg);
+	}
+	&:last-child {
+		border-end-start-radius: var(--fc-radius-lg);
+		border-end-end-radius: var(--fc-radius-lg);
+	}
+	&:hover,
+	&:focus-within {
+		background: var(--fc-list-hover);
+	}
+}
+
+@mixin fc-list-actions {
+	@include fc-flex-row-center;
+	gap: var(--fc-space-1);
+}
+
+@mixin fc-list-button {
+	--fc-button-height: var(--fc-control-sm);
+	font-weight: var(--fc-weight-medium);
+	padding-inline: var(--fc-space-3);
+
+	@media (pointer: coarse) {
+		min-width: var(--fc-touch-target);
+		min-height: var(--fc-touch-target);
+	}
+}

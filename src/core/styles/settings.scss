@@ -467,7 +467,7 @@
 
 @media (pointer: coarse) {
 	.flashcard-settings-tab :is(button, input:not([type="checkbox"]):not([type="range"]), select) {
-		min-height: 40px;
+		min-height: var(--fc-touch-target);
 	}
 }
 

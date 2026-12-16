@@ -31,6 +31,7 @@ Read relevant guides before making changes. Bare filenames refer to `docs/agents
 - Dictionary, lookup, favorites → `dictionary.md`
 - Sentence practice, grading, logs → `docs/adr/0012-sentence-practice-markdown-log.md`
 - UI, routes, settings tab, i18n, styles → `ui-and-obsidian.md`
+- Flashcard page design and refactors → `flashcard-ui.md` (use the redesigned deck home as the visual and interaction standard)
 - PDF export → `pdf-export.md`
 - Validation, tooling, commits, releases, deployment → `testing-and-workflow.md`
 - Issues and specs → `issue-tracker.md`

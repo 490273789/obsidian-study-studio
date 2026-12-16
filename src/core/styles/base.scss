@@ -16,7 +16,7 @@
 	.fc-overlay
 ) {
 	--fc-font-2xs: 10px;
-	--fc-font-xs: 11px;
+	--fc-font-xs: 12px;
 	--fc-font-sm: 13px;
 	--fc-font-md: 14px;
 	--fc-font-lg: 15px;
@@ -24,6 +24,10 @@
 	--fc-font-2xl: 22px;
 	--fc-font-3xl: 26px;
 	--fc-font-display: 28px;
+	--fc-font-page-title: var(--fc-font-xl);
+	--fc-font-section-title: var(--fc-font-lg);
+	--fc-font-item-title: var(--fc-font-md);
+	--fc-font-caption: var(--fc-font-sm);
 	--fc-weight-regular: 400;
 	--fc-weight-medium: 500;
 	--fc-weight-semibold: 600;
@@ -48,6 +52,12 @@
 	--fc-space-7: 20px;
 	--fc-space-8: 24px;
 
+	--fc-page-padding: var(--fc-space-7);
+	--fc-section-gap: var(--fc-space-8);
+	--fc-group-gap: var(--fc-space-6);
+	--fc-row-gap: var(--fc-space-3);
+
+	--fc-touch-target: 40px;
 	--fc-control-sm: 30px;
 	--fc-control-md: 36px;
 	--fc-control-lg: 42px;
@@ -65,7 +75,7 @@
 	--fc-surface-card: #fff;
 	--fc-bg-elevated-rgb: 255, 255, 255;
 	--fc-bg-panel-rgb: var(--fc-bg-elevated-rgb);
-	--fc-faint: color-mix(in srgb, var(--fc-muted) 90%, var(--fc-surface-card));
+	--fc-faint: color-mix(in srgb, var(--fc-muted) 96%, var(--fc-surface-card));
 	--fc-primary-text: #192827;
 	--fc-progress: color-mix(in srgb, var(--fc-primary) 80%, var(--fc-primary-fill));
 	--fc-primary-text-light: var(--fc-primary);
@@ -115,6 +125,9 @@
 	--fc-line-strong: color-mix(in srgb, var(--fc-surface-card) 74%, var(--fc-text));
 	--fc-scrollbar-thumb: color-mix(in srgb, var(--fc-text) 20%, transparent);
 	--fc-scrollbar-thumb-hover: color-mix(in srgb, var(--fc-text) 35%, transparent);
+	--fc-list-bg: var(--fc-surface-card);
+	--fc-list-divider: var(--fc-line-soft);
+	--fc-list-hover: var(--fc-surface-hover);
 	--fc-control-border: var(--fc-line);
 	--fc-control-border-selected: var(--fc-primary);
 	--fc-input-bg: var(--fc-surface-card);

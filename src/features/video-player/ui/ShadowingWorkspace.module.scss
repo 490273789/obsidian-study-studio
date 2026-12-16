@@ -755,7 +755,7 @@
 	.workspace input,
 	.fileButton,
 	.floating button {
-		min-width: 40px;
-		min-height: 40px;
+		min-width: var(--fc-touch-target);
+		min-height: var(--fc-touch-target);
 	}
 }

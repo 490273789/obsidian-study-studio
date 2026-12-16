@@ -1638,19 +1638,19 @@
 	.page button,
 	.page select,
 	.page input:not([type="checkbox"]) {
-		min-height: 40px;
+		min-height: var(--fc-touch-target);
 	}
 
 	.page button {
-		min-width: 40px;
+		min-width: var(--fc-touch-target);
 	}
 
 	.page .cue .cueStar {
-		--fc-button-height: 40px;
-		width: 40px;
-		height: 40px;
-		min-width: 40px;
-		min-height: 40px;
+		--fc-button-height: var(--fc-touch-target);
+		width: var(--fc-touch-target);
+		height: var(--fc-touch-target);
+		min-width: var(--fc-touch-target);
+		min-height: var(--fc-touch-target);
 	}
 
 	:global(.flashcard-modal).materialDialog button,
@@ -1659,12 +1659,12 @@
 	:global(.flashcard-modal).reviewDialog button,
 	:global(.flashcard-modal).reviewDialog select,
 	:global(.flashcard-modal).reviewDialog input:not([type="checkbox"]) {
-		min-height: 40px;
+		min-height: var(--fc-touch-target);
 	}
 
 	:global(.flashcard-modal).materialDialog button,
 	:global(.flashcard-modal).reviewDialog button {
-		min-width: 40px;
+		min-width: var(--fc-touch-target);
 	}
 }
 
