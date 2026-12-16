@@ -8,10 +8,8 @@ import {
 	FileText,
 	GripVertical,
 	List,
-	LoaderCircle,
 	Settings,
 	TriangleAlert,
-	X,
 } from "lucide-react";
 import { cls } from "../../../../../../core/shared/classNames";
 import { FlashcardButton } from "../../../../../../core/ui/primitives/Button";
@@ -81,32 +79,16 @@ export const DeckCard = memo(function DeckCard({
 	const { totalCards, newCards, dueCards } = deck.stats;
 	const spellingReady = deck.spelling.ready;
 	const mobile = Platform.isMobile;
-	const showInlineActions = mobile && isMenuOpen;
 	const showProgress = state !== "fresh";
 	const needsRepair = deck.spelling.enabled && !spellingReady;
 	const moreActionsLabel = t("home.deckActions", { deckName: deck.name });
 
 	const moreActions: FlashcardMenuItem[] = [
 		{
-			key: "export",
-			label: t("home.exportPdfTitle"),
-			icon: isExporting ? LoaderCircle : FileDown,
-			iconClassName: isExporting ? "spinning" : undefined,
-			onSelect: () => void onExport(deck.id),
-			disabled: isExportBusy,
-			title: t("home.exportPdfTitle"),
-		},
-		{
 			key: "list",
 			label: t("home.list"),
 			icon: List,
 			onSelect: () => onNavigate("word-list", deck.id),
-		},
-		{
-			key: "source",
-			label: t("home.source"),
-			icon: FileText,
-			onSelect: () => onOpenSourceFile(deck.filePath),
 		},
 		{
 			key: "settings",
@@ -115,6 +97,26 @@ export const DeckCard = memo(function DeckCard({
 			onSelect: () => onOpenSettings(deck.id),
 			disabled: isSettingsLocked,
 		},
+		{
+			key: "source",
+			label: t("home.source"),
+			icon: FileText,
+			onSelect: () => onOpenSourceFile(deck.filePath),
+		},
+		...(mobile
+			? []
+			: [
+					{
+						key: "export",
+						label: t("home.exportPdfTitle"),
+						icon: FileDown,
+						loading: isExporting,
+						onSelect: () => void onExport(deck.id),
+						disabled: isExportBusy,
+						separatorBefore: true,
+						title: t("home.exportPdfTitle"),
+					},
+				]),
 	];
 	return (
 		<article
@@ -213,56 +215,40 @@ export const DeckCard = memo(function DeckCard({
 				)}
 			</div>
 
-			<div
-				className={cls(
-					"flashcard-deck-side",
-					styles.deckSide,
-					showInlineActions && styles.inlineActions,
-				)}
-			>
+			<div className={cls("flashcard-deck-side", styles.deckSide)}>
 				<div className={cls("flashcard-deck-actions2", styles.deckActions)}>
-					{!showInlineActions && (
-						<>
-							<FlashcardButton
-								variant={
-									state === "fresh" && dueCards === 0 ? "ghost" : "secondary"
-								}
-								size="md"
-								className="flashcard-deck-action-study"
-								aria-label={t("home.studyDeck", {
-									action: isDone ? t("home.review") : t("home.study"),
-									deck: deck.name,
-								})}
-								onClick={() => onNavigate("study", deck.id)}
-								title={isDone ? t("home.review") : t("home.studyModeTitle")}
-							>
-								<span>{isDone ? t("home.review") : t("home.study")}</span>
-							</FlashcardButton>
-							<FlashcardButton
-								variant="ghost"
-								size="md"
-								className="flashcard-deck-action-practice"
-								aria-label={t("home.practiceDeck", { deck: deck.name })}
-								onClick={() => onNavigate("practice", deck.id)}
-								title={t("home.practiceModeTitle")}
-							>
-								<span>{t("home.practice")}</span>
-							</FlashcardButton>
-						</>
-					)}
+					<FlashcardButton
+						variant={state === "fresh" && dueCards === 0 ? "ghost" : "secondary"}
+						size="md"
+						className="flashcard-deck-action-study"
+						aria-label={t("home.studyDeck", {
+							action: isDone ? t("home.review") : t("home.study"),
+							deck: deck.name,
+						})}
+						onClick={() => onNavigate("study", deck.id)}
+						title={isDone ? t("home.review") : t("home.studyModeTitle")}
+					>
+						<span>{isDone ? t("home.review") : t("home.study")}</span>
+					</FlashcardButton>
+					<FlashcardButton
+						variant="ghost"
+						size="md"
+						className="flashcard-deck-action-practice"
+						aria-label={t("home.practiceDeck", { deck: deck.name })}
+						onClick={() => onNavigate("practice", deck.id)}
+						title={t("home.practiceModeTitle")}
+					>
+						<span>{t("home.practice")}</span>
+					</FlashcardButton>
 					<FlashcardMenu
 						items={moreActions}
-						triggerTitle={
-							showInlineActions
-								? t("home.closeDeckActions", { deckName: deck.name })
-								: moreActionsLabel
-						}
-						triggerIcon={showInlineActions ? X : undefined}
+						triggerTitle={moreActionsLabel}
+						triggerCloseTitle={t("home.closeDeckActions", { deckName: deck.name })}
 						ariaLabel={moreActionsLabel}
 						triggerClassName={cls("flashcard-deck-action-more", styles.actionMore)}
 						open={isMenuOpen}
 						onOpenChange={handleMenuOpenChange}
-						presentation={mobile ? "inline" : "floating"}
+						presentation="floating"
 					/>
 				</div>
 			</div>

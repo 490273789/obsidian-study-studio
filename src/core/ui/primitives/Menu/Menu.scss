@@ -1,5 +1,5 @@
 // =============================================================================
-// Menu Component Styles (SCSS)
+// Menu Primitive Styles (SCSS)
 // =============================================================================
 
 .flashcard-menu-root {
@@ -8,17 +8,60 @@
 
 	&.is-start .flashcard-menu {
 		left: 0;
+		transform-origin: top left;
 	}
 
 	&.is-end .flashcard-menu {
 		right: 0;
+		transform-origin: top right;
 	}
 
-	.flashcard-menu-trigger {
-		width: var(--fc-control-md);
-		height: var(--fc-control-md);
-		min-width: var(--fc-control-md);
-		padding: 0;
+	.flashcard-menu {
+		box-sizing: border-box;
+		position: absolute;
+		top: calc(100% + var(--fc-space-2));
+		z-index: 30;
+		width: max-content;
+		min-width: min(192px, calc(100vw - 16px));
+		max-width: min(280px, calc(100vw - 16px));
+		max-height: calc(100dvh - 16px);
+		overflow-y: auto;
+		display: grid;
+		gap: var(--fc-space-half);
+		padding: var(--fc-space-1);
+		border: 1px solid var(--fc-line);
+		border-radius: var(--fc-radius-lg);
+		background: var(--fc-surface-raised);
+		box-shadow: var(--fc-shadow-popover);
+		color: var(--fc-text);
+		outline: none;
+		animation: fc-menu-in-down var(--fc-motion-quick) var(--fc-ease-out) both;
+	}
+
+	&.is-floating .flashcard-menu {
+		position: fixed;
+		top: 0;
+		left: 0;
+		right: auto;
+		z-index: 1010;
+		opacity: 0;
+		pointer-events: none;
+		animation: none;
+
+		&[data-positioned="true"] {
+			opacity: 1;
+			pointer-events: auto;
+		}
+
+		&[data-positioned="true"][data-side="bottom"] {
+			transform-origin: top center;
+			animation: fc-menu-in-down var(--fc-motion-quick) var(--fc-ease-out) both;
+		}
+
+		&[data-positioned="true"][data-side="top"] {
+			transform-origin: bottom center;
+			animation: fc-menu-in-up var(--fc-motion-quick) var(--fc-ease-out) both;
+		}
 	}
 
 	&.is-inline {
@@ -39,109 +82,217 @@
 			width: auto;
 			min-width: 0;
 			max-width: none;
+			max-height: none;
+			overflow: visible;
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 			gap: var(--fc-space-2);
 			padding: 0;
 			border: 0;
+			border-radius: 0;
 			background: transparent;
 			box-shadow: none;
 			animation: none;
 		}
 
-		.flashcard-menu .flashcard-menu-item {
+		.flashcard-menu-separator {
+			grid-column: 1 / -1;
+			margin: var(--fc-space-half) 0;
+		}
+
+		.flashcard-menu-item {
+			--fc-menu-item-bg: var(--fc-surface-control);
+			--fc-menu-item-border: var(--fc-line-soft);
+			--fc-menu-item-border-hover: var(--fc-line);
 			min-width: 0;
 			min-height: 44px;
-			justify-content: flex-start;
-			background: var(--fc-surface-control);
-			border-color: var(--fc-line-soft);
-			white-space: normal;
-			overflow-wrap: anywhere;
 
-			svg {
-				flex: none;
+			&:last-child:nth-child(odd) {
+				grid-column: 1 / -1;
 			}
 		}
 	}
+}
 
-	&.is-floating .flashcard-menu {
-		position: fixed;
-		top: 0;
-		left: 0;
-		z-index: var(--layer-popover, 1000);
-		box-sizing: border-box;
-		min-width: min(200px, calc(100vw - 16px));
-		max-width: min(280px, calc(100vw - 16px));
-		max-height: calc(100dvh - 16px);
-		overflow-y: auto;
-		background: var(--fc-surface-card);
+.flashcard-menu-separator {
+	height: 1px;
+	margin: var(--fc-space-1) var(--fc-space-2);
+	border: 0;
+	background: var(--fc-line-soft);
+}
 
-		.flashcard-menu-item {
-			justify-content: flex-start;
-			border-color: transparent;
-			background: transparent;
+// Token-driven item recipe so the Obsidian host shield requires no `!important` overrides.
+.flashcard-menu-item {
+	--fc-menu-item-bg: transparent;
+	--fc-menu-item-bg-hover: var(--fc-surface-hover);
+	--fc-menu-item-bg-press: color-mix(
+		in srgb,
+		var(--fc-primary-fill) 20%,
+		var(--fc-surface-raised)
+	);
+	--fc-menu-item-border: transparent;
+	--fc-menu-item-border-hover: transparent;
+	--fc-menu-item-text: var(--fc-text);
+	--fc-menu-item-text-hover: var(--fc-text);
+	--fc-menu-item-icon: var(--fc-muted);
+	--fc-menu-item-icon-hover: var(--fc-text);
+	--fc-menu-item-focus-ring: var(--fc-focus-ring);
 
-			@media (pointer: coarse) {
-				min-height: var(--fc-touch-target);
-			}
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	min-height: 34px;
+	height: auto;
+	margin: 0;
+	display: flex;
+	align-items: center;
+	gap: var(--fc-space-3);
+	padding: var(--fc-space-2) var(--fc-space-3);
+	border-radius: var(--fc-radius-md);
+	font: var(--fc-weight-medium) var(--fc-font-sm) / 1.35 var(--fc-font-ui);
+	text-align: left;
+	cursor: pointer;
+	user-select: none;
+	-webkit-user-select: none;
+	transition:
+		background var(--fc-motion-quick) ease,
+		border-color var(--fc-motion-quick) ease,
+		color var(--fc-motion-quick) ease;
+
+	@media (pointer: coarse) {
+		min-height: var(--fc-touch-target);
+	}
+
+	svg {
+		flex: 0 0 auto;
+		width: 15px;
+		height: 15px;
+		color: var(--fc-menu-item-icon);
+		transition: color var(--fc-motion-quick) ease;
+	}
+
+	&.is-danger {
+		--fc-menu-item-text: var(--fc-danger);
+		--fc-menu-item-text-hover: var(--fc-danger);
+		--fc-menu-item-icon: var(--fc-danger);
+		--fc-menu-item-icon-hover: var(--fc-danger);
+		--fc-menu-item-bg-hover: color-mix(in srgb, var(--fc-danger) 9%, var(--fc-surface-raised));
+		--fc-menu-item-bg-press: color-mix(in srgb, var(--fc-danger) 15%, var(--fc-surface-raised));
+		--fc-menu-item-focus-ring: var(--fc-danger);
+	}
+}
+
+.flashcard-menu-item-label {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.flashcard-menu-shortcut {
+	flex: 0 0 auto;
+	margin-inline-start: auto;
+	padding-inline-start: var(--fc-space-3);
+	font-family: var(--fc-font-data);
+	font-size: var(--fc-font-2xs);
+	font-weight: var(--fc-weight-medium);
+	color: var(--fc-faint);
+
+	@media (pointer: coarse) {
+		display: none;
+	}
+}
+
+.flashcard-menu-spinner {
+	animation: var(--fc-motion-spin);
+}
+
+.flashcard-menu-item,
+:is(.flashcard-root, .flashcard-settings-tab, .flashcard-modal-backdrop, .fc-overlay)
+	button.flashcard-menu-item {
+	appearance: none;
+	height: auto;
+	margin: 0;
+	border: 1px solid var(--fc-menu-item-border);
+	background: var(--fc-menu-item-bg);
+	box-shadow: none;
+	color: var(--fc-menu-item-text);
+
+	&:hover:not(:disabled) {
+		border-color: var(--fc-menu-item-border-hover);
+		background: var(--fc-menu-item-bg-hover);
+		color: var(--fc-menu-item-text-hover);
+
+		svg {
+			color: var(--fc-menu-item-icon-hover);
 		}
 	}
 
-	.flashcard-menu {
-		position: absolute;
-		top: calc(100% + var(--fc-space-2));
-		z-index: 30;
-		width: max-content;
-		min-width: 200px;
-		max-width: min(280px, calc(100vw - var(--fc-space-6)));
-		display: grid;
-		gap: var(--fc-space-1);
-		padding: var(--fc-space-2);
-		border: 1px solid var(--fc-line-strong);
-		border-radius: var(--fc-radius-sm);
-		background: color-mix(in srgb, var(--background-secondary) 85%, var(--text-normal) 15%);
-		box-shadow: var(--fc-shadow-popover);
-		animation: var(--fc-motion-fade-in);
+	&:active:not(:disabled) {
+		background: var(--fc-menu-item-bg-press);
+		transform: none;
+		box-shadow: none;
+	}
 
-		.flashcard-menu-item {
-			appearance: none;
-			width: 100%;
-			min-height: var(--fc-control-md);
-			display: flex;
-			align-items: center;
-			gap: var(--fc-space-2);
-			padding: var(--fc-space-2) var(--fc-space-3);
-			border: 1px solid var(--fc-line-soft);
-			border-radius: var(--fc-radius-xs);
-			background: color-mix(in srgb, var(--background-primary) 85%, var(--text-normal) 15%);
-			box-shadow: none;
-			color: var(--fc-text);
-			font: var(--fc-weight-medium) var(--fc-font-sm) / var(--fc-line-tight) var(--fc-font-ui);
-			text-align: left;
-			cursor: pointer;
-			transition:
-				background var(--fc-motion-quick) ease,
-				border-color var(--fc-motion-quick) ease;
+	&:focus-visible {
+		background: var(--fc-menu-item-bg-hover);
+		color: var(--fc-menu-item-text-hover);
+		outline: 2px solid var(--fc-menu-item-focus-ring);
+		outline-offset: -2px;
+		box-shadow: none;
 
-			&:hover:not(:disabled),
-			&:focus-visible {
-				border-color: var(--interactive-accent);
-				background: color-mix(
-					in srgb,
-					var(--interactive-accent) 25%,
-					var(--background-secondary) 75%
-				);
-				box-shadow: none;
-				outline: none;
-			}
-
-			&.is-danger {
-				color: var(--fc-danger);
-			}
-
-			&:disabled {
-				opacity: var(--fc-opacity-disabled);
-				cursor: not-allowed;
-			}
+		svg {
+			color: var(--fc-menu-item-icon-hover);
 		}
+	}
+
+	&:disabled {
+		opacity: var(--fc-opacity-disabled);
+		cursor: not-allowed;
+	}
+
+	&.is-loading {
+		cursor: progress;
+
+		&:disabled {
+			opacity: 0.78;
+		}
+	}
+}
+
+@keyframes fc-menu-in-down {
+	from {
+		opacity: 0;
+		transform: translateY(-4px) scale(0.98);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+
+@keyframes fc-menu-in-up {
+	from {
+		opacity: 0;
+		transform: translateY(4px) scale(0.98);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.flashcard-menu-root .flashcard-menu,
+	.flashcard-menu-root.is-floating .flashcard-menu[data-positioned="true"] {
+		animation: none;
+	}
+
+	.flashcard-menu-item,
+	.flashcard-menu-item svg {
+		transition: none;
+	}
+
+	.flashcard-menu-spinner {
+		animation: none;
+		opacity: 0.72;
 	}
 }

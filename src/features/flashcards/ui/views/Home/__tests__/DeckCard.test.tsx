@@ -168,16 +168,17 @@ describe("DeckCard actions", () => {
 		expect(menu.ariaLabel).toBe("home.deckActions: Deck");
 		expect(findAll(tree, (element) => element.props.inert === true)).toHaveLength(0);
 		expect(menu.items.map((action) => action.key)).toEqual([
-			"export",
 			"list",
-			"source",
 			"settings",
+			"source",
+			"export",
 		]);
+		expect(menu.items.find((action) => action.key === "export")?.separatorBefore).toBe(true);
 		menu.items.forEach((action) => action.onSelect());
-		expect(calls.onExport).toHaveBeenCalledWith("deck");
 		expect(calls.onNavigate).toHaveBeenCalledWith("word-list", "deck");
-		expect(calls.onOpenSourceFile).toHaveBeenCalledWith("deck.md");
 		expect(calls.onOpenSettings).toHaveBeenCalledWith("deck");
+		expect(calls.onOpenSourceFile).toHaveBeenCalledWith("deck.md");
+		expect(calls.onExport).toHaveBeenCalledWith("deck");
 	});
 
 	it("renders clean action set with study and practice, navigating to practice on click", () => {
@@ -209,7 +210,7 @@ describe("DeckCard actions", () => {
 		expect(calls.onNavigate).toHaveBeenCalledWith("practice", "deck");
 	});
 
-	it("replaces the mobile action row in place and keeps the deck context visible", () => {
+	it("keeps study/practice visible with a floating menu on mobile and omits desktop-only PDF export", () => {
 		platform.isMobile = true;
 		const deck = makeDeck();
 		const calls = handlers();
@@ -220,10 +221,12 @@ describe("DeckCard actions", () => {
 
 		const open = renderCard(deck, {}, true, calls);
 		const menu = menuOf(open);
-		expect(menu.presentation).toBe("inline");
-		expect(menu.triggerTitle).toBe("home.closeDeckActions: Deck");
+		expect(menu.presentation).toBe("floating");
+		expect(menu.triggerTitle).toBe("home.deckActions: Deck");
+		expect(menu.triggerCloseTitle).toBe("home.closeDeckActions: Deck");
 		expect(menu.ariaLabel).toBe("home.deckActions: Deck");
-		expect(findAll(open, isStudy)).toHaveLength(0);
+		expect(findAll(open, isStudy)).toHaveLength(1);
+		expect(menu.items.map((action) => action.key)).toEqual(["list", "settings", "source"]);
 		expect(
 			findAll(
 				open,
@@ -242,7 +245,7 @@ describe("DeckCard actions", () => {
 			handlers(),
 		);
 		const disabled = menuOf(tree).items.filter((action) => action.disabled);
-		expect(disabled.map((action) => action.key)).toEqual(["export", "settings"]);
+		expect(disabled.map((action) => action.key)).toEqual(["settings", "export"]);
 	});
 });
 

@@ -5,13 +5,13 @@ import {
 	ChevronDown,
 	ChevronUp,
 	Copy,
+	Eraser,
 	ListPlus,
 	Play,
 	RotateCcw,
 	Search,
 	Settings2,
 	Sparkles,
-	Trash2,
 	X,
 } from "lucide-react";
 import type { DictionaryQuerySession } from "../domain/querySession";
@@ -258,8 +258,9 @@ export function DictionaryView({
 								},
 								{
 									key: "clear-query",
-									icon: Trash2,
+									icon: Eraser,
 									label: strings.clearQueryAndResults,
+									separatorBefore: true,
 									disabled: !state.input && !state.query,
 									onSelect: () => void query.send({ type: "clear" }),
 								},

@@ -464,16 +464,6 @@
 	--fc-button-bg: transparent;
 }
 
-.deckItem .inlineActions {
-	grid-column: 1 / -1;
-	padding-top: var(--fc-space-3);
-	border-top: 1px solid var(--fc-list-divider);
-
-	.deckActions {
-		display: block;
-	}
-}
-
 :global(.flashcard-root) button.completedGroupHead {
 	@include fc-button-reset;
 	display: flex;

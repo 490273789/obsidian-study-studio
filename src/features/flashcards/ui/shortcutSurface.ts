@@ -18,6 +18,7 @@ const CONTROLS = [
 	'[role="checkbox"]',
 	'[role="radio"]',
 	'[role="switch"]',
+	'[role="menu"]',
 	'[role="menuitem"]',
 ].join(", ");
 const HIDDEN = '[hidden], [inert], [aria-hidden="true"]';
