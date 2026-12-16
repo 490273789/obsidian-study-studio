@@ -98,7 +98,6 @@
 }
 
 .materialList {
-	composes: fc-scrollbar from global;
 	display: flex;
 	flex: 1 1 auto;
 	min-height: 0;
@@ -563,7 +562,6 @@
 }
 
 .cueScroll {
-	composes: fc-scrollbar from global;
 	display: flex;
 	flex: 1 1 auto;
 	min-height: 0;
@@ -1713,7 +1711,6 @@
 }
 
 .shortcutBody {
-	composes: fc-scrollbar from global;
 	display: flex;
 	flex-direction: column;
 	gap: var(--fc-space-4);

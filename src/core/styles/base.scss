@@ -123,8 +123,6 @@
 	--fc-line-soft: color-mix(in srgb, var(--fc-surface-card) 90%, var(--fc-text));
 	--fc-line: color-mix(in srgb, var(--fc-surface-card) 85%, var(--fc-text));
 	--fc-line-strong: color-mix(in srgb, var(--fc-surface-card) 74%, var(--fc-text));
-	--fc-scrollbar-thumb: color-mix(in srgb, var(--fc-text) 20%, transparent);
-	--fc-scrollbar-thumb-hover: color-mix(in srgb, var(--fc-text) 35%, transparent);
 	--fc-list-bg: var(--fc-surface-card);
 	--fc-list-divider: var(--fc-line-soft);
 	--fc-list-hover: var(--fc-surface-hover);
@@ -319,6 +317,18 @@
 	text-transform: uppercase;
 }
 
-.fc-scrollbar {
-	@include fc-scrollbar;
+/* Hide scrollbars across all plugin surfaces while preserving scrolling. */
+body
+	:is(
+		.flashcard-root,
+		.flashcard-settings-tab,
+		.flashcard-modal-backdrop,
+		.fc-selection-popup-container,
+		.mod-flashcard,
+		.fc-overlay
+	) {
+	&,
+	* {
+		@include fc-hide-scrollbar;
+	}
 }

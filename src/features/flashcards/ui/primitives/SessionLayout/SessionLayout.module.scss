@@ -1,5 +1,4 @@
 @use "../../../../../core/styles/breakpoints.scss";
-@use "../../../../../core/styles/mixins.scss" as *;
 
 .page:global(.flashcard-study) {
 	--page-content-width: 680px;
@@ -18,7 +17,6 @@
 	flex-direction: column;
 	padding-block: clamp(44px, 13vh, 120px) var(--fc-space-5);
 	overflow-y: auto;
-	@include fc-scrollbar;
 
 	&[data-card-transition="leaving"] > :global(.flashcard-card-stack) {
 		animation: fc-session-content-exit var(--fc-card-exit-duration) ease-in both;

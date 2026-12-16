@@ -33,36 +33,14 @@
 	}
 }
 
-// 自定义精细滚动条
-@mixin fc-scrollbar {
-	scrollbar-width: thin;
-	scrollbar-color: var(--fc-scrollbar-thumb) transparent;
-
-	&::-webkit-scrollbar {
-		width: 6px;
-		height: 6px;
-	}
-
-	&::-webkit-scrollbar-track {
-		background: transparent;
-	}
-
-	&::-webkit-scrollbar-thumb {
-		background: var(--fc-scrollbar-thumb);
-		border-radius: var(--fc-radius-pill);
-
-		&:hover {
-			background: var(--fc-scrollbar-thumb-hover);
-		}
-	}
-}
-
 // 隐藏滚动条但保留滚动
 @mixin fc-hide-scrollbar {
 	scrollbar-width: none;
 
 	&::-webkit-scrollbar {
 		display: none;
+		width: 0;
+		height: 0;
 	}
 }
 

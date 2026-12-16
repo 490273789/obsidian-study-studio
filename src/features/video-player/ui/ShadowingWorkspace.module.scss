@@ -175,14 +175,6 @@
 	}
 }
 
-.cueList {
-	composes: fc-scrollbar from global;
-}
-
-.recordList {
-	composes: fc-scrollbar from global;
-}
-
 .cueList,
 .recordList {
 	display: flex;
@@ -723,7 +715,6 @@
 }
 
 .floating {
-	composes: fc-scrollbar from global;
 	display: flex;
 	flex-direction: column;
 	gap: var(--fc-space-2);

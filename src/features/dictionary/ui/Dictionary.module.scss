@@ -3,7 +3,6 @@
 /* Dictionary Feature Module Styles */
 
 .page {
-	composes: fc-scrollbar from global;
 	padding-top: var(--fc-space-4);
 
 	&.dictionary {
@@ -173,7 +172,6 @@
 }
 
 .recentWords {
-	@include fc-hide-scrollbar;
 	display: flex;
 	align-items: center;
 	gap: var(--fc-space-1);
@@ -207,7 +205,6 @@
 }
 
 .historyList {
-	composes: fc-scrollbar from global;
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--fc-space-1);
@@ -298,7 +295,6 @@
 /* Source tabs & unified result card */
 
 .tabs {
-	composes: fc-scrollbar from global;
 	display: flex;
 	flex: 0 0 auto;
 	flex-wrap: wrap;
@@ -406,7 +402,6 @@
 }
 
 .sourceBody {
-	composes: fc-scrollbar from global;
 	display: flex;
 	flex: 1 1 auto;
 	flex-direction: column;

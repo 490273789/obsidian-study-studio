@@ -80,7 +80,6 @@
 }
 
 .shadowSide {
-	composes: fc-scrollbar from global;
 	grid-area: shadow;
 	min-width: 0;
 	min-height: 0;
@@ -736,7 +735,6 @@
 }
 
 .queueList {
-	composes: fc-scrollbar from global;
 	position: absolute;
 	top: calc(100% + var(--fc-space-2));
 	inset-inline-end: 0;

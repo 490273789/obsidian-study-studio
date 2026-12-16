@@ -12,7 +12,7 @@
 
 ### 1. 全局样式体系 (`src/core/styles/`)
 
-- `mixins.scss`：高频 SCSS 混入（如 `fc-focus-ring`、`fc-flex-row-center`、`fc-scrollbar` 等）。
+- `mixins.scss`：高频 SCSS 混入（如 `fc-focus-ring`、`fc-flex-row-center`、`fc-hide-scrollbar` 等）。
 - `layout.scss`：**布局模块**，页面外壳、面板与视图容器的唯一实现（见下）。
 - `patterns.scss`：**通用 UI 模式**，跨视图复用的结构配方（hero 主区、状态行、比率条、折叠组，见下）。
 - `base.scss`：设计 token（语义层，`--fc-*`）、全宽根容器框架（`.flashcard-root` 的定义与表面归一）。
@@ -240,7 +240,7 @@ Portal 到 `document.body` 的插件浮层（如浮动视频窗口）必须包�
 - 胶囊：`--fc-radius-pill`。
 - 普通边框统一为 1px；当前项、问答卡等状态强调边可使用 3px。
 - 分隔线使用 `--fc-line`（普通）、`--fc-line-soft`（弱分隔）与 `--fc-line-faint`（更弱分隔），强调边框使用 `--fc-line-strong`；组件不得再使用硬编码的分隔线颜色（如 `rgba(139,159,181,α)`）。
-- 常驻精细滚动区复用 `.fc-scrollbar`（CSS Modules 使用 `composes: fc-scrollbar from global`）；仅限特定断点或子元素的规则使用 `@include fc-scrollbar`，滑块颜色通过设计 token `--fc-scrollbar-thumb` 与 `--fc-scrollbar-thumb-hover` 控制，自动按插件正文颜色混合并适配亮暗主题。
+- 插件所有视图、设置页、弹窗、选区助手、浮层及词典沙箱 iframe 均统一隐藏滚动条但保留滚动能力（由 `base.scss` 通过 `@include fc-hide-scrollbar` 全局作用域生效，词典沙箱内由 `prepare.ts` 注入隐藏规则），业务视图无需再为单个容器单独定义滚动条样式。
 - 共享弹窗的遮罩由 `Modal.scss` 使用 `--fc-black-rgb` 派生。
 - `--fc-surface-canvas`：页面画布，映射到 `--background-secondary`。
 - `--fc-surface-section`：页面内的大区块，位于画布与卡片之间。
