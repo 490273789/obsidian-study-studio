@@ -39,8 +39,7 @@
 		flex: 0 1 auto;
 		min-width: 0;
 
-		> p:only-child,
-		> p:first-child:last-child {
+		> .flashcard-markdown-render > :where(p, h1, h2, h3, h4, h5, h6):only-child {
 			margin: 0;
 			display: inline-block;
 		}

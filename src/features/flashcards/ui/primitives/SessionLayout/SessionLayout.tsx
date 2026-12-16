@@ -29,7 +29,7 @@ export function SessionLayout({
 			className={cls("flashcard-study fc-page fc-page--fill", styles.page, className)}
 		>
 			{header}
-			<div
+			<main
 				className={cls("flashcard-content", styles.content)}
 				aria-busy={busy}
 				data-card-transition={motion ? "leaving" : "idle"}
@@ -44,7 +44,7 @@ export function SessionLayout({
 				}
 			>
 				{children}
-			</div>
+			</main>
 			<footer className={cls("flashcard-footer", styles.footer)}>{footer}</footer>
 		</div>
 	);

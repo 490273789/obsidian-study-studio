@@ -214,7 +214,11 @@ const SpellingQuestion = React.memo(function SpellingQuestion({
 				</>
 			}
 		>
-			<CardSurface presented={presentedCard} answerVisible={false}>
+			<CardSurface
+				presented={presentedCard}
+				answerVisible={false}
+				sessionDeckName={session.originDeck.name}
+			>
 				{feedback &&
 					(feedback.kind === "retrieval-incorrect" ||
 						feedback.kind === "correction-incorrect") && (
@@ -225,7 +229,7 @@ const SpellingQuestion = React.memo(function SpellingQuestion({
 						>
 							<div className={styles.feedbackHeader}>
 								<span className={styles.feedbackBadge}>
-									<X size={14} />
+									<X size={14} aria-hidden="true" />
 									{feedback.kind === "retrieval-incorrect"
 										? t("spelling.incorrect")
 										: t("spelling.correctionIncorrect")}
@@ -242,6 +246,7 @@ const SpellingQuestion = React.memo(function SpellingQuestion({
 									</strong>
 									<PronunciationButton
 										text={feedback.expectedAnswer}
+										shortcut={null}
 										runtime={pronunciationRuntime}
 									/>
 									<button
@@ -275,7 +280,7 @@ const SpellingQuestion = React.memo(function SpellingQuestion({
 						role="status"
 						className={cls(styles.feedback, styles.isCorrect)}
 					>
-						<Check size={20} />
+						<Check size={20} aria-hidden="true" />
 						<span>{t("spelling.correct")}</span>
 						<strong>{feedback.expectedAnswer}</strong>
 					</div>
@@ -307,6 +312,15 @@ const SpellingQuestion = React.memo(function SpellingQuestion({
 						onFocus={keepInputVisible}
 						onBlur={handleInputBlur}
 						onKeyDown={(event) => {
+							if (
+								event.key === "Escape" &&
+								!event.nativeEvent.isComposing &&
+								!event.repeat
+							) {
+								event.preventDefault();
+								onClose();
+								return;
+							}
 							if (
 								(event.ctrlKey || event.metaKey) &&
 								event.key.toLowerCase() === "p" &&

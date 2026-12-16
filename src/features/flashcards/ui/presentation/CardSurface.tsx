@@ -12,6 +12,7 @@ interface CardSurfaceProps {
 	/** Answer visibility owned by `AnswerPresentationTransition`. */
 	readonly answerVisible: boolean;
 	readonly pronunciationWord?: string | null;
+	readonly sessionDeckName?: string;
 	/** Mode-specific feedback, input, or extra panels rendered inside the encounter stack. */
 	readonly children?: React.ReactNode;
 }
@@ -21,6 +22,7 @@ export const CardSurface: React.FC<CardSurfaceProps> = ({
 	presented,
 	answerVisible,
 	pronunciationWord,
+	sessionDeckName,
 	children,
 }) => {
 	const { onCardContextMenu } = useCardPresentationDependencies();
@@ -37,6 +39,7 @@ export const CardSurface: React.FC<CardSurfaceProps> = ({
 		<div
 			key={presented.presentationKey}
 			className="flashcard-card-stack"
+			aria-live="polite"
 			onContextMenu={onCardContextMenu}
 		>
 			<CardQuestionPanel block={model.question} sourcePath={presented.card.sourceFile} />
@@ -45,6 +48,7 @@ export const CardSurface: React.FC<CardSurfaceProps> = ({
 					answer={model.answer}
 					explanation={model.explanation}
 					sourcePath={presented.card.sourceFile}
+					sessionDeckName={sessionDeckName}
 				/>
 			) : null}
 			{children}

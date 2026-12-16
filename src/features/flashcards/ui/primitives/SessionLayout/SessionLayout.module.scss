@@ -2,7 +2,7 @@
 @use "../../../../../core/styles/mixins.scss" as *;
 
 .page:global(.flashcard-study) {
-	--page-content-width: 660px;
+	--page-content-width: 680px;
 	container: session / inline-size;
 	gap: var(--fc-space-3);
 	outline: none;
@@ -13,9 +13,10 @@
 	box-sizing: border-box;
 	min-width: 0;
 	flex: 1 1 auto;
+	min-height: 0;
 	display: flex;
 	flex-direction: column;
-	padding-block: var(--fc-space-4);
+	padding-block: clamp(44px, 13vh, 120px) var(--fc-space-5);
 	overflow-y: auto;
 	@include fc-scrollbar;
 
@@ -26,30 +27,33 @@
 	> :global(.flashcard-card-stack) {
 		box-sizing: border-box;
 		width: min(
-			var(--page-content-width, 660px),
+			var(--page-content-width, 680px),
 			calc(100% - var(--page-viewport-gutter) - var(--page-viewport-gutter))
 		);
-		margin: clamp(16px, 8vh, 56px) auto auto;
+		margin: 0 auto;
 		flex-shrink: 0;
 	}
 }
 
 .footer:global(.flashcard-footer) {
 	box-sizing: border-box;
+	flex: 0 0 auto;
 	width: min(
-		var(--page-content-width, 660px),
+		var(--page-content-width, 680px),
 		calc(100% - var(--page-viewport-gutter) - var(--page-viewport-gutter))
 	);
-	margin-inline: auto;
+	min-height: 62px;
+	margin: 0 auto;
 	gap: var(--fc-space-3);
-	padding: var(--fc-space-3);
-	border: 1px solid var(--fc-line-soft);
-	border-radius: var(--fc-radius-lg);
-	background: color-mix(in srgb, var(--fc-surface-section) 72%, var(--fc-surface-card));
+	padding: 0 0 var(--fc-space-2);
+	border: none;
+	border-radius: 0;
+	background: transparent;
 
 	> :global(.flashcard-btn-show) {
-		width: min(100%, 340px);
-		min-height: 44px;
+		width: min(100%, 280px);
+		min-height: 46px;
+		gap: var(--fc-space-3);
 	}
 
 	> :global(.flashcard-reveal-controls) {
@@ -66,25 +70,43 @@
 		}
 
 		> :global(.flashcard-btn-show) {
-			width: min(calc(100% - 104px), 340px);
-			min-height: 44px;
+			width: min(calc(100% - 104px), 280px);
+			min-height: 46px;
+			gap: var(--fc-space-3);
 		}
+	}
+
+	:global(.flashcard-btn-show) > :global(.flashcard-shortcut) {
+		font-size: var(--fc-font-2xs);
+		font-weight: var(--fc-weight-medium);
+		padding: 2px 6px;
+		border-radius: var(--fc-radius-sm);
+		background: color-mix(in srgb, var(--fc-primary-text) 10%, transparent);
+		border: 1px solid color-mix(in srgb, var(--fc-primary-text) 18%, transparent);
+		line-height: 1.2;
+		opacity: 0.92;
 	}
 }
 
 @container session (max-width: #{breakpoints.$phone}) {
 	.content:global(.flashcard-content) {
-		padding-block: var(--fc-space-2);
+		flex: 1 1 auto;
+		padding-block: var(--fc-space-3);
 
 		> :global(.flashcard-card-stack) {
-			margin: var(--fc-space-2) auto auto;
+			margin: 0 auto auto;
 		}
 	}
 
 	.footer:global(.flashcard-footer) {
+		width: 100%;
+		min-height: 0;
+		margin: 0;
 		gap: var(--fc-space-2);
-		padding: var(--fc-space-2);
-		border-radius: var(--fc-radius-md);
+		padding: var(--fc-space-3) var(--fc-space-3) var(--fc-space-2);
+		border-top: 1px solid var(--fc-line-soft);
+		border-radius: 0;
+		background: var(--fc-surface-card);
 
 		> :global(.flashcard-reveal-controls) {
 			position: static;

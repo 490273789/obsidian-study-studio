@@ -92,6 +92,38 @@ describe("card presentation panels", () => {
 		expect((explanationPanel as BlockElement).props.block).toBe(explanation);
 	});
 
+	it("omits the source anchor when it matches the session deck name and renders it when different", () => {
+		const answer: CardPresentationBlock = {
+			label: "common.answer",
+			content: "back",
+			pronunciationWord: null,
+		};
+		const sameDeck = CardAnswerSection({
+			answer,
+			explanation: null,
+			sourcePath: "Notes/SeniorHeighSchool.md",
+			sessionDeckName: "SeniorHeighSchool",
+		}) as PanelChrome;
+		expect(
+			childrenOf(sameDeck.props.children).some(
+				(child) =>
+					(child.props as { className?: string }).className === "flashcard-source-anchor",
+			),
+		).toBe(false);
+
+		const differentDeck = CardAnswerSection({
+			answer,
+			explanation: null,
+			sourcePath: "Notes/Unit1.md",
+			sessionDeckName: "SeniorHeighSchool",
+		}) as PanelChrome;
+		const anchor = childrenOf(differentDeck.props.children).find(
+			(child) =>
+				(child.props as { className?: string }).className === "flashcard-source-anchor",
+		) as TextElement | undefined;
+		expect(anchor?.props.children).toBe("Unit1");
+	});
+
 	it("renders the explanation panel standalone", () => {
 		const block: CardPresentationBlock = {
 			label: "common.explanation",

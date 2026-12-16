@@ -1,4 +1,5 @@
 @use "../../../../../core/styles/breakpoints.scss";
+@use "../../../../../core/styles/mixins.scss" as *;
 
 .spellingView {
 	&:global(.flashcard-study):focus-within {
@@ -7,6 +8,13 @@
 	&:focus-within :global(.flashcard-content) {
 		scroll-padding-bottom: var(--fc-space-6);
 	}
+	:global(.flashcard-footer) {
+		flex-wrap: wrap;
+
+		> :global(.flashcard-btn) {
+			min-height: 44px;
+		}
+	}
 }
 
 .inputGroup {
@@ -14,9 +22,9 @@
 	flex-direction: column;
 	gap: var(--fc-space-3);
 	padding: var(--fc-space-4) var(--fc-space-5);
-	border: 1px solid var(--fc-line-soft);
+	border: 1px solid var(--fc-line-faint);
 	border-radius: var(--fc-radius-md);
-	background: var(--fc-surface-card);
+	background: color-mix(in srgb, var(--fc-surface-canvas) 68%, var(--fc-surface-card));
 	color: var(--fc-muted);
 	font-size: var(--fc-font-sm);
 }
@@ -26,9 +34,9 @@
 	flex-direction: column;
 	gap: var(--fc-space-3);
 	padding: var(--fc-space-4) var(--fc-space-5);
-	border: 1px solid var(--fc-line-soft);
+	border: 1px solid var(--fc-line-faint);
 	border-radius: var(--fc-radius-md);
-	background: var(--fc-surface-card);
+	background: color-mix(in srgb, var(--fc-surface-canvas) 68%, var(--fc-surface-card));
 }
 
 .isCorrect {
@@ -36,6 +44,8 @@
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: center;
+	border-color: color-mix(in srgb, var(--fc-lime) 28%, var(--fc-line-soft));
+	background: color-mix(in srgb, var(--fc-lime) 8%, var(--fc-surface-card));
 	color: var(--fc-lime);
 	strong {
 		color: var(--fc-text);
@@ -44,8 +54,8 @@
 }
 
 .isWrong {
-	border-color: color-mix(in srgb, var(--fc-red) 30%, var(--fc-line-soft));
-	background: var(--fc-surface-card);
+	border-color: color-mix(in srgb, var(--fc-red) 28%, var(--fc-line-soft));
+	background: color-mix(in srgb, var(--fc-red) 6%, var(--fc-surface-card));
 }
 
 .feedbackHeader {
@@ -93,11 +103,12 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	height: 24px;
-	padding: 0 var(--fc-space-2);
+	min-height: 28px;
+	height: auto;
+	padding: var(--fc-space-1) var(--fc-space-3);
 	border: 1px solid var(--fc-line-soft);
 	border-radius: var(--fc-radius-sm);
-	background: transparent;
+	background: var(--fc-surface-card);
 	color: var(--fc-muted);
 	font: var(--fc-weight-medium) var(--fc-font-xs) / 1 var(--fc-font-ui);
 	cursor: pointer;
@@ -110,6 +121,15 @@
 		background: var(--fc-surface-hover);
 		color: var(--fc-text);
 		border-color: var(--fc-line);
+	}
+
+	:global(.flashcard-root) &:focus-visible {
+		@include fc-focus-ring;
+	}
+
+	@media (pointer: coarse) {
+		min-height: var(--fc-touch-target);
+		padding-inline: var(--fc-space-4);
 	}
 }
 

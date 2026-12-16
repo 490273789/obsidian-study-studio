@@ -3,15 +3,15 @@
 	flex-shrink: 0;
 	position: relative;
 	z-index: 24;
-	border-bottom: 1px solid var(--fc-line-soft);
-	background: var(--fc-surface-section);
+	background: var(--fc-surface-card);
 }
 .flashcard-session-header {
 	display: flex;
 	align-items: center;
-	gap: var(--fc-space-4);
+	gap: var(--fc-space-3);
 	min-width: 0;
-	padding: var(--fc-space-3) var(--fc-space-4);
+	min-height: var(--fc-header-height);
+	padding: var(--fc-space-2) var(--fc-space-5);
 }
 .flashcard-session-identity {
 	display: flex;
@@ -57,37 +57,51 @@
 .flashcard-session-progress {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--fc-space-2);
-	padding: 2px var(--fc-space-2);
-	border-radius: var(--fc-radius-pill);
-	background: var(--fc-surface-sunken);
-	border: 1px solid var(--fc-line-soft);
+	padding: 0;
+	border-radius: 0;
+	background: transparent;
+	border: none;
 	font-family: var(--fc-font-data);
 	font-size: var(--fc-font-xs);
 	font-weight: var(--fc-weight-medium);
 	white-space: nowrap;
 }
 .flashcard-session-progress-text {
-	color: var(--fc-text);
+	color: var(--fc-muted);
 	font-variant-numeric: tabular-nums;
 	line-height: 1.2;
 }
+.flashcard-session-metrics {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--fc-space-1) var(--fc-space-4);
+	padding: var(--fc-space-1) var(--fc-space-5) var(--fc-space-2);
+	border-top: 1px solid var(--fc-line-faint);
+	font-size: var(--fc-font-xs);
+	color: var(--fc-muted);
+	font-variant-numeric: tabular-nums;
+}
 .flashcard-session-progress-track {
-	width: 52px;
-	height: 4px;
+	display: block;
+	width: 100%;
+	height: 3px;
 	overflow: hidden;
-	border-radius: var(--fc-radius-pill);
-	background: var(--fc-line-soft);
+	border-radius: 0;
+	background: var(--fc-line-faint);
 	appearance: none;
 	border: 0;
-	vertical-align: middle;
 	&::-webkit-progress-bar {
-		border-radius: inherit;
-		background: var(--fc-line-soft);
+		background: var(--fc-line-faint);
 	}
 	&::-webkit-progress-value {
-		border-radius: inherit;
 		background: var(--fc-progress);
+		border-radius: 0 var(--fc-radius-pill) var(--fc-radius-pill) 0;
+		transition: var(--fc-transition-progress);
+	}
+	&::-moz-progress-bar {
+		background: var(--fc-progress);
+		border-radius: 0 var(--fc-radius-pill) var(--fc-radius-pill) 0;
 		transition: var(--fc-transition-progress);
 	}
 }
@@ -124,9 +138,20 @@
 	.flashcard-session-auto-label {
 		display: none;
 	}
+	.flashcard-session-auto-pronunciation {
+		min-width: var(--fc-control-sm);
+		padding-inline: 0;
+
+		@media (pointer: coarse) {
+			min-width: var(--fc-touch-target);
+		}
+	}
 	.flashcard-session-header {
 		gap: var(--fc-space-2);
-		padding: var(--fc-space-2);
+		padding: var(--fc-space-2) var(--fc-space-3);
+	}
+	.flashcard-session-metrics {
+		padding-inline: var(--fc-space-3);
 	}
 	.flashcard-session-identity {
 		flex: 1;
@@ -139,12 +164,6 @@
 	}
 	.flashcard-session-header-tools {
 		margin: 0;
-		padding-inline-start: var(--fc-space-2);
-	}
-	.flashcard-session-progress {
-		flex: 1;
-	}
-	.flashcard-session-progress-track {
-		width: 64px;
+		gap: var(--fc-space-2);
 	}
 }

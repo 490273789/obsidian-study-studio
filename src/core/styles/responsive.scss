@@ -3,9 +3,6 @@
 @use "./breakpoints.scss";
 
 @mixin tablet-layout {
-	.flashcard-root {
-		padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--fc-mobile-bottom-padding));
-	}
 	.fc-page {
 		--page-viewport-gutter: var(--fc-space-3);
 	}
@@ -61,4 +58,14 @@
 /* Explicit fallback for Obsidian phones. */
 .is-phone {
 	@include patterns.fc-hero-stacked;
+}
+
+@media (pointer: coarse) and (max-width: #{breakpoints.$tablet}) {
+	.flashcard-root {
+		padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--fc-mobile-bottom-padding));
+	}
+}
+
+:is(.is-mobile, .is-phone) .flashcard-root {
+	padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--fc-mobile-bottom-padding));
 }

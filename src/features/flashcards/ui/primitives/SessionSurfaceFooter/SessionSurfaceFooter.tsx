@@ -36,7 +36,9 @@ export function sessionSurfaceFooter({
 			disabled={busy}
 		>
 			{revealLabel}
-			<span className="flashcard-shortcut">({shortcutLabel})</span>
+			<span className="flashcard-shortcut" aria-hidden="true">
+				{shortcutLabel}
+			</span>
 		</FlashcardButton>
 	);
 	if (!leadingAction) return revealButton;

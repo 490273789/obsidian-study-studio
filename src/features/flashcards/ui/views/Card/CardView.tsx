@@ -101,7 +101,7 @@ export const CardView = React.memo(function CardView({
 		return (
 			<div className="flashcard-complete">
 				<div className="flashcard-complete-icon">
-					<PartyPopper size={48} />
+					<PartyPopper size={48} aria-hidden="true" />
 				</div>
 				<div>{t("study.complete")}</div>
 				<p>
@@ -135,20 +135,18 @@ export const CardView = React.memo(function CardView({
 				.filter(Boolean)
 				.join(", ")}
 		>
-			<span className={cls("flashcard-rating-meta", styles.ratingMeta)}>
-				<span className={styles.ratingDot} aria-hidden="true" />
-				<span className={cls("flashcard-rating-label", styles.ratingLabel)}>
-					{btn.label}
-				</span>
-				<span className={cls("flashcard-rating-interval", styles.ratingInterval)}>
-					{btn.rating === 3 ? t("common.space") : btn.shortcut}
-				</span>
-			</span>
+			<span className={cls("flashcard-rating-label", styles.ratingLabel)}>{btn.label}</span>
 			{btn.intervalDesc && (
 				<span className={cls("flashcard-rating-duration", styles.ratingDuration)}>
 					{btn.intervalDesc}
 				</span>
 			)}
+			<span
+				className={cls("flashcard-rating-interval", styles.ratingInterval)}
+				aria-hidden="true"
+			>
+				{btn.rating === 3 ? t("common.space") : btn.shortcut}
+			</span>
 		</FlashcardButton>
 	);
 
@@ -218,6 +216,7 @@ export const CardView = React.memo(function CardView({
 				presented={presentedCard}
 				answerVisible={showAnswer}
 				pronunciationWord={pronunciationWord}
+				sessionDeckName={session.originDeck.name}
 			/>
 		</SessionLayout>
 	);

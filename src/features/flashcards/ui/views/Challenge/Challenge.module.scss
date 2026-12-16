@@ -2,13 +2,16 @@
 .view:global(.flashcard-study):focus-within {
 	padding-bottom: max(var(--fc-space-2), var(--fc-keyboard-inset, 0px));
 }
+.view :global(.flashcard-footer) {
+	flex-wrap: wrap;
+}
 .inputGroup {
 	display: grid;
 	gap: var(--fc-space-3);
 	padding: var(--fc-space-4) var(--fc-space-5);
-	border: 1px solid var(--fc-line-soft);
+	border: 1px solid var(--fc-line-faint);
 	border-radius: var(--fc-radius-md);
-	background: var(--fc-surface-card);
+	background: color-mix(in srgb, var(--fc-surface-canvas) 68%, var(--fc-surface-card));
 	color: var(--fc-muted);
 	font-size: var(--fc-font-sm);
 }
@@ -17,11 +20,16 @@
 	align-items: center;
 	gap: var(--fc-space-3);
 	padding: var(--fc-space-4) var(--fc-space-5);
-	border: 1px solid var(--fc-line-soft);
+	border: 1px solid color-mix(in srgb, var(--fc-orange) 34%, var(--fc-line-soft));
 	border-radius: var(--fc-radius-md);
-	color: var(--fc-muted);
+	color: var(--fc-text);
 	font-size: var(--fc-font-sm);
-	background: var(--fc-primary-bg);
+	background: color-mix(in srgb, var(--fc-orange) 10%, var(--fc-surface-card));
+
+	svg {
+		color: var(--fc-orange);
+		flex-shrink: 0;
+	}
 }
 .answerButtons {
 	display: grid;
@@ -36,13 +44,13 @@
 }
 .btnWrong,
 .btnCorrect {
-	--fc-button-height: var(--fc-control-md);
-	--fc-button-bg: var(--fc-surface-card);
-	--fc-button-bg-hover: color-mix(in srgb, var(--fc-button-accent) 10%, var(--fc-surface-card));
-	--fc-button-border: var(--fc-line-soft);
-	--fc-button-border-hover: var(--fc-button-accent);
+	--fc-button-height: 48px;
+	--fc-button-bg: color-mix(in srgb, var(--fc-button-accent) 7%, var(--fc-surface-card));
+	--fc-button-bg-hover: color-mix(in srgb, var(--fc-button-accent) 14%, var(--fc-surface-card));
+	--fc-button-border: color-mix(in srgb, var(--fc-button-accent) 22%, var(--fc-line-soft));
+	--fc-button-border-hover: color-mix(in srgb, var(--fc-button-accent) 62%, var(--fc-line));
 	--fc-button-text: var(--fc-text);
-	font-weight: var(--fc-weight-medium);
+	font-weight: var(--fc-weight-semibold);
 	.btnIcon {
 		color: var(--fc-button-accent);
 	}

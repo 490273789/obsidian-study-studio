@@ -12,6 +12,7 @@ import { FlashcardButton } from "../../../../../core/ui/primitives/Button";
 
 interface PronunciationButtonProps {
 	text: string;
+	shortcut?: string | null;
 }
 
 interface PronunciationButtonRuntimeProps extends PronunciationButtonProps {
@@ -32,6 +33,7 @@ function getAvailabilityKey(text: string, snapshot: PronunciationSnapshot): stri
 
 export const PronunciationButton: React.FC<PronunciationButtonRuntimeProps> = ({
 	text,
+	shortcut = "R",
 	runtime,
 }) => {
 	const { t } = useFlashcardI18n();
@@ -83,7 +85,7 @@ export const PronunciationButton: React.FC<PronunciationButtonRuntimeProps> = ({
 			iconSize={15}
 			className={`flashcard-pronunciation-button ${isSpeaking ? "is-speaking" : ""}`}
 			aria-label={label}
-			title={`${label} (R)`}
+			title={shortcut ? `${label} (${shortcut})` : label}
 			aria-pressed={isSpeaking}
 			onClick={(event) => {
 				if (event.detail > 0) {

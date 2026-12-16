@@ -4,18 +4,14 @@
 
 .flashcard-root button.flashcard-btn.flashcard-pronunciation-button {
 	--fc-button-height: var(--fc-control-sm);
-	--fc-button-border: rgba(var(--fc-cyan-rgb), 0.3);
-	--fc-button-border-hover: rgba(var(--fc-cyan-rgb), 0.72);
-	--fc-button-bg:
-		linear-gradient(135deg, rgba(var(--fc-cyan-rgb), 0.12), transparent 72%),
-		rgba(var(--fc-bg-elevated-rgb), 0.52);
-	--fc-button-bg-hover:
-		linear-gradient(135deg, rgba(var(--fc-cyan-rgb), 0.2), transparent 72%),
-		rgba(var(--fc-bg-elevated-rgb), 0.88);
-	--fc-button-text: var(--fc-cyan);
-	--fc-button-text-hover: var(--fc-cyan);
-	--fc-button-accent: var(--fc-cyan);
-	--fc-button-focus-ring: var(--fc-cyan);
+	--fc-button-border: color-mix(in srgb, var(--fc-primary) 28%, var(--fc-line-soft));
+	--fc-button-border-hover: color-mix(in srgb, var(--fc-primary) 68%, var(--fc-line));
+	--fc-button-bg: color-mix(in srgb, var(--fc-primary-fill) 10%, var(--fc-surface-card));
+	--fc-button-bg-hover: color-mix(in srgb, var(--fc-primary-fill) 18%, var(--fc-surface-card));
+	--fc-button-text: var(--fc-primary);
+	--fc-button-text-hover: var(--fc-primary);
+	--fc-button-accent: var(--fc-primary);
+	--fc-button-focus-ring: var(--fc-primary);
 	border-radius: var(--fc-radius-pill, 999px);
 
 	@media (pointer: coarse) {
@@ -23,18 +19,18 @@
 	}
 
 	&.is-speaking {
-		--fc-button-border: var(--fc-cyan);
-		--fc-button-bg:
-			linear-gradient(135deg, rgba(var(--fc-cyan-rgb), 0.24), transparent 72%),
-			rgba(var(--fc-bg-elevated-rgb), 0.92);
+		--fc-button-border: var(--fc-primary);
+		--fc-button-bg: color-mix(in srgb, var(--fc-primary-fill) 22%, var(--fc-surface-card));
 		animation: flashcard-pronunciation-pulse 900ms ease-in-out infinite alternate;
 	}
 }
 
 @keyframes flashcard-pronunciation-pulse {
+	from {
+		opacity: 0.78;
+	}
 	to {
-		transform: translateY(-1px);
-		box-shadow: none;
+		opacity: 1;
 	}
 }
 

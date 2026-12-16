@@ -1,6 +1,6 @@
 import type { CardMotion } from "../../answerPresentationTransition";
 import React from "react";
-import { RotateCcw, X, Check } from "lucide-react";
+import { Check, Loader2, RotateCcw, X } from "lucide-react";
 import { cls } from "../../../../../core/shared/classNames";
 import type { ActivePracticeSnapshot } from "../../../domain/sessions/sessionLifecycle";
 import type {
@@ -73,7 +73,9 @@ export const PracticeView = React.memo(function PracticeView({
 	if (!currentCard) {
 		return (
 			<div className="flashcard-complete">
-				<div className="flashcard-complete-icon">⏳</div>
+				<div className="flashcard-complete-icon">
+					<Loader2 size={28} className="spinning" aria-hidden="true" />
+				</div>
 				<div>{t("common.loading")}</div>
 			</div>
 		);
@@ -142,8 +144,8 @@ export const PracticeView = React.memo(function PracticeView({
 								disabled={isTransitioning}
 								onClick={() => handleAnswer(false)}
 							>
-								<span className={styles.btnIcon}>
-									<X size={18} />
+								<span className={styles.btnIcon} aria-hidden="true">
+									<X size={18} aria-hidden="true" />
 								</span>
 								<span className="flashcard-practice-btn-label">
 									{t("practice.bad")}
@@ -158,8 +160,8 @@ export const PracticeView = React.memo(function PracticeView({
 								disabled={isTransitioning}
 								onClick={() => handleAnswer(true)}
 							>
-								<span className={styles.btnIcon}>
-									<Check size={18} />
+								<span className={styles.btnIcon} aria-hidden="true">
+									<Check size={18} aria-hidden="true" />
 								</span>
 								<span className="flashcard-practice-btn-label">
 									{t("practice.good")}
@@ -177,6 +179,7 @@ export const PracticeView = React.memo(function PracticeView({
 				presented={presentedCard}
 				answerVisible={showAnswer}
 				pronunciationWord={pronunciationWord}
+				sessionDeckName={session.originDeck.name}
 			/>
 		</SessionLayout>
 	);

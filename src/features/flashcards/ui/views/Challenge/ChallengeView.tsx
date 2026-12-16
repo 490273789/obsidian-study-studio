@@ -201,8 +201,8 @@ const ChallengeQuestion = memo(function ChallengeQuestion({
 										disabled={isTransitioning}
 										onClick={() => void answer(false)}
 									>
-										<span className={styles.btnIcon}>
-											<X size={18} />
+										<span className={styles.btnIcon} aria-hidden="true">
+											<X size={18} aria-hidden="true" />
 										</span>
 										<span className="flashcard-practice-btn-label">
 											{t("challenge.wrong")}
@@ -217,8 +217,8 @@ const ChallengeQuestion = memo(function ChallengeQuestion({
 										disabled={isTransitioning}
 										onClick={() => void answer(true)}
 									>
-										<span className={styles.btnIcon}>
-											<Check size={18} />
+										<span className={styles.btnIcon} aria-hidden="true">
+											<Check size={18} aria-hidden="true" />
 										</span>
 										<span className="flashcard-practice-btn-label">
 											{t("challenge.correct")}
@@ -234,10 +234,14 @@ const ChallengeQuestion = memo(function ChallengeQuestion({
 				</>
 			}
 		>
-			<CardSurface presented={presentedCard} answerVisible={showAnswer}>
+			<CardSurface
+				presented={presentedCard}
+				answerVisible={showAnswer}
+				sessionDeckName={session.sourceDeck.name}
+			>
 				{isFeedback && feedback && (
 					<output className={styles.feedback}>
-						<X size={18} />
+						<X size={18} aria-hidden="true" />
 						{t("challenge.queuedAgain")}
 					</output>
 				)}
@@ -252,6 +256,15 @@ const ChallengeQuestion = memo(function ChallengeQuestion({
 							onBlur={handleInputBlur}
 							onChange={(event) => setInput(event.target.value)}
 							onKeyDown={(event) => {
+								if (
+									event.key === "Escape" &&
+									!event.nativeEvent.isComposing &&
+									!event.repeat
+								) {
+									event.preventDefault();
+									onClose();
+									return;
+								}
 								if (
 									event.key === "Enter" &&
 									!event.nativeEvent.isComposing &&

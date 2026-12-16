@@ -91,16 +91,21 @@ export const CardAnswerSection: React.FC<{
 	answer: CardPresentationBlock;
 	explanation: CardPresentationBlock | null;
 	sourcePath: string;
-}> = ({ answer, explanation, sourcePath }) => {
+	sessionDeckName?: string;
+}> = ({ answer, explanation, sourcePath, sessionDeckName }) => {
 	const sourceName = sourcePath.split("/").pop()?.replace(/\.md$/i, "") ?? "";
+	const showSourceAnchor =
+		Boolean(sourceName) &&
+		(!sessionDeckName ||
+			sourceName.trim().toLowerCase() !== sessionDeckName.trim().toLowerCase());
 	return (
-		<div className="flashcard-answer-section" aria-live="polite">
+		<div className="flashcard-answer-section">
 			<div className="flashcard-divider" />
 			<CardAnswerPanel block={answer} sourcePath={sourcePath} />
 			{explanation ? (
 				<CardExplanationPanel block={explanation} sourcePath={sourcePath} />
 			) : null}
-			{sourceName ? (
+			{showSourceAnchor ? (
 				<div className="flashcard-source-anchor" title={sourcePath}>
 					{sourceName}
 				</div>

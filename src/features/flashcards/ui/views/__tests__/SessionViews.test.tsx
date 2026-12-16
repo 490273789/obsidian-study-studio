@@ -746,6 +746,28 @@ describe("spelling retrieval and correction", () => {
 			.block;
 		expect(block.pronunciationWord).toBe("front");
 	});
+	it("closes spelling on Escape when not composing or repeating", () => {
+		const { common } = fixture();
+		const tree = renderSpelling({ ...common, session: spelling, feedback: null });
+		const input = find<React.ComponentProps<typeof FlashcardInput>>(tree, FlashcardInput);
+		const preventDefault = vi.fn();
+		input.onKeyDown?.({
+			key: "Escape",
+			nativeEvent: { isComposing: true },
+			repeat: false,
+			preventDefault,
+		} as unknown as React.KeyboardEvent<HTMLInputElement>);
+		expect(common.onClose).not.toHaveBeenCalled();
+
+		input.onKeyDown?.({
+			key: "Escape",
+			nativeEvent: { isComposing: false },
+			repeat: false,
+			preventDefault,
+		} as unknown as React.KeyboardEvent<HTMLInputElement>);
+		expect(preventDefault).toHaveBeenCalledOnce();
+		expect(common.onClose).toHaveBeenCalledOnce();
+	});
 	it("populates the input with the expected answer when fill button is clicked", () => {
 		const { common } = fixture();
 		const feedback: SpellingLifecycleFeedback = {
@@ -956,5 +978,30 @@ describe("challenge questions and feedback", () => {
 		expect(
 			find<React.ComponentProps<typeof FlashcardInput>>(tree, FlashcardInput).disabled,
 		).toBe(true);
+	});
+	it("closes challenge spelling on Escape and renders toolbar metrics", () => {
+		const { common } = fixture();
+		const props = { ...common, session: { ...challenge, questionMode: "spelling" as const } };
+		const tree = renderChallenge(props);
+		const input = find<React.ComponentProps<typeof FlashcardInput>>(tree, FlashcardInput);
+		const preventDefault = vi.fn();
+		input.onKeyDown?.({
+			key: "Escape",
+			nativeEvent: { isComposing: false },
+			repeat: false,
+			preventDefault,
+		} as unknown as React.KeyboardEvent<HTMLInputElement>);
+		expect(preventDefault).toHaveBeenCalledOnce();
+		expect(common.onClose).toHaveBeenCalledOnce();
+
+		const toolbarProps = find<React.ComponentProps<typeof SessionToolbar>>(
+			tree,
+			SessionToolbar,
+		);
+		const toolbarTree = SessionToolbar(toolbarProps);
+		const metricsEl = elements(toolbarTree).find((el) =>
+			el.props.className?.split(" ").includes("flashcard-session-metrics"),
+		);
+		expect(metricsEl).toBeDefined();
 	});
 });

@@ -35,9 +35,9 @@
 	flex-shrink: 0;
 	gap: var(--fc-space-5);
 	background: var(--fc-surface-card);
-	border: 1px solid var(--fc-line);
+	border: 1px solid var(--fc-line-soft);
 	border-radius: var(--fc-radius-lg);
-	padding: var(--fc-space-7) var(--fc-space-8);
+	padding: 32px 36px;
 	box-shadow: var(--fc-shadow-card);
 	animation: fc-session-content-enter var(--fc-motion-base) var(--fc-ease-out);
 	user-select: text;
@@ -68,7 +68,7 @@
 	overflow: visible;
 	margin-top: var(--fc-space-1);
 	padding: var(--fc-space-4) var(--fc-space-5);
-	background: var(--fc-surface-sunken);
+	background: color-mix(in srgb, var(--fc-surface-canvas) 68%, var(--fc-surface-card));
 	border: 1px solid var(--fc-line-faint);
 	border-radius: var(--fc-radius-md);
 	box-shadow: none;
@@ -77,8 +77,16 @@
 		font-size: var(--fc-font-md);
 		font-family: var(--fc-font-ui);
 		color: color-mix(in srgb, var(--fc-text) 88%, var(--fc-muted));
-		line-height: var(--fc-line-reading);
+		line-height: 1.65;
 		text-wrap: pretty;
+
+		> .flashcard-markdown-render > :first-child {
+			margin-top: 0;
+		}
+
+		> .flashcard-markdown-render > :last-child {
+			margin-bottom: 0;
+		}
 
 		p {
 			margin: 0 0 var(--fc-space-2);
@@ -88,7 +96,16 @@
 			}
 		}
 
-		p:first-child {
+		ul,
+		ol {
+			margin: 0 0 var(--fc-space-2);
+			padding-inline-start: var(--fc-space-6);
+		}
+
+		blockquote {
+			margin: 0 0 var(--fc-space-2);
+			padding-inline-start: var(--fc-space-4);
+			border-inline-start: 2px solid var(--fc-line-strong);
 			color: var(--fc-muted);
 		}
 
@@ -105,13 +122,32 @@
 }
 .flashcard-question {
 	.flashcard-markdown {
-		font-size: var(--fc-font-display);
+		font-size: 34px;
 		font-family: var(--fc-font-ui);
 		font-weight: var(--fc-weight-bold);
 		color: var(--fc-text);
-		line-height: 1.25;
-		letter-spacing: -0.015em;
+		line-height: 1.2;
+		letter-spacing: -0.025em;
 		text-wrap: balance;
+
+		:where(h1, h2, h3, h4, h5, h6, p) {
+			margin: 0;
+			font: inherit;
+			color: inherit;
+			letter-spacing: inherit;
+		}
+
+		p + p {
+			margin-top: var(--fc-space-2);
+		}
+
+		> .flashcard-markdown-render > :first-child {
+			margin-top: 0;
+		}
+
+		> .flashcard-markdown-render > :last-child {
+			margin-bottom: 0;
+		}
 	}
 }
 .flashcard-answer {
@@ -122,6 +158,25 @@
 		color: var(--fc-text);
 		line-height: var(--fc-line-body);
 		text-wrap: pretty;
+
+		:where(h1, h2, h3, h4, h5, h6, p) {
+			margin: 0;
+			font: inherit;
+			color: inherit;
+			letter-spacing: inherit;
+		}
+
+		p + p {
+			margin-top: var(--fc-space-2);
+		}
+
+		> .flashcard-markdown-render > :first-child {
+			margin-top: 0;
+		}
+
+		> .flashcard-markdown-render > :last-child {
+			margin-bottom: 0;
+		}
 	}
 }
 .flashcard-label {
@@ -140,13 +195,13 @@
 	display: inline-flex;
 	align-items: center;
 	gap: var(--fc-space-1);
-	padding: 2px var(--fc-space-2);
-	border-radius: var(--fc-radius-pill);
-	background: var(--fc-surface-sunken);
-	border: 1px solid var(--fc-line-faint);
+	padding: 0;
+	border-radius: 0;
+	background: transparent;
+	border: none;
 	font-size: var(--fc-font-xs);
 	font-family: var(--fc-font-data);
-	color: var(--fc-muted);
+	color: var(--fc-faint);
 	line-height: var(--fc-line-tight);
 	max-width: 100%;
 	overflow: hidden;
@@ -203,7 +258,7 @@
 		padding: var(--fc-space-3) var(--fc-space-4);
 	}
 	.flashcard-question .flashcard-markdown {
-		font-size: var(--fc-font-2xl);
+		font-size: 24px;
 	}
 	.flashcard-answer .flashcard-markdown {
 		font-size: var(--fc-font-lg);
