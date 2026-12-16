@@ -417,6 +417,9 @@ function resolveViewState(viewState: Readonly<ViewState>, deckHome: DeckHome): R
 							deck.id,
 							viewState.initialStudyOrder,
 						);
+						const deckSnapshot = context.deckHome
+							.getSnapshot()
+							.decks.find((d) => d.id === deck.id);
 						if (!currentPlan) return renderHome(context);
 						return (
 							<StudySetup
@@ -424,10 +427,10 @@ function resolveViewState(viewState: Readonly<ViewState>, deckHome: DeckHome): R
 								deck={deck}
 								plan={currentPlan}
 								defaultDirection={viewState.initialDirection ?? "normal"}
-								spellingEnabled={Boolean(
-									context.wordLearningDecks[viewState.deckId],
-								)}
+								spellingEnabled={Boolean(deckSnapshot?.spelling.ready)}
 								onStartSession={context.shell.start}
+								onOpenPractice={() => context.shell.show(practiceSetup(deck.id))}
+								onOpenAddCard={() => context.shell.openCreateCard()}
 								onBack={context.shell.goHome}
 							/>
 						);
@@ -466,6 +469,8 @@ function resolveViewState(viewState: Readonly<ViewState>, deckHome: DeckHome): R
 								initialDirection={viewState.initialDirection}
 								initialKind={viewState.initialKind}
 								onStartSession={context.shell.start}
+								onOpenStudy={() => context.shell.show(studySetup(deck.id))}
+								onOpenAddCard={() => context.shell.openCreateCard()}
 								onBack={context.shell.goHome}
 							/>
 						);

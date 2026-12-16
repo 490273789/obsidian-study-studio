@@ -1,5 +1,6 @@
 import type { CardDirection, Deck } from "../../../../core/shared/types";
 import type { DeckSpellingSnapshot } from "../decks/deckHome";
+import { extractSpellingWord } from "../cards/spellingWord";
 import type { SessionStartRequest } from "./sessionLifecycle";
 import type { PracticeSetupPlan, SpellingSetupPlan } from "./sessionPlanner";
 
@@ -53,6 +54,16 @@ export type SpellingUnavailableReason =
 	| { kind: "disabled" }
 	| { kind: "not-ready"; issueCount: number };
 
+export type PracticeCountValidationError = "empty" | "out-of-range";
+export type PracticeRangeValidationError = "empty" | "out-of-range" | "inverted";
+
+export interface PracticeRangePreview {
+	readonly startIndex: number;
+	readonly endIndex: number;
+	readonly startText: string;
+	readonly endText: string;
+}
+
 export interface PracticeQuickCountOption {
 	readonly count: number;
 	readonly minutes: number;
@@ -91,6 +102,9 @@ export interface PracticeSetupSnapshot {
 	readonly rangeEndInput: string;
 	readonly rangeCount: number;
 	readonly rangeMinutes: number;
+	readonly countError: PracticeCountValidationError | null;
+	readonly rangeError: PracticeRangeValidationError | null;
+	readonly rangePreview: PracticeRangePreview | null;
 	readonly activeCount: number;
 	readonly activeMinutes: number;
 	readonly isStartDisabled: boolean;
@@ -166,6 +180,84 @@ function constrainDraft(
 	const parsed = parseInt(input, 10);
 	const nextInput = parsed > max || (value === 0 && input === "0") ? nextValue.toString() : input;
 	return [nextValue, nextInput];
+}
+
+function parseStrictPositiveInt(input: string): number | null {
+	const trimmed = input.trim();
+	if (!/^\d+$/.test(trimmed)) return null;
+	const parsed = Number.parseInt(trimmed, 10);
+	return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+function validateCountInput(input: string, maxCount: number): PracticeCountValidationError | null {
+	if (maxCount <= 0) return null;
+	const trimmed = input.trim();
+	if (!trimmed) return "empty";
+	const parsed = parseStrictPositiveInt(trimmed);
+	if (parsed === null || parsed < 1 || parsed > maxCount) return "out-of-range";
+	return null;
+}
+
+function validateRangeInput(
+	startInput: string,
+	endInput: string,
+	maxCount: number,
+): PracticeRangeValidationError | null {
+	if (maxCount <= 0) return null;
+	const startTrimmed = startInput.trim();
+	const endTrimmed = endInput.trim();
+	if (!startTrimmed || !endTrimmed) return "empty";
+	const parsedStart = parseStrictPositiveInt(startTrimmed);
+	const parsedEnd = parseStrictPositiveInt(endTrimmed);
+	if (
+		parsedStart === null ||
+		parsedEnd === null ||
+		parsedStart < 1 ||
+		parsedStart > maxCount ||
+		parsedEnd < 1 ||
+		parsedEnd > maxCount
+	) {
+		return "out-of-range";
+	}
+	if (parsedStart > parsedEnd) return "inverted";
+	return null;
+}
+
+function summarizeCardFront(front: string): string {
+	const line = front
+		.split(/\r?\n/)
+		.map((part) => part.trim())
+		.find((part) => part.length > 0);
+	if (!line) return "";
+	return line
+		.replace(/^#{1,6}\s+/, "")
+		.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+		.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+		.replace(/[*_`~]/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function buildRangePreview(
+	deck: Deck,
+	isSpelling: boolean,
+	startIndex: number,
+	endIndex: number,
+): PracticeRangePreview | null {
+	const cards = isSpelling
+		? deck.cards.filter((card) => extractSpellingWord(card.front) !== null)
+		: deck.cards;
+	const startCard = cards[startIndex - 1];
+	const endCard = cards[endIndex - 1];
+	if (!startCard || !endCard) return null;
+	const startText = isSpelling
+		? (extractSpellingWord(startCard.front) ?? summarizeCardFront(startCard.front))
+		: summarizeCardFront(startCard.front);
+	const endText = isSpelling
+		? (extractSpellingWord(endCard.front) ?? summarizeCardFront(endCard.front))
+		: summarizeCardFront(endCard.front);
+	if (!startText && !endText) return null;
+	return { startIndex, endIndex, startText, endText };
 }
 
 function normalizeRange(
@@ -335,6 +427,21 @@ export class PracticeSetupSession {
 			count,
 			minutes: estimateMinutes(count, limits.isSpelling),
 		}));
+		const countError = validateCountInput(draft.countInput, limits.maxCount);
+		const rangeError = validateRangeInput(
+			draft.rangeStartInput,
+			draft.rangeEndInput,
+			limits.maxCount,
+		);
+		const rangePreview =
+			limits.maxCount > 0 && rangeError === null
+				? buildRangePreview(
+						this.deck,
+						limits.isSpelling,
+						previewRange.start,
+						previewRange.end,
+					)
+				: null;
 
 		this.cachedSnapshot = {
 			deck: this.deck,
@@ -360,6 +467,9 @@ export class PracticeSetupSession {
 			rangeEndInput: draft.rangeEndInput,
 			rangeCount,
 			rangeMinutes: estimateMinutes(rangeCount, limits.isSpelling),
+			countError,
+			rangeError,
+			rangePreview,
 			activeCount,
 			activeMinutes: estimateMinutes(activeCount, limits.isSpelling),
 			isStartDisabled,

@@ -150,6 +150,12 @@
 	--text-normal: var(--fc-text);
 	--text-muted: var(--fc-muted);
 	--text-faint: var(--fc-faint);
+	--h1-color: var(--fc-text);
+	--h2-color: var(--fc-text);
+	--h3-color: var(--fc-text);
+	--h4-color: var(--fc-text);
+	--h5-color: var(--fc-text);
+	--h6-color: var(--fc-text);
 	--text-accent: var(--fc-primary);
 	--text-accent-hover: var(--fc-primary);
 	--text-on-accent: var(--fc-surface-card);
@@ -277,6 +283,10 @@
 	z-index: 1;
 }
 
+.flashcard-root :is(h1, h2, h3, h4) {
+	color: var(--fc-text);
+}
+
 /*
  * Portaled plugin surface: the floating video player renders outside
  * `.flashcard-root`, so it keeps the token and primitive scope through this
@@ -287,7 +297,7 @@
 }
 
 /* Reset Obsidian default button shadow */
-:is(.flashcard-root, .flashcard-settings-tab) {
+:is(.flashcard-root, .flashcard-settings-tab, .fc-overlay) {
 	button:not(.clickable-icon):not(.flashcard-btn) {
 		box-shadow: none;
 	}

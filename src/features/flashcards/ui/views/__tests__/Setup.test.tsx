@@ -53,8 +53,11 @@ beforeEach(() => {
 
 type NodeProps = {
 	children?: React.ReactNode;
+	detail?: React.ReactNode;
+	role?: string;
 	"aria-expanded"?: boolean;
 	"aria-controls"?: string;
+	"aria-label"?: string;
 	id?: string;
 	hidden?: boolean;
 	onClick?: () => void;
@@ -64,7 +67,7 @@ function elements(node: React.ReactNode): React.ReactElement<NodeProps>[] {
 	const result: React.ReactElement<NodeProps>[] = [];
 	React.Children.forEach(node, (child) => {
 		if (!React.isValidElement<NodeProps>(child)) return;
-		result.push(child, ...elements(child.props.children));
+		result.push(child, ...elements(child.props.children), ...elements(child.props.detail));
 	});
 	return result;
 }
@@ -87,6 +90,27 @@ const deck: Deck = {
 	cards: [],
 	studyCount: 0,
 	lastStudied: null,
+};
+const nonEmptyDeck: Deck = {
+	...deck,
+	cards: [
+		{
+			id: "c1",
+			front: "apple",
+			back: "苹果",
+			fsrsCard: {} as Deck["cards"][number]["fsrsCard"],
+			sourceFile: "deck.md",
+			indexInFile: 0,
+		},
+		{
+			id: "c2",
+			front: "banana",
+			back: "香蕉",
+			fsrsCard: {} as Deck["cards"][number]["fsrsCard"],
+			sourceFile: "deck.md",
+			indexInFile: 1,
+		},
+	],
 };
 function day(dayIndex: number, status: "done" | "today" | "future"): StudyDayInfo {
 	return {
@@ -181,7 +205,7 @@ describe("study plan disclosure and day actions", () => {
 		expect(elements(tree).filter((element) => element.type === StudyDayRow)).toHaveLength(3);
 		expect(props.onStartSession).not.toHaveBeenCalled();
 	});
-	it("keeps completed-day review and spelling requests and no future-day actions", () => {
+	it("keeps completed-day review and spelling requests, day aria-labels, and no future-day actions", () => {
 		const onStartSession = vi.fn();
 		const props = {
 			deckId: deck.id,
@@ -191,8 +215,20 @@ describe("study plan disclosure and day actions", () => {
 			onStartSession,
 		};
 		const tree = renderMemo(StudyDayRow, props);
-		find<{ onClick: () => void }>(tree, FlashcardButton, 0).onClick();
-		find<{ onClick: () => void }>(tree, FlashcardButton, 1).onClick();
+		const reviewBtn = find<{ onClick: () => void; "aria-label"?: string }>(
+			tree,
+			FlashcardButton,
+			0,
+		);
+		const spellingBtn = find<{ onClick: () => void; "aria-label"?: string }>(
+			tree,
+			FlashcardButton,
+			1,
+		);
+		expect(reviewBtn["aria-label"]).toBe("study.reviewDayAria");
+		expect(spellingBtn["aria-label"]).toBe("study.spellingDayAria");
+		reviewBtn.onClick();
+		spellingBtn.onClick();
 		expect(onStartSession.mock.calls.map(([request]) => request)).toEqual([
 			{
 				mode: "practice",
@@ -230,12 +266,16 @@ describe("study plan disclosure and day actions", () => {
 });
 
 describe("setup selections and start requests", () => {
-	it("updates study preferences and preserves completed and disabled startup rules", () => {
+	it("updates study preferences, respects studyOrder when due, and avoids invalid start on 0-due completed decks", () => {
+		const onOpenPractice = vi.fn();
+		const onOpenAddCard = vi.fn();
 		const props = {
-			deck,
+			deck: nonEmptyDeck,
 			plan: studyPlan,
 			spellingEnabled: true,
 			onStartSession: vi.fn(),
+			onOpenPractice,
+			onOpenAddCard,
 			onBack: vi.fn(),
 		};
 		let tree = renderMemo(StudySetup, props);
@@ -250,31 +290,56 @@ describe("setup selections and start requests", () => {
 			studyOrder: "random",
 			direction: "reversed",
 		});
+
+		// When all new cards are done AND reviews are due, respect selected studyOrder
 		find<SelectorProps>(tree, SetupSelector, 0).onChange("sequential");
 		tree = renderMemo(StudySetup, {
 			...props,
-			plan: { ...studyPlan, hasAnythingToStudy: false, allCompleted: true },
+			plan: { ...studyPlan, hasAnythingToStudy: true, allCompleted: true },
 		});
 		expect(find<PageProps>(tree, SetupPage).disabled).toBe(false);
 		find<PageProps>(tree, SetupPage).onStart();
 		expect(props.onStartSession).toHaveBeenLastCalledWith({
 			mode: "study",
 			deckId: "deck",
-			studyOrder: "random",
+			studyOrder: "sequential",
 			direction: "reversed",
 		});
+
+		// When all new cards are done and 0 reviews are due, offer practice fallback without starting study
+		props.onStartSession.mockClear();
 		tree = renderMemo(StudySetup, {
 			...props,
-			plan: { ...studyPlan, hasAnythingToStudy: false },
+			plan: { ...studyPlan, hasAnythingToStudy: false, allCompleted: true, todayTotal: 0 },
+		});
+		expect(find<PageProps>(tree, SetupPage).disabled).toBe(false);
+		find<PageProps>(tree, SetupPage).onStart();
+		expect(props.onStartSession).not.toHaveBeenCalled();
+		expect(onOpenPractice).toHaveBeenCalledOnce();
+
+		// Empty deck hides selectors and offers add-card recovery when provided, or disables without callback
+		tree = renderMemo(StudySetup, {
+			...props,
+			deck,
+			plan: { ...studyPlan, dayList: [], hasAnythingToStudy: false, todayTotal: 0 },
+		});
+		expect(elements(tree).filter((el) => el.type === SetupSelector)).toHaveLength(0);
+		find<PageProps>(tree, SetupPage).onStart();
+		expect(onOpenAddCard).toHaveBeenCalledOnce();
+
+		tree = renderMemo(StudySetup, {
+			...props,
+			deck,
+			onOpenAddCard: undefined,
+			plan: { ...studyPlan, dayList: [], hasAnythingToStudy: false, todayTotal: 0 },
 		});
 		expect(find<PageProps>(tree, SetupPage).disabled).toBe(true);
-		props.onStartSession.mockClear();
 		find<PageProps>(tree, SetupPage).onStart();
 		expect(props.onStartSession).not.toHaveBeenCalled();
 	});
-	it("wires flip and spelling controls through PracticeSetup to onStartSession", () => {
+	it("wires flip, custom count, validated range, and spelling controls through PracticeSetup to onStartSession", () => {
 		const props = {
-			deck,
+			deck: nonEmptyDeck,
 			plan: practicePlan,
 			spellingPlan,
 			preferenceStore: createMemoryPracticePreferenceStore(),
@@ -286,23 +351,42 @@ describe("setup selections and start requests", () => {
 			tree = renderMemo(PracticeSetup, props);
 		};
 		expect(find<PageProps>(tree, SetupPage).countLabel).toBe("setup.questions");
+		// Custom input is collapsed initially until Custom chip is clicked
+		expect(elements(tree).filter((el) => el.type === FlashcardInput)).toHaveLength(0);
 
-		// Flip quick count -> range -> start
+		// Open Custom chip, test validation disables Start on out-of-range, then pick preset 20
+		find<{ onClick: () => void }>(tree, FlashcardButton, 3).onClick();
+		render();
+		change(find<InputProps>(tree, FlashcardInput, 0), "250");
+		render();
+		expect(find<PageProps>(tree, SetupPage).disabled).toBe(true);
+		expect(elements(tree).some((el) => el.props.role === "alert")).toBe(true);
+
 		find<{ onClick: () => void }>(tree, FlashcardButton, 0).onClick();
 		render();
 		expect(find<PageProps>(tree, SetupPage).count).toBe(20);
+		expect(find<PageProps>(tree, SetupPage).disabled).toBe(false);
+
+		// Range mode: invalid range disables Start; valid range previews words and starts
 		find<SelectorProps>(tree, SetupSelector, 1).onChange("range");
 		find<SelectorProps>(tree, SetupSelector, 2).onChange("reversed");
 		render();
 		change(find<InputProps>(tree, FlashcardInput, 0), "10");
 		change(find<InputProps>(tree, FlashcardInput, 1), "200");
 		render();
+		expect(find<PageProps>(tree, SetupPage).disabled).toBe(true);
+		expect(elements(tree).some((el) => el.props.role === "alert")).toBe(true);
+
+		change(find<InputProps>(tree, FlashcardInput, 0), "1");
+		change(find<InputProps>(tree, FlashcardInput, 1), "2");
+		render();
+		expect(find<PageProps>(tree, SetupPage).disabled).toBe(false);
 		find<PageProps>(tree, SetupPage).onStart();
 		expect(props.onStartSession).toHaveBeenLastCalledWith({
 			mode: "practice",
 			deckId: "deck",
 			direction: "reversed",
-			selection: { kind: "range", startIndex: 10, endIndex: 100 },
+			selection: { kind: "range", startIndex: 1, endIndex: 2 },
 		});
 
 		// Switch to spelling -> smart quick count -> range -> start
@@ -334,7 +418,7 @@ describe("setup selections and start requests", () => {
 	});
 	it("applies live practice limits to the existing setup before starting", () => {
 		const props = {
-			deck,
+			deck: nonEmptyDeck,
 			plan: practicePlan,
 			preferenceStore: createMemoryPracticePreferenceStore(),
 			onStartSession: vi.fn(),
@@ -344,7 +428,7 @@ describe("setup selections and start requests", () => {
 		find<SelectorProps>(tree, SetupSelector, 1).onChange("reversed");
 		const updatedProps = {
 			...props,
-			plan: { ...practicePlan, maxQuestions: 10, maxRangeStart: 9 },
+			plan: { ...practicePlan, maxQuestions: 10, maxRangeStart: 10 },
 		};
 		void renderMemo(PracticeSetup, updatedProps);
 		tree = renderMemo(PracticeSetup, updatedProps);
@@ -357,7 +441,7 @@ describe("setup selections and start requests", () => {
 			selection: { kind: "random", questionCount: 10 },
 		});
 	});
-	it("disables empty practice setup", () => {
+	it("disables empty practice setup and hides configuration controls", () => {
 		const onStartSession = vi.fn();
 		const emptyTree = renderMemo(PracticeSetup, {
 			deck,
@@ -368,12 +452,13 @@ describe("setup selections and start requests", () => {
 		});
 		const page = find<PageProps>(emptyTree, SetupPage);
 		expect(page.disabled).toBe(true);
+		expect(elements(emptyTree).filter((el) => el.type === SetupSelector)).toHaveLength(0);
 		page.onStart();
 		expect(onStartSession).not.toHaveBeenCalled();
 	});
-	it("falls back to flip when spelling is unavailable", () => {
+	it("falls back to flip and shows inline spelling unavailable reason", () => {
 		const fallbackTree = renderMemo(PracticeSetup, {
-			deck,
+			deck: nonEmptyDeck,
 			plan: practicePlan,
 			spellingPlan: { ...spellingPlan, maxQuestions: 0 },
 			spellingSnapshot: {
@@ -396,5 +481,10 @@ describe("setup selections and start requests", () => {
 		}>(fallbackTree, SetupSelector, 0);
 		const spellingOption = typeSelector.options.find((opt) => opt.value === "spelling");
 		expect(spellingOption?.disabled).toBe(true);
+		expect(
+			elements(fallbackTree).some(
+				(el) => el.type === "p" && el.props.children === "practice.spellingUnavailable",
+			),
+		).toBe(true);
 	});
 });

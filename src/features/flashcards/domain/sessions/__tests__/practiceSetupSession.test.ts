@@ -369,4 +369,90 @@ describe("PracticeSetupSession", () => {
 		session.act({ type: "pick-count", count: 10 });
 		expect(listener).toHaveBeenCalledTimes(1);
 	});
+
+	it("reports countError, rangeError, and rangePreview for flip and spelling modes", () => {
+		const richDeck: Deck = {
+			...deck,
+			cards: [
+				{
+					id: "c1",
+					front: "## apple",
+					back: "苹果",
+					fsrsCard: {} as Deck["cards"][number]["fsrsCard"],
+					sourceFile: "deck.md",
+					indexInFile: 0,
+				},
+				{
+					id: "c2",
+					front: "not spellable!",
+					back: "不可拼写",
+					fsrsCard: {} as Deck["cards"][number]["fsrsCard"],
+					sourceFile: "deck.md",
+					indexInFile: 1,
+				},
+				{
+					id: "c3",
+					front: "**banana**",
+					back: "香蕉",
+					fsrsCard: {} as Deck["cards"][number]["fsrsCard"],
+					sourceFile: "deck.md",
+					indexInFile: 2,
+				},
+			],
+		};
+		const session = new PracticeSetupSession({
+			deck: richDeck,
+			plan: {
+				...defaultPracticePlan,
+				maxQuestions: 3,
+				maxRangeStart: 3,
+				initialQuestionCount: 2,
+				initialRangeEnd: 3,
+			},
+			spellingPlan: {
+				...defaultSpellingPlan,
+				maxQuestions: 2,
+				initialQuestionCount: 2,
+				initialRangeEnd: 2,
+			},
+		});
+
+		session.act({ type: "edit-count", value: "" });
+		expect(session.getSnapshot().countError).toBe("empty");
+		session.act({ type: "edit-count", value: "9" });
+		expect(session.getSnapshot().countError).toBe("out-of-range");
+		session.act({ type: "pick-count", count: 2 });
+		expect(session.getSnapshot().countError).toBeNull();
+
+		session.act({ type: "set-selection-mode", mode: "range" });
+		expect(session.getSnapshot().rangeError).toBeNull();
+		expect(session.getSnapshot().rangePreview).toEqual({
+			startIndex: 1,
+			endIndex: 3,
+			startText: "apple",
+			endText: "banana",
+		});
+
+		session.act({ type: "edit-range-start", value: "3" });
+		session.act({ type: "edit-range-end", value: "1" });
+		expect(session.getSnapshot().rangeError).toBe("inverted");
+		expect(session.getSnapshot().rangePreview).toBeNull();
+
+		session.act({ type: "edit-range-end", value: "5" });
+		expect(session.getSnapshot().rangeError).toBe("out-of-range");
+
+		session.act({ type: "edit-range-end", value: "" });
+		expect(session.getSnapshot().rangeError).toBe("empty");
+
+		// Spelling mode indexes only spellable cards (c1: apple, c3: banana)
+		session.act({ type: "set-kind", kind: "spelling" });
+		session.act({ type: "set-selection-mode", mode: "range" });
+		expect(session.getSnapshot().rangeError).toBeNull();
+		expect(session.getSnapshot().rangePreview).toEqual({
+			startIndex: 1,
+			endIndex: 2,
+			startText: "apple",
+			endText: "banana",
+		});
+	});
 });

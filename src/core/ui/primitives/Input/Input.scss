@@ -20,12 +20,21 @@
 		background var(--fc-motion-quick) ease,
 		box-shadow var(--fc-motion-quick) ease;
 
-	&:hover:not(:disabled):not([readonly]),
+	&:hover:not(:disabled):not([readonly]) {
+		border-color: var(--fc-input-border-focus);
+		background: var(--fc-input-bg);
+	}
+
 	&:focus,
 	&:focus-visible {
 		border-color: var(--fc-input-border-focus);
 		background: var(--fc-input-bg);
 		outline: none;
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--fc-focus-ring);
+		outline-offset: 2px;
 	}
 
 	&:disabled {
@@ -135,13 +144,22 @@
 			background var(--fc-motion-quick) ease,
 			box-shadow var(--fc-motion-quick) ease;
 
-		&:hover:not(:disabled):not([readonly]),
+		&:hover:not(:disabled):not([readonly]) {
+			border-color: var(--fc-input-border-focus);
+			background: var(--fc-input-bg);
+		}
+
 		&:focus,
 		&:focus-visible {
 			border-color: var(--fc-input-border-focus);
 			background: var(--fc-input-bg);
 			box-shadow: none;
 			outline: none;
+		}
+
+		&:focus-visible {
+			outline: 2px solid var(--fc-focus-ring);
+			outline-offset: 2px;
 		}
 
 		&::placeholder {

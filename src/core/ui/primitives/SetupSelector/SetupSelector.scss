@@ -1,69 +1,79 @@
 @use "../../../styles/breakpoints.scss";
+
 .flashcard-setup-control-group {
 	display: flex;
-	align-items: flex-start;
-	justify-content: space-between;
-	gap: var(--fc-space-5);
-	padding: var(--fc-space-4) 0;
+	flex-direction: column;
+	gap: var(--fc-space-3);
+	padding: var(--fc-space-4) var(--fc-space-5);
+
 	+ .flashcard-setup-control-group {
-		border-top: 1px solid var(--fc-line-soft);
+		border-top: 1px solid var(--fc-list-divider);
 	}
 }
-.flashcard-setup-control-copy {
+
+.flashcard-setup-control-row {
 	display: flex;
-	align-items: flex-start;
-	gap: var(--fc-space-3);
-	min-width: 0;
-	flex: 1 1 40%;
-}
-.flashcard-setup-control-icon {
-	width: 32px;
-	height: 32px;
-	flex: 0 0 32px;
-	display: inline-flex;
 	align-items: center;
-	justify-content: center;
-	border-radius: var(--fc-radius-sm);
-	background: var(--fc-primary-bg);
-	color: var(--fc-primary);
+	justify-content: space-between;
+	gap: var(--fc-space-4) var(--fc-space-6);
+	min-width: 0;
 }
+
+.flashcard-setup-control-copy {
+	min-width: 0;
+	flex: 1 1 auto;
+}
+
 .flashcard-setup-control-title {
-	font-size: var(--fc-font-sm);
+	margin: 0;
+	font-size: var(--fc-font-md);
 	font-weight: var(--fc-weight-semibold);
+	line-height: 1.4;
 	color: var(--fc-text);
 }
+
 .flashcard-setup-control-note {
+	margin: var(--fc-space-half) 0 0;
 	font-size: var(--fc-font-xs);
 	line-height: var(--fc-line-body);
 	color: var(--fc-muted);
-	margin-top: var(--fc-space-1);
 }
+
 .flashcard-setup-control-body {
 	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	flex: none;
+	min-width: 0;
+	max-width: 100%;
+}
+
+.flashcard-setup-control-detail {
+	display: flex;
 	flex-direction: column;
-	align-items: flex-start;
 	gap: var(--fc-space-3);
-	flex: 1 1 60%;
 	min-width: 0;
 }
+
 .flashcard-setup-segmented {
 	display: inline-flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: 3px;
+	gap: var(--fc-space-1);
 	min-inline-size: 0;
 	max-width: 100%;
 	margin: 0;
-	padding: 3px;
-	border: 1px solid var(--fc-line-soft);
+	padding: var(--fc-space-1);
+	border: 1px solid var(--fc-line);
 	border-radius: var(--fc-radius-md);
-	background: var(--fc-surface-card);
+	background: var(--fc-input-bg);
 	box-shadow: none;
 }
+
 .flashcard-root button.flashcard-setup-segment-btn {
 	--fc-button-height: var(--fc-control-md);
-	height: var(--fc-control-md);
 	min-height: var(--fc-control-md);
+	height: auto;
 	--fc-button-bg: transparent;
 	--fc-button-bg-hover: var(--fc-surface-hover);
 	--fc-button-border: transparent;
@@ -72,35 +82,46 @@
 	--fc-button-text-hover: var(--fc-text);
 	--fc-button-bg-active: var(--fc-primary-bg);
 	--fc-button-bg-active-hover: color-mix(in srgb, var(--fc-primary) 16%, var(--fc-surface-card));
-	--fc-button-border-active: transparent;
-	--fc-button-border-active-hover: var(--fc-line-soft);
+	--fc-button-border-active: color-mix(in srgb, var(--fc-primary) 55%, var(--fc-line));
+	--fc-button-border-active-hover: var(--fc-primary);
 	--fc-button-text-active: var(--fc-button-ink);
-	padding: 0 var(--fc-space-3);
+	padding: var(--fc-space-1) var(--fc-space-3);
 	border-radius: calc(var(--fc-radius-md) - 2px);
+	font-weight: var(--fc-weight-medium);
+
+	&.active {
+		font-weight: var(--fc-weight-semibold);
+	}
 }
-@container (max-width: #{breakpoints.$phone}) {
+
+@media (pointer: coarse) {
+	.flashcard-root button.flashcard-setup-segment-btn {
+		min-height: var(--fc-touch-target);
+	}
+}
+
+@container flashcard-page (max-width: #{breakpoints.$phone}) {
 	.flashcard-setup-control-group {
+		padding: var(--fc-space-3) var(--fc-space-4);
+	}
+
+	.flashcard-setup-control-row {
 		flex-direction: column;
+		align-items: stretch;
 		gap: var(--fc-space-3);
 	}
-	.flashcard-setup-control-copy,
+
 	.flashcard-setup-control-body {
 		width: 100%;
-		flex-basis: auto;
+		justify-content: flex-start;
 	}
-	.flashcard-setup-control-copy {
-		padding-bottom: var(--fc-space-2);
-		border-bottom: 1px solid var(--fc-line-soft);
-	}
-	.flashcard-setup-control-icon {
-		width: var(--fc-control-sm);
-		height: var(--fc-control-sm);
-		flex-basis: var(--fc-control-sm);
-	}
+
 	.flashcard-setup-segmented {
 		display: flex;
+		width: 100%;
+
 		.flashcard-setup-segment-btn {
-			flex: 1;
+			flex: 1 1 0;
 		}
 	}
 }

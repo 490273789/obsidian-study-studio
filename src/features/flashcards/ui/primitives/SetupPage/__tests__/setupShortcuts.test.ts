@@ -36,6 +36,7 @@ function harness() {
 	const root = new TestElement(doc);
 	doc.activeElement = root;
 	const start = vi.fn();
+	const onBack = vi.fn();
 	function child(parent = root): TestElement {
 		const node = new TestElement(doc);
 		node.parentElement = parent;
@@ -54,13 +55,13 @@ function harness() {
 			event,
 			Object.fromEntries(
 				Object.entries({
-					key: " ",
-					code: "Space",
+					key: "Enter",
+					code: "Enter",
 					repeat: false,
 					isComposing: false,
 					keyCode: 0,
 					ctrlKey: false,
-					metaKey: false,
+					metaKey: true,
 					shiftKey: false,
 					altKey: false,
 					target,
@@ -69,76 +70,85 @@ function harness() {
 				}).map(([name, value]) => [name, { value }]),
 			),
 		);
-		handleSetupKeyDown(event as KeyboardEvent, root as unknown as HTMLElement, start, disabled);
+		handleSetupKeyDown(
+			event as KeyboardEvent,
+			root as unknown as HTMLElement,
+			start,
+			disabled,
+			onBack,
+		);
 		return event;
 	}
-	return { doc, root, start, child, key };
+	return { doc, root, start, onBack, child, key };
 }
 
-describe("setup start shortcut", () => {
-	it("starts and prevents scrolling from the focused setup or ordinary content", () => {
+describe("setup shortcuts", () => {
+	it("starts on Meta+Enter and Control+Enter from root, content, buttons, and inputs", () => {
 		const h = harness();
 		expect(h.key().defaultPrevented).toBe(true);
 		const content = h.child();
 		h.doc.activeElement = content;
-		expect(h.key({}, content).defaultPrevented).toBe(true);
-		expect(h.start).toHaveBeenCalledTimes(2);
+		expect(h.key({ metaKey: false, ctrlKey: true }, content).defaultPrevented).toBe(true);
+
+		for (const selector of ["button", "input"]) {
+			const control = h.child();
+			control.control = selector;
+			h.doc.activeElement = control;
+			expect(h.key({}, control).defaultPrevented).toBe(true);
+		}
+		expect(h.start).toHaveBeenCalledTimes(4);
 	});
-	it.each([
-		"button",
-		"input",
-		"textarea",
-		"select",
-		"a[href]",
-		"summary",
-		'[role="button"]',
-		'[tabindex]:not([tabindex="-1"])',
-	])("leaves a %s and its descendants in control of Space", (selector) => {
+
+	it("returns back on Escape without modifiers", () => {
 		const h = harness();
 		const control = h.child();
-		control.control = selector;
-		const icon = h.child(control);
+		control.control = "button";
 		h.doc.activeElement = control;
-		expect(h.key({}, icon).defaultPrevented).toBe(false);
+		expect(
+			h.key({ key: "Escape", code: "Escape", metaKey: false }, control).defaultPrevented,
+		).toBe(true);
+		expect(h.onBack).toHaveBeenCalledOnce();
 		expect(h.start).not.toHaveBeenCalled();
 	});
-	it("ignores editable ancestors", () => {
-		const h = harness();
-		const editable = h.child();
-		editable.isContentEditable = true;
-		const text = h.child(editable);
-		expect(h.key({}, text).defaultPrevented).toBe(false);
-		expect(h.start).not.toHaveBeenCalled();
-	});
+
 	it.each([
-		{ ctrlKey: true },
-		{ metaKey: true },
+		{ metaKey: false, ctrlKey: false },
+		{ key: " ", code: "Space", metaKey: false, ctrlKey: false },
 		{ altKey: true },
 		{ shiftKey: true },
 		{ isComposing: true },
 		{ keyCode: 229 },
 		{ defaultPrevented: true },
-		{ code: "Enter", key: "Enter" },
-	])("ignores modified, composing, consumed or unrelated input %j", (properties) => {
+		{ key: "Escape", code: "Escape", metaKey: false, shiftKey: true },
+		{ key: "Escape", code: "Escape", metaKey: true },
+	])("ignores bare Enter/Space, modified, composing or consumed input %j", (properties) => {
 		const h = harness();
 		h.key(properties);
 		expect(h.start).not.toHaveBeenCalled();
+		expect(h.onBack).not.toHaveBeenCalled();
 	});
+
 	it("consumes repeated and disabled starts without dispatch", () => {
 		const h = harness();
 		expect(h.key({ repeat: true }).defaultPrevented).toBe(true);
 		expect(h.key({}, h.root, true).defaultPrevented).toBe(true);
 		expect(h.start).not.toHaveBeenCalled();
 	});
+
 	it("pauses for dialogs in the owning document", () => {
 		const h = harness();
 		h.doc.modal = h.child();
 		expect(h.key().defaultPrevented).toBe(false);
+		expect(h.key({ key: "Escape", code: "Escape", metaKey: false }).defaultPrevented).toBe(
+			false,
+		);
 		expect(h.start).not.toHaveBeenCalled();
+		expect(h.onBack).not.toHaveBeenCalled();
 		h.doc.modal = null;
 		h.key();
 		expect(h.start).toHaveBeenCalledOnce();
 	});
+
 	it("ignores a detached, hidden or unfocused setup", () => {
 		const h = harness();
 		h.root.isConnected = false;
@@ -150,8 +160,10 @@ describe("setup start shortcut", () => {
 		h.doc.activeElement = new TestElement(h.doc);
 		h.key();
 		expect(h.start).not.toHaveBeenCalled();
+		expect(h.onBack).not.toHaveBeenCalled();
 	});
-	it("does not let another document's focus start this setup", () => {
+
+	it("does not let another document's focus trigger shortcuts", () => {
 		const first = harness();
 		const second = harness();
 		first.doc.activeElement = second.root;

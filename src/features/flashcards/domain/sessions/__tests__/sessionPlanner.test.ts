@@ -147,9 +147,18 @@ describe("setup plan selection", () => {
 			startIndex: 2,
 			endIndex: 5,
 		});
+		expect(rangePlan.maxRangeStart).toBe(3);
 		expect(rangePlan.initialRangeStart).toBe(2);
 		expect(rangePlan.initialRangeEnd).toBe(3);
 		expect(rangePlan.initialSelectionMode).toBe("range");
+
+		const lastSinglePlan = getPracticeSetupPlan(deck, {
+			kind: "range",
+			startIndex: 3,
+			endIndex: 3,
+		});
+		expect(lastSinglePlan.initialRangeStart).toBe(3);
+		expect(lastSinglePlan.initialRangeEnd).toBe(3);
 	});
 
 	it("derives spelling stats and clamps the range from spelling progress", () => {

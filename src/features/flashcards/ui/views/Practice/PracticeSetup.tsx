@@ -1,25 +1,26 @@
-import React, { useLayoutEffect, useState, useSyncExternalStore } from "react";
+import React, { useId, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import {
 	ArrowRight,
-	ArrowRightLeft,
 	BrainCircuit,
 	Keyboard,
 	Layers,
 	ListOrdered,
+	Plus,
 	Repeat2,
 	Shuffle,
-	SlidersHorizontal,
 	Target,
 } from "lucide-react";
-import { cls } from "../../../../../core/shared/classNames";
 import type { CardDirection, Deck } from "../../../../../core/shared/types";
 import type { DeckSpellingSnapshot } from "../../../domain/decks/deckHome";
 import type { SessionStartRequest } from "../../../domain/sessions/sessionLifecycle";
 import type { PracticeSetupPlan, SpellingSetupPlan } from "../../../domain/sessions/sessionPlanner";
 import {
+	type PracticeCountValidationError,
 	type PracticeKind,
 	type PracticePreferenceStore,
 	type PracticeQuickCountOption,
+	type PracticeRangePreview,
+	type PracticeRangeValidationError,
 	PracticeSetupSession,
 } from "../../../domain/sessions/practiceSetupSession";
 import { FlashcardButton } from "../../../../../core/ui/primitives/Button";
@@ -27,6 +28,7 @@ import { FlashcardInput } from "../../../../../core/ui/primitives/Input";
 import { useFlashcardI18n } from "../../../strings/context";
 import { SetupControlGroup, SetupSelector } from "../../../../../core/ui/primitives/SetupSelector";
 import { SetupPage, setupStyles as styles } from "../../primitives/SetupPage/SetupPage";
+import { formatDeckCount } from "../Home/deckCountFormat";
 import practiceStyles from "./PracticeSetup.module.scss";
 
 const STORAGE_KEY_PREFIX = "study-studio:practice-kind:";
@@ -64,6 +66,8 @@ interface PracticeSetupProps {
 	initialKind?: PracticeKind;
 	preferenceStore?: PracticePreferenceStore;
 	onStartSession: (request: SessionStartRequest) => void;
+	onOpenStudy?: () => void;
+	onOpenAddCard?: () => void;
 	onBack: () => void;
 }
 
@@ -78,9 +82,13 @@ export const PracticeSetup = React.memo(function PracticeSetup(props: PracticeSe
 		initialKind,
 		preferenceStore,
 		onStartSession,
+		onOpenStudy,
+		onOpenAddCard,
 		onBack,
 	} = props;
-	const { t } = useFlashcardI18n();
+	const { language, t } = useFlashcardI18n();
+	const customInputId = useId();
+	const customHintId = useId();
 
 	const [session] = useState(
 		() =>
@@ -100,6 +108,8 @@ export const PracticeSetup = React.memo(function PracticeSetup(props: PracticeSe
 		session.updateSource({ deck, plan, spellingPlan, spellingSnapshot });
 	}, [session, deck, plan, spellingPlan, spellingSnapshot]);
 
+	const [customOpen, setCustomOpen] = useState(() => snapshot.showCustomEstimate);
+
 	const {
 		practiceKind,
 		showModeSelector,
@@ -110,232 +120,247 @@ export const PracticeSetup = React.memo(function PracticeSetup(props: PracticeSe
 		quickCounts,
 		count,
 		countInput,
-		countMinutes,
 		showCustomEstimate,
 		rangeStart,
 		rangeEnd,
 		rangeStartInput,
 		rangeEndInput,
 		rangeCount,
-		rangeMinutes,
+		countError,
+		rangeError,
+		rangePreview,
 		activeCount,
 		activeMinutes,
 		isStartDisabled,
 		direction,
 		spellingStats,
 	} = snapshot;
+
 	const isSpelling = practiceKind === "spelling";
+	const isEmptyDeck = maxCount <= 0;
+	const isCustomExpanded = customOpen || showCustomEstimate || countError !== null;
+	const formattedMaxCount = formatDeckCount(language, maxCount);
+
+	const countErrorMessage = getCountErrorMessage(t, countError, formattedMaxCount);
+	const rangeErrorMessage = getRangeErrorMessage(t, rangeError, formattedMaxCount);
+	const hasValidationError =
+		!isEmptyDeck && (selectionMode === "range" ? rangeError !== null : countError !== null);
+
+	const canAddCard = isEmptyDeck && Boolean(onOpenAddCard);
+	const disabled = isEmptyDeck ? !canAddCard : isStartDisabled || hasValidationError;
 
 	const spellingUnavailableReason =
 		snapshot.spellingUnavailableReason?.kind === "disabled"
 			? t("practice.spellingUnavailable")
 			: snapshot.spellingUnavailableReason?.kind === "not-ready"
 				? t("home.spellingUnavailableTitle", {
-						count: snapshot.spellingUnavailableReason.issueCount,
+						count: formatDeckCount(
+							language,
+							snapshot.spellingUnavailableReason.issueCount,
+						),
 					})
 				: undefined;
 
 	const handleStart = () => {
+		if (isEmptyDeck) {
+			if (canAddCard) onOpenAddCard?.();
+			return;
+		}
+		if (disabled) return;
 		const request = session.start();
 		if (request) onStartSession(request);
 	};
 
-	const renderSelectionDetail = (showCount: boolean, customLabel: string) => (
-		<div className={styles.controlDetail}>
-			{showCount
-				? renderCountFields(t, {
-						count,
-						countInput,
-						countMinutes,
-						showCustomEstimate,
-						quickCounts,
-						maxCount,
-						allCountMinutes,
-						customLabel,
-						onPickCount: (nextCount) =>
-							session.act({ type: "pick-count", count: nextCount }),
-						onChangeCount: (value) => session.act({ type: "edit-count", value }),
-						onCommitCount: () => session.act({ type: "commit-count" }),
-					})
-				: renderRangeFields(t, {
-						startInput: rangeStartInput,
-						endInput: rangeEndInput,
-						count: rangeCount,
-						minutes: rangeMinutes,
-						onChangeStart: (value) => session.act({ type: "edit-range-start", value }),
-						onChangeEnd: (value) => session.act({ type: "edit-range-end", value }),
-						onCommitRange: () => session.act({ type: "commit-range" }),
-					})}
-		</div>
+	const handlePickCount = (nextCount: number) => {
+		setCustomOpen(false);
+		session.act({ type: "pick-count", count: nextCount });
+	};
+
+	const handleToggleCustom = () => {
+		setCustomOpen(true);
+	};
+
+	const selectionDetail =
+		selectionMode === "range"
+			? renderRangeFields({
+					language,
+					t,
+					startInput: rangeStartInput,
+					endInput: rangeEndInput,
+					maxCount,
+					formattedMaxCount,
+					rangeCount,
+					rangePreview,
+					errorMessage: rangeErrorMessage,
+					onChangeStart: (value) => session.act({ type: "edit-range-start", value }),
+					onChangeEnd: (value) => session.act({ type: "edit-range-end", value }),
+					onCommitRange: () => session.act({ type: "commit-range" }),
+				})
+			: renderCountFields({
+					t,
+					inputId: customInputId,
+					hintId: customHintId,
+					count,
+					countInput,
+					isCustomExpanded,
+					quickCounts,
+					maxCount,
+					formattedMaxCount,
+					allCountMinutes,
+					customLabel: isSpelling
+						? t("spelling.customCountLabel")
+						: t("practice.customCountLabel"),
+					errorMessage: countErrorMessage,
+					onPickCount: handlePickCount,
+					onOpenCustom: handleToggleCustom,
+					onChangeCount: (value) => session.act({ type: "edit-count", value }),
+					onCommitCount: () => {
+						if (countError === null) session.act({ type: "commit-count" });
+					},
+				});
+
+	const meta = isEmptyDeck ? (
+		<span>{t("setup.emptyDeckHint")}</span>
+	) : isSpelling ? (
+		<>
+			<span>{t("setup.fsrsUntracked")}</span>
+			<span>
+				{t("setup.totalWords", { count: formatDeckCount(language, spellingStats.total) })}
+			</span>
+			<span>
+				{t("setup.unpracticedWords", {
+					count: formatDeckCount(language, spellingStats.unpracticed),
+				})}
+			</span>
+			{activeMinutes > 0 && (
+				<span>{t("practice.estimatedTime", { minutes: activeMinutes })}</span>
+			)}
+		</>
+	) : (
+		<>
+			<span>{t("setup.fsrsUntracked")}</span>
+			<span>{t("setup.availableCards", { count: formatDeckCount(language, maxCount) })}</span>
+			{activeMinutes > 0 && (
+				<span>{t("practice.estimatedTime", { minutes: activeMinutes })}</span>
+			)}
+		</>
 	);
+
+	const summary = isEmptyDeck ? undefined : isSpelling ? (
+		<>
+			{t("practice.typeSpelling")} ·{" "}
+			{t(selectionMode === "smart" ? "spelling.smartSelection" : "spelling.rangeSelection")}
+			{selectionMode === "range" && ` · ${rangeStart}–${rangeEnd}`}
+		</>
+	) : (
+		<>
+			{t("practice.typeCard")} ·{" "}
+			{t(selectionMode === "range" ? "practice.modeRange" : "practice.modeRandomCount")} ·{" "}
+			{t(direction === "normal" ? "practice.directionNormal" : "practice.directionReversed")}
+			{selectionMode === "range" && ` · ${rangeStart}–${rangeEnd}`}
+		</>
+	);
+
+	const headerRight =
+		!isEmptyDeck && onOpenStudy ? (
+			<FlashcardButton
+				variant="ghost"
+				size="sm"
+				trailingIcon={ArrowRight}
+				onClick={onOpenStudy}
+			>
+				{t("home.study")}
+			</FlashcardButton>
+		) : undefined;
 
 	return (
 		<SetupPage
-			icon={isSpelling ? Keyboard : Target}
-			title={isSpelling ? t("spelling.title") : t("practice.title")}
+			icon={Target}
+			title={t("home.practice")}
+			headerRight={headerRight}
 			deck={deck}
 			count={activeCount}
 			countLabel={isSpelling ? t("setup.words") : t("setup.questions")}
-			meta={
-				isSpelling ? (
-					<>
-						<span>{t("setup.totalWords", { count: spellingStats.total })}</span>
-						<span>
-							{t("setup.unpracticedWords", { count: spellingStats.unpracticed })}
-						</span>
-						{activeMinutes > 0 && (
-							<span>{t("practice.estimatedTime", { minutes: activeMinutes })}</span>
-						)}
-					</>
-				) : (
-					<>
-						<span>{t("setup.availableCards", { count: maxCount })}</span>
-						{activeMinutes > 0 && (
-							<span>{t("practice.estimatedTime", { minutes: activeMinutes })}</span>
-						)}
-					</>
-				)
-			}
-			summary={
-				isSpelling ? (
-					<>
-						{t(
-							selectionMode === "smart"
-								? "spelling.smartSelection"
-								: "spelling.rangeSelection",
-						)}
-						{selectionMode === "range" && (
-							<>
-								{" "}
-								· {rangeStart}–{rangeEnd}
-							</>
-						)}
-						{activeMinutes > 0 && (
-							<> · {t("practice.estimatedTime", { minutes: activeMinutes })}</>
-						)}
-					</>
-				) : (
-					<>
-						{t(
-							selectionMode === "range"
-								? "practice.modeRange"
-								: "practice.modeRandomCount",
-						)}{" "}
-						·{" "}
-						{direction === "normal"
-							? t("practice.directionNormal")
-							: t("practice.directionReversed")}
-						{selectionMode === "range" && (
-							<>
-								{" "}
-								· {rangeStart}–{rangeEnd}
-							</>
-						)}
-						{activeMinutes > 0 && (
-							<> · {t("practice.estimatedTime", { minutes: activeMinutes })}</>
-						)}
-					</>
-				)
-			}
+			countUnit={isSpelling ? t("setup.wordUnit") : t("setup.questionUnit")}
+			meta={meta}
+			summary={summary}
 			startLabel={
-				isSpelling
-					? t("spelling.start", { count: activeCount })
-					: t("practice.startQuestions", { count: activeCount })
+				isEmptyDeck
+					? t("cardEditor.addCardTitle")
+					: isSpelling
+						? t("spelling.startSpelling")
+						: t("practice.startPractice")
 			}
-			disabled={isStartDisabled}
+			startIcon={isEmptyDeck ? Plus : undefined}
+			hideShortcut={isEmptyDeck}
+			disabled={disabled}
 			onStart={handleStart}
 			onBack={onBack}
 		>
-			<div className={cls("fc-panel", styles.setupPanel)}>
-				{showModeSelector && (
-					<SetupControlGroup
-						icon={Layers}
-						title={t("practice.type")}
-						note={
-							isSpelling ? t("practice.typeSpellingNote") : t("practice.typeCardNote")
-						}
-					>
-						<SetupSelector
-							value={practiceKind}
-							ariaLabel={t("practice.type")}
-							options={[
-								{
-									value: "flip",
-									label: t("practice.typeCard"),
-									icon: Layers,
-								},
-								{
-									value: "spelling",
-									label: t("practice.typeSpelling"),
-									icon: Keyboard,
-									disabled: !spellingEligible,
-									title: !spellingEligible
-										? (spellingUnavailableReason ??
-											t("practice.spellingUnavailable"))
-										: undefined,
-								},
-							]}
-							onChange={(kind) => session.act({ type: "set-kind", kind })}
-						/>
-					</SetupControlGroup>
-				)}
-
-				{isSpelling ? (
-					<SetupControlGroup
-						icon={SlidersHorizontal}
-						title={t("spelling.chooseWords")}
-						note={t(
-							selectionMode === "smart"
-								? "spelling.chooseWordsNote"
-								: "spelling.rangeSelectionNote",
-						)}
-					>
-						<SetupSelector
-							value={selectionMode === "range" ? "range" : "smart"}
-							ariaLabel={t("spelling.chooseWords")}
-							options={[
-								{
-									value: "smart",
-									label: t("spelling.smartSelection"),
-									icon: BrainCircuit,
-								},
-								{
-									value: "range",
-									label: t("spelling.rangeSelection"),
-									icon: ListOrdered,
-								},
-							]}
-							onChange={(mode) => session.act({ type: "set-selection-mode", mode })}
-						/>
-
-						{renderSelectionDetail(
-							selectionMode === "smart",
-							t("spelling.customCount"),
-						)}
-					</SetupControlGroup>
-				) : (
-					<>
+			{!isEmptyDeck && (
+				<div className={styles.setupCard}>
+					{showModeSelector && (
 						<SetupControlGroup
-							icon={SlidersHorizontal}
-							title={t("practice.chooseCount")}
+							title={t("practice.type")}
 							note={
-								selectionMode === "range"
-									? t("practice.rangeSelectedSummary", { count: rangeCount })
-									: t("practice.chooseCountNote")
+								isSpelling
+									? t("practice.typeSpellingNote")
+									: t("practice.typeCardNote")
+							}
+							detail={
+								!spellingEligible && spellingUnavailableReason ? (
+									<p className={practiceStyles.inlineNotice}>
+										{spellingUnavailableReason}
+									</p>
+								) : undefined
 							}
 						>
 							<SetupSelector
-								value={selectionMode === "range" ? "range" : "random"}
-								ariaLabel={t("practice.chooseCount")}
+								value={practiceKind}
+								ariaLabel={t("practice.type")}
 								options={[
 									{
-										value: "random",
-										label: t("practice.modeRandomCount"),
-										icon: Shuffle,
+										value: "flip",
+										label: t("practice.typeCard"),
+										icon: Layers,
+									},
+									{
+										value: "spelling",
+										label: t("practice.typeSpelling"),
+										icon: Keyboard,
+										disabled: !spellingEligible,
+									},
+								]}
+								onChange={(kind) => {
+									setCustomOpen(false);
+									session.act({ type: "set-kind", kind });
+								}}
+							/>
+						</SetupControlGroup>
+					)}
+
+					{isSpelling ? (
+						<SetupControlGroup
+							title={t("spelling.chooseWords")}
+							note={
+								selectionMode === "range"
+									? t("practice.rangeBoundHint", { max: formattedMaxCount })
+									: t("spelling.chooseWordsNote")
+							}
+							detail={selectionDetail}
+						>
+							<SetupSelector
+								value={selectionMode === "range" ? "range" : "smart"}
+								ariaLabel={t("spelling.chooseWords")}
+								options={[
+									{
+										value: "smart",
+										label: t("spelling.smartSelection"),
+										icon: BrainCircuit,
 									},
 									{
 										value: "range",
-										label: t("practice.modeRange"),
+										label: t("spelling.rangeSelection"),
 										icon: ListOrdered,
 									},
 								]}
@@ -343,131 +368,162 @@ export const PracticeSetup = React.memo(function PracticeSetup(props: PracticeSe
 									session.act({ type: "set-selection-mode", mode })
 								}
 							/>
-
-							{renderSelectionDetail(
-								selectionMode === "random",
-								t("practice.customCount"),
-							)}
 						</SetupControlGroup>
-
-						<SetupControlGroup
-							icon={ArrowRightLeft}
-							title={t("mode.direction")}
-							note={
-								direction === "normal"
-									? t("practice.directionNormalNote")
-									: t("practice.directionReversedNote")
-							}
-						>
-							<SetupSelector
-								value={direction}
-								ariaLabel={t("mode.direction")}
-								options={[
-									{
-										value: "normal",
-										label: t("practice.directionNormal"),
-										icon: ArrowRight,
-									},
-									{
-										value: "reversed",
-										label: t("practice.directionReversed"),
-										icon: Repeat2,
-									},
-								]}
-								onChange={(dir) =>
-									session.act({ type: "set-direction", direction: dir })
+					) : (
+						<>
+							<SetupControlGroup
+								title={t("practice.chooseCount")}
+								note={
+									selectionMode === "range"
+										? t("practice.rangeBoundHint", { max: formattedMaxCount })
+										: t("practice.chooseCountNote")
 								}
-							/>
+								detail={selectionDetail}
+							>
+								<SetupSelector
+									value={selectionMode === "range" ? "range" : "random"}
+									ariaLabel={t("practice.chooseCount")}
+									options={[
+										{
+											value: "random",
+											label: t("practice.modeRandomCount"),
+											icon: Shuffle,
+										},
+										{
+											value: "range",
+											label: t("practice.modeRange"),
+											icon: ListOrdered,
+										},
+									]}
+									onChange={(mode) =>
+										session.act({ type: "set-selection-mode", mode })
+									}
+								/>
+							</SetupControlGroup>
 
-							<div className={practiceStyles.directionFlowCard}>
-								<div className={practiceStyles.flowStep}>
-									<span className={practiceStyles.flowBadge}>
-										{t("practice.flowPrompt")}
-									</span>
-									<span className={practiceStyles.flowText}>
-										{direction === "normal"
-											? t("practice.flowFrontPrompt")
-											: t("practice.flowBackPrompt")}
-									</span>
-								</div>
-								<div className={practiceStyles.flowArrow} aria-hidden="true">
-									<ArrowRight size={14} />
-								</div>
-								<div className={practiceStyles.flowStep}>
-									<span className={practiceStyles.flowBadgeAnswer}>
-										{t("practice.flowAnswer")}
-									</span>
-									<span className={practiceStyles.flowText}>
-										{direction === "normal"
-											? t("practice.flowBackAnswer")
-											: t("practice.flowFrontAnswer")}
-									</span>
-								</div>
-							</div>
-						</SetupControlGroup>
-					</>
-				)}
-			</div>
+							<SetupControlGroup
+								title={t("mode.direction")}
+								note={
+									direction === "normal"
+										? t("practice.directionNormalNote")
+										: t("practice.directionReversedNote")
+								}
+							>
+								<SetupSelector
+									value={direction}
+									ariaLabel={t("mode.direction")}
+									options={[
+										{
+											value: "normal",
+											label: t("practice.directionNormal"),
+											icon: ArrowRight,
+										},
+										{
+											value: "reversed",
+											label: t("practice.directionReversed"),
+											icon: Repeat2,
+										},
+									]}
+									onChange={(dir) =>
+										session.act({ type: "set-direction", direction: dir })
+									}
+								/>
+							</SetupControlGroup>
+						</>
+					)}
+				</div>
+			)}
 		</SetupPage>
 	);
 });
 
+type Translate = ReturnType<typeof useFlashcardI18n>["t"];
+
+function getCountErrorMessage(
+	t: Translate,
+	error: PracticeCountValidationError | null,
+	formattedMax: string,
+): string | null {
+	if (error === "empty") return t("practice.countEmptyError", { max: formattedMax });
+	if (error === "out-of-range") return t("practice.countOutOfRangeError", { max: formattedMax });
+	return null;
+}
+
+function getRangeErrorMessage(
+	t: Translate,
+	error: PracticeRangeValidationError | null,
+	formattedMax: string,
+): string | null {
+	if (error === "empty") return t("practice.rangeEmptyError");
+	if (error === "out-of-range") return t("practice.rangeOutOfRangeError", { max: formattedMax });
+	if (error === "inverted") return t("practice.rangeInvertedError");
+	return null;
+}
+
 interface CountFieldsProps {
+	t: Translate;
+	inputId: string;
+	hintId: string;
 	count: number;
 	countInput: string;
-	countMinutes: number;
-	showCustomEstimate: boolean;
+	isCustomExpanded: boolean;
 	quickCounts: readonly PracticeQuickCountOption[];
 	maxCount: number;
+	formattedMaxCount: string;
 	allCountMinutes: number;
 	customLabel: string;
+	errorMessage: string | null;
 	onPickCount: (count: number) => void;
+	onOpenCustom: () => void;
 	onChangeCount: (value: string) => void;
 	onCommitCount: () => void;
 }
 
-type Translate = ReturnType<typeof useFlashcardI18n>["t"];
-
-function renderCountFields(
-	t: Translate,
-	{
-		count,
-		countInput,
-		countMinutes,
-		showCustomEstimate,
-		quickCounts,
-		maxCount,
-		allCountMinutes,
-		customLabel,
-		onPickCount,
-		onChangeCount,
-		onCommitCount,
-	}: CountFieldsProps,
-): React.JSX.Element {
-	const chipClass = cls(styles.chip, practiceStyles.chipWithTime);
-
+function renderCountFields({
+	t,
+	inputId,
+	hintId,
+	count,
+	countInput,
+	isCustomExpanded,
+	quickCounts,
+	maxCount,
+	formattedMaxCount,
+	allCountMinutes,
+	customLabel,
+	errorMessage,
+	onPickCount,
+	onOpenCustom,
+	onChangeCount,
+	onCommitCount,
+}: CountFieldsProps): React.JSX.Element {
 	return (
-		<>
+		<div className={styles.controlDetail}>
 			<div className={styles.quickButtons}>
-				{quickCounts.map(({ count: preset, minutes }) => (
-					<FlashcardButton
-						key={preset}
-						type="button"
-						className={chipClass}
-						active={count === preset}
-						aria-pressed={count === preset}
-						aria-label={t("practice.chipAria", { count: preset, minutes })}
-						onClick={() => onPickCount(preset)}
-					>
-						<span>{preset}</span>
-						<span className={practiceStyles.chipSub}>~{minutes}m</span>
-					</FlashcardButton>
-				))}
+				{quickCounts.map(({ count: preset, minutes }) => {
+					const active = !isCustomExpanded && count === preset;
+					return (
+						<FlashcardButton
+							key={preset}
+							type="button"
+							className={`${styles.chip} ${practiceStyles.chipWithTime}`}
+							active={active}
+							pressed={active}
+							aria-label={t("practice.chipAria", { count: preset, minutes })}
+							onClick={() => onPickCount(preset)}
+						>
+							<span>{preset}</span>
+							<span className={practiceStyles.chipSub}>
+								{t("setup.shortMinutes", { minutes })}
+							</span>
+						</FlashcardButton>
+					);
+				})}
 				<FlashcardButton
 					type="button"
-					className={chipClass}
-					active={count === maxCount}
-					aria-pressed={count === maxCount}
+					className={`${styles.chip} ${practiceStyles.chipWithTime}`}
+					active={!isCustomExpanded && count === maxCount}
+					pressed={!isCustomExpanded && count === maxCount}
 					aria-label={t("practice.allCardsAria", {
 						count: maxCount,
 						minutes: allCountMinutes,
@@ -475,55 +531,88 @@ function renderCountFields(
 					onClick={() => onPickCount(maxCount)}
 				>
 					<span>{t("common.all")}</span>
-					<span className={practiceStyles.chipSub}>({maxCount})</span>
+					<span className={practiceStyles.chipSub}>({formattedMaxCount})</span>
+				</FlashcardButton>
+				<FlashcardButton
+					type="button"
+					className={`${styles.chip} ${practiceStyles.chipWithTime}`}
+					active={isCustomExpanded}
+					aria-expanded={isCustomExpanded}
+					onClick={onOpenCustom}
+				>
+					<span>{t("practice.customChip")}</span>
 				</FlashcardButton>
 			</div>
-			<div className={practiceStyles.customInputRow}>
-				<label className={styles.customField}>
-					<span className={styles.inputLabel}>{customLabel}</span>
-					<FlashcardInput
-						type="number"
-						className={styles.input}
-						value={countInput}
-						onChange={(event) => onChangeCount(event.target.value)}
-						onBlur={onCommitCount}
-						min={1}
-						max={maxCount}
-					/>
-					<span className={styles.inputHint}>1–{maxCount}</span>
-				</label>
-				{showCustomEstimate && (
-					<span className={practiceStyles.customEstimate}>
-						{t("practice.estimatedTime", { minutes: countMinutes })}
-					</span>
-				)}
-			</div>
-		</>
+			{isCustomExpanded && (
+				<div className={styles.rangeGroup}>
+					<div className={styles.customField}>
+						<label htmlFor={inputId} className={styles.inputLabel}>
+							{customLabel}
+						</label>
+						<FlashcardInput
+							id={inputId}
+							type="number"
+							inputMode="numeric"
+							className={styles.input}
+							value={countInput}
+							min={1}
+							max={maxCount}
+							invalid={errorMessage !== null}
+							aria-describedby={hintId}
+							onChange={(event) => onChangeCount(event.target.value)}
+							onBlur={onCommitCount}
+							onKeyDown={(event) => {
+								if (event.key === "Enter" && !event.metaKey && !event.ctrlKey) {
+									event.preventDefault();
+									onCommitCount();
+								}
+							}}
+						/>
+						<span id={hintId} className={styles.inputHint}>
+							1–{formattedMaxCount}
+						</span>
+					</div>
+					{errorMessage && (
+						<p className={styles.fieldError} role="alert">
+							{errorMessage}
+						</p>
+					)}
+				</div>
+			)}
+		</div>
 	);
 }
 
 interface RangeFieldsProps {
+	language: "zh" | "en";
+	t: Translate;
 	startInput: string;
 	endInput: string;
-	count: number;
-	minutes: number;
+	maxCount: number;
+	formattedMaxCount: string;
+	rangeCount: number;
+	rangePreview: PracticeRangePreview | null;
+	errorMessage: string | null;
 	onChangeStart: (value: string) => void;
 	onChangeEnd: (value: string) => void;
 	onCommitRange: () => void;
 }
 
-function renderRangeFields(
-	t: Translate,
-	{
-		startInput,
-		endInput,
-		count,
-		minutes,
-		onChangeStart,
-		onChangeEnd,
-		onCommitRange,
-	}: RangeFieldsProps,
-): React.JSX.Element {
+function renderRangeFields({
+	language,
+	t,
+	startInput,
+	endInput,
+	maxCount,
+	formattedMaxCount,
+	rangeCount,
+	rangePreview,
+	errorMessage,
+	onChangeStart,
+	onChangeEnd,
+	onCommitRange,
+}: RangeFieldsProps): React.JSX.Element {
+	const hasError = errorMessage !== null;
 	const fields = [
 		{ label: "practice.rangeStart", value: startInput, onChange: onChangeStart },
 		{ label: "practice.rangeEnd", value: endInput, onChange: onChangeEnd },
@@ -537,22 +626,51 @@ function renderRangeFields(
 						<span className={styles.inputLabel}>{t(label)}</span>
 						<FlashcardInput
 							type="number"
+							inputMode="numeric"
 							className={styles.input}
 							value={value}
+							min={1}
+							max={maxCount}
+							invalid={hasError}
 							onChange={(event) => onChange(event.target.value)}
-							onBlur={onCommitRange}
+							onBlur={() => {
+								if (!hasError) onCommitRange();
+							}}
+							onKeyDown={(event) => {
+								if (event.key === "Enter" && !event.metaKey && !event.ctrlKey) {
+									event.preventDefault();
+									if (!hasError) onCommitRange();
+								}
+							}}
 						/>
 					</label>
 				))}
-			</div>
-			<div className={practiceStyles.rangeSelectedNotice}>
-				<span className={practiceStyles.rangeCountHighlight}>
-					{t("practice.rangeSelectedSummary", { count })}
-				</span>
-				<span className={practiceStyles.rangeEstimatedTime}>
-					（{t("practice.estimatedTime", { minutes })}）
+				<span className={styles.inputHint}>
+					{t("practice.rangeBoundHint", { max: formattedMaxCount })}
 				</span>
 			</div>
+			{errorMessage ? (
+				<p className={styles.fieldError} role="alert">
+					{errorMessage}
+				</p>
+			) : (
+				<div className={practiceStyles.rangePreview}>
+					{rangePreview && (
+						<span className={practiceStyles.rangeWords}>
+							#{formatDeckCount(language, rangePreview.startIndex)}{" "}
+							{rangePreview.startText}
+							{rangePreview.endIndex > rangePreview.startIndex
+								? ` → #${formatDeckCount(language, rangePreview.endIndex)} ${rangePreview.endText}`
+								: ""}
+						</span>
+					)}
+					<span className={practiceStyles.rangeCount}>
+						{t("practice.rangeSelectedSummary", {
+							count: formatDeckCount(language, rangeCount),
+						})}
+					</span>
+				</div>
+			)}
 		</div>
 	);
 }

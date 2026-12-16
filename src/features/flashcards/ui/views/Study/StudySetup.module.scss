@@ -1,6 +1,10 @@
 @use "../../../../../core/styles/breakpoints.scss";
+@use "../../../../../core/styles/mixins.scss" as *;
+
 .plan {
-	padding-block: var(--fc-space-2) var(--fc-space-5);
+	display: flex;
+	flex-direction: column;
+	gap: var(--fc-group-gap);
 }
 
 .panelHeading {
@@ -9,52 +13,46 @@
 	justify-content: space-between;
 	flex-wrap: wrap;
 	gap: var(--fc-space-2);
-	padding: var(--fc-space-2) 0 var(--fc-space-4);
 
 	h2 {
 		margin: 0;
-		font-size: var(--fc-font-md);
+		font-size: var(--fc-font-section-title);
 		font-weight: var(--fc-weight-semibold);
+		color: var(--fc-text);
 	}
 
 	> span {
 		color: var(--fc-muted);
 		font-size: var(--fc-font-xs);
+		font-variant-numeric: tabular-nums;
 	}
 }
 
-.dayList {
-	display: flex;
-	flex-direction: column;
-	gap: var(--fc-space-2);
-
-	&:empty {
-		display: none;
-	}
+.dayList,
+.planCollapseGroup {
+	@include fc-list-group;
 }
 
-.dayItem:global(.fc-rail-row) {
+.dayRow {
+	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto auto;
 	grid-template-areas: "main progress actions";
-	scroll-margin-block: var(--fc-space-3);
+	align-items: center;
+	gap: var(--fc-space-5);
+	padding: var(--fc-space-3) var(--fc-space-5);
+	@include fc-list-row;
 
-	:global(.fc-rail-row__main) {
-		grid-area: main;
+	&:hover,
+	&:focus-within {
+		background-color: transparent;
 	}
-	border-color: transparent;
-	transform: none;
-	box-shadow: none;
 
 	&[data-state="active"] {
-		background: color-mix(in srgb, var(--fc-primary) 6%, var(--fc-surface-section));
-		border-color: color-mix(in srgb, var(--fc-primary) 18%, var(--fc-line-soft));
+		background: color-mix(in srgb, var(--fc-primary-fill) 7%, var(--fc-list-bg));
 	}
 
 	&[data-state="fresh"] {
-		color: var(--fc-muted);
-		background: transparent;
-
-		:global(.fc-rail-row__title) {
+		.dayTitle {
 			color: var(--fc-muted);
 		}
 	}
@@ -64,33 +62,45 @@
 	}
 }
 
-.dayInfo {
+.dayMain {
+	grid-area: main;
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
 	gap: var(--fc-space-2);
+	min-width: 0;
 }
 
 .dayBadge {
 	display: inline-flex;
+	align-items: center;
 	color: var(--fc-muted);
 
 	[data-state="active"] & {
 		color: var(--fc-primary);
 	}
+}
+
+.dayTitle {
+	font-size: var(--fc-font-sm);
+	font-weight: var(--fc-weight-semibold);
+	color: var(--fc-text);
+}
+
+.todayPill {
+	padding: var(--fc-space-half) var(--fc-space-2);
+	border-radius: var(--fc-radius-pill);
+	background: var(--fc-primary-bg);
+	color: var(--fc-primary);
+	font-size: var(--fc-font-xs);
+	font-weight: var(--fc-weight-medium);
+	white-space: nowrap;
 }
 
 .dayStatus {
 	color: var(--fc-muted);
 	font-size: var(--fc-font-xs);
 	white-space: nowrap;
-
-	[data-state="active"] & {
-		padding: var(--fc-space-half) var(--fc-space-2);
-		border-radius: var(--fc-radius-pill);
-		background: var(--fc-primary-bg);
-		color: var(--fc-primary);
-	}
 }
 
 .dayProgress {
@@ -104,22 +114,68 @@
 	font-family: var(--fc-font-data);
 	font-variant-numeric: tabular-nums;
 	font-size: var(--fc-font-xs);
+	color: var(--fc-muted);
 	white-space: nowrap;
+}
 
-	> span {
-		color: var(--fc-muted);
+.dayActions {
+	grid-area: actions;
+	@include fc-list-actions;
+
+	:global(.flashcard-btn) {
+		@include fc-list-button;
 	}
 }
 
-@mixin compact-plan {
-	.dayItem:global(.fc-rail-row) {
+:global(.flashcard-root) .plan button.planToggle {
+	@include fc-button-reset;
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--fc-space-2);
+	width: 100%;
+	min-height: var(--fc-control-lg);
+	height: auto;
+	padding: var(--fc-space-3) var(--fc-space-5);
+	border: 0;
+	border-radius: var(--fc-radius-lg);
+	color: var(--fc-text);
+	font-size: var(--fc-font-sm);
+	font-weight: var(--fc-weight-medium);
+	text-align: start;
+
+	&:hover {
+		background: var(--fc-list-hover);
+	}
+
+	&:focus-visible {
+		@include fc-focus-ring;
+	}
+}
+
+.planToggleHint {
+	margin-inline-start: auto;
+	color: var(--fc-muted);
+	font-size: var(--fc-font-xs);
+	font-weight: var(--fc-weight-regular);
+}
+
+.planCollapseBody {
+	border-top: 1px solid var(--fc-list-divider);
+}
+
+@media (pointer: coarse) {
+	:global(.flashcard-root) .plan button.planToggle {
+		min-height: var(--fc-touch-target);
+	}
+}
+
+@container flashcard-page (max-width: #{breakpoints.$phone}) {
+	.dayRow {
 		grid-template-columns: minmax(0, 1fr) auto;
 		grid-template-areas: "main progress" "actions actions";
-		row-gap: var(--fc-space-2);
-
-		:global(.fc-rail-row__actions) {
-			grid-area: actions;
-		}
+		gap: var(--fc-space-2) var(--fc-space-3);
+		padding: var(--fc-space-3) var(--fc-space-4);
 	}
 
 	.dayProgress {
@@ -127,25 +183,8 @@
 		align-items: flex-end;
 		gap: var(--fc-space-1);
 	}
-}
 
-@container flashcard-page (max-width: #{breakpoints.$phone}) {
-	@include compact-plan;
-}
-
-/* Keep the host's generic button surface off the quiet group headings. */
-:global(.flashcard-root) .plan button:global(.fc-disclosure) {
-	justify-content: flex-start;
-	min-height: var(--fc-control-md);
-	height: var(--fc-control-md);
-	padding-inline: var(--fc-space-3);
-	border-radius: var(--fc-radius-sm);
-	border: 0;
-	background: transparent;
-	box-shadow: none;
-	text-align: start;
-
-	&:hover {
-		background: var(--fc-surface-hover);
+	:global(.flashcard-root) .plan button.planToggle {
+		padding: var(--fc-space-3) var(--fc-space-4);
 	}
 }

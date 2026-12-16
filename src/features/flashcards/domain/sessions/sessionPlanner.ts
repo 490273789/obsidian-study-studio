@@ -205,7 +205,7 @@ export function getPracticeSetupPlan(
 	initialSelection?: PracticeSelection,
 ): PracticeSetupPlan {
 	const maxQuestions = deck.cards.length;
-	const maxRangeStart = Math.max(1, maxQuestions - 1);
+	const maxRangeStart = Math.max(1, maxQuestions);
 	const defaultQuestionCount = Math.min(50, maxQuestions);
 	const initialQuestionCount =
 		initialSelection?.kind === "random"
