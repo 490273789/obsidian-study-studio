@@ -31,6 +31,7 @@ describe("settings slices registry", () => {
 			"audioPractice",
 			"dailyNewCards",
 			"dailyReviewCards",
+			"deckCategories",
 			"deckOrder",
 			"deckStudySettings",
 			"dictionary",

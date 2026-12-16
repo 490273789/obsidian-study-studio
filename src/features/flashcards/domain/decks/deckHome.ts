@@ -28,6 +28,7 @@ import type {
 	StudyHistoryEntry,
 	StudySettings,
 } from "../../../../core/shared/types";
+import { categoriesByTag, tagKey, type DeckCategory } from "../../settings/deckCategories";
 import type { FlashcardStudySettings } from "../../settings/slice";
 import {
 	calculateDailyNewCardsFromDays,
@@ -134,7 +135,14 @@ export interface ChallengeReadiness {
 	} | null;
 }
 
+export interface DeckHomeCategory {
+	/** Empty name is the fallback for decks without a category. */
+	readonly name: string;
+	readonly decks: readonly DeckHomeDeckSnapshot[];
+}
+
 export interface DeckHomeSnapshot {
+	readonly categories: readonly DeckHomeCategory[];
 	readonly challenge: ChallengeReadiness;
 	readonly revision: number;
 	/** Clock instant used to evaluate this snapshot's learning readiness. */
@@ -1067,6 +1075,7 @@ class DefaultDeckHome implements DeckHome {
 			revision,
 			evaluatedAt: now.getTime(),
 			decks: deckSnapshots,
+			categories: groupDecks(settings.deckCategories, deckSnapshots),
 			totals,
 			studyHistory: this.options.repository.getStudyHistory(),
 			spellingProgress: this.options.repository.getSpellingProgress(),
@@ -1335,6 +1344,22 @@ function toSpellingSnapshot(eligibility: SpellingDeckEligibility): DeckSpellingS
 }
 
 const frozenLearningFootprints = new WeakSet<LearningFootprintSnapshot>();
+
+function groupDecks(
+	categories: readonly DeckCategory[],
+	decks: readonly DeckHomeDeckSnapshot[],
+): readonly DeckHomeCategory[] {
+	if (!categories.length) return Object.freeze([]);
+	const byTag = categoriesByTag(categories);
+	const groups = new Map(categories.map(({ name }) => [name, [] as DeckHomeDeckSnapshot[]]));
+	groups.set("", []);
+	for (const deck of decks) groups.get(byTag.get(tagKey(deck.tag)) ?? "")!.push(deck);
+	return Object.freeze(
+		[...groups]
+			.filter(([, rows]) => rows.length)
+			.map(([name, rows]) => Object.freeze({ name, decks: Object.freeze(rows) })),
+	);
+}
 
 function freezeDeckHomeSnapshot(snapshot: DeckHomeSnapshot): DeckHomeSnapshot {
 	for (const deck of snapshot.decks) {

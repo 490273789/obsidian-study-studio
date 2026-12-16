@@ -74,11 +74,13 @@ export function ReorderableList({
 	interaction,
 	language,
 	strategy = verticalListSortingStrategy,
+	canDrop,
 	children,
 }: {
 	interaction: SortableInteraction;
 	language: Language;
 	strategy?: SortingStrategy;
+	canDrop?: (activeId: string, overId: string) => boolean;
 	children: React.ReactNode;
 }) {
 	useLayoutEffect(() => () => interaction.cancelDrag(), [interaction]);
@@ -92,12 +94,24 @@ export function ReorderableList({
 		interaction.beginDrag(String(active.id));
 	}
 	function handleDragEnd({ active, over }: DragEndEvent): void {
-		interaction.drop(String(active.id), over ? String(over.id) : null);
+		const target =
+			over && (!canDrop || canDrop(String(active.id), String(over.id)))
+				? String(over.id)
+				: null;
+		interaction.drop(String(active.id), target);
 	}
 	return (
 		<DndContext
 			sensors={snapshot.disabled ? NO_SENSORS : sensors}
-			collisionDetection={closestCenter}
+			collisionDetection={
+				canDrop
+					? (args) =>
+							closestCenter(args).filter(
+								({ id }, index) =>
+									index === 0 && canDrop(String(args.active.id), String(id)),
+							)
+					: closestCenter
+			}
 			accessibility={sortableAccessibility(language, snapshot.items)}
 			onDragStart={handleDragStart}
 			onDragEnd={handleDragEnd}

@@ -176,6 +176,7 @@ function harness(decks?: DeckOverrides[]) {
 	const snapshot: DeckHomeSnapshot = {
 		revision: 0,
 		evaluatedAt: 0,
+		categories: [],
 		decks: deckInputs.map((input) => ({
 			id: input.id,
 			name: input.id,
@@ -513,6 +514,32 @@ describe("deck reorder availability", () => {
 });
 
 describe("deck row presentation state", () => {
+	it("collapses categories independently and reorders within one while keeping the others", () => {
+		const h = harness([
+			{ id: "first", totalCards: 2, newCards: 2 },
+			{ id: "third", totalCards: 3, newCards: 1, dueCards: 2 },
+			{ id: "second", totalCards: 2, newCards: 2 },
+		]);
+		const [first, third, second] = h.props.snapshot.decks;
+		h.props.snapshot = {
+			...h.props.snapshot,
+			categories: [
+				{ name: "Reading", decks: [first!, second!] },
+				{ name: "", decks: [third!] },
+			],
+		};
+		h.render();
+		expect(h.deckIds()).toEqual(["first", "second", "third"]);
+		h.clickTreeButton("flashcard-category-toggle");
+		expect(h.deckIds()).toEqual(["third"]);
+		h.clickTreeButton("flashcard-category-toggle");
+		h.drop();
+		expect(h.act).toHaveBeenCalledWith({
+			kind: "reorder",
+			deckIds: ["second", "third", "first"],
+		});
+	});
+
 	it("keeps the current recommendation rule and opens the recommended deck", () => {
 		const h = harness([
 			{ id: "fresh", totalCards: 100, newCards: 100 },

@@ -1,7 +1,7 @@
 import { Notice } from "obsidian";
 import type { OwnedSettings } from "../../../core/host/settingsSlices";
 import type { WorkbenchHost, WorkbenchSettingsSection } from "../../../core/host/workbench";
-import { defineSettings } from "../../../core/settings/presentation";
+import { defineSettings, type SettingsRowBuilder } from "../../../core/settings/presentation";
 import type {
 	Language,
 	PronunciationAccent,
@@ -13,6 +13,12 @@ import type { CardIdentityContinuity } from "../domain/identity/cardIdentityCont
 import { describeSynchronizationOutcome } from "../domain/identity/synchronizationFeedback";
 import type { PronunciationRuntime } from "../domain/pronunciation";
 import type { FlashcardPersistence } from "../domain/storage/flashcardPersistence";
+import {
+	categoriesByTag,
+	normalizeDeckCategories,
+	tagKey,
+	type DeckCategory,
+} from "../settings/deckCategories";
 import { STUDY_ORDER_OPTIONS, STUDY_SETTINGS_LIMITS, parseStudyOrder } from "../settings/studyMeta";
 import { createTranslator } from "../strings/index";
 
@@ -40,10 +46,9 @@ export function createFlashcardSettingsSection(
 	let hasLoadedTags = false;
 	let tagScanFailed = false;
 	let tagsCollapsed: boolean | null = null;
+	const collapsedCategories = new Set<string>();
 
 	const stringsForHost = () => createTranslator(host.settings.read().language);
-
-	const isTagsCollapsed = () => tagsCollapsed ?? host.settings.read().flashcardTags.length > 3;
 
 	const writeSettings = async (
 		patch: Partial<OwnedSettings<"flashcards">>,
@@ -53,10 +58,27 @@ export function createFlashcardSettingsSection(
 		if (refreshSection) host.settingsTab.refresh(FLASHCARD_SECTION_ID);
 	};
 
-	const patchTags = (mutate: (tags: string[]) => void): Promise<void> => {
-		const flashcardTags = [...host.settings.read().flashcardTags];
-		mutate(flashcardTags);
-		return writeSettings({ flashcardTags }, true);
+	const patchTags = async (
+		mutate: (tags: string[], categories: DeckCategory[]) => void,
+	): Promise<void> => {
+		await host.settings.update(({ flashcardTags, deckCategories }) => {
+			mutate(flashcardTags, deckCategories);
+			return {
+				flashcardTags,
+				deckCategories: normalizeDeckCategories(deckCategories, flashcardTags),
+			};
+		});
+		host.settingsTab.refresh(FLASHCARD_SECTION_ID);
+	};
+
+	const patchCategories = async (
+		mutate: (categories: DeckCategory[], tags: string[]) => void,
+	) => {
+		await host.settings.update(({ flashcardTags, deckCategories }) => {
+			mutate(deckCategories, flashcardTags);
+			return { deckCategories };
+		});
+		host.settingsTab.refresh(FLASHCARD_SECTION_ID);
 	};
 
 	const patchStudy = (patch: Partial<StudySettings>): Promise<void> =>
@@ -73,9 +95,10 @@ export function createFlashcardSettingsSection(
 
 	const cleanMissingConfiguredTags = (
 		nextAvailableTags: string[],
+		originalTags: string[],
 	): { flashcardTags: string[]; removedCount: number } => {
 		const availableTagSet = new Set(nextAvailableTags.map((tag) => tag.trim().toLowerCase()));
-		const originalTags = host.settings.read().flashcardTags;
+
 		const flashcardTags = originalTags.filter((tag) => {
 			const normalizedTag = tag.trim();
 			return normalizedTag.length === 0 || availableTagSet.has(normalizedTag.toLowerCase());
@@ -114,9 +137,17 @@ export function createFlashcardSettingsSection(
 
 			let removedCount = 0;
 			if (options.cleanConfiguredTags) {
-				const cleaned = cleanMissingConfiguredTags(availableTags);
-				removedCount = cleaned.removedCount;
-				await host.settings.update({ flashcardTags: cleaned.flashcardTags });
+				await host.settings.update(({ flashcardTags, deckCategories }) => {
+					const cleaned = cleanMissingConfiguredTags(availableTags, flashcardTags);
+					removedCount = cleaned.removedCount;
+					return {
+						flashcardTags: cleaned.flashcardTags,
+						deckCategories: normalizeDeckCategories(
+							deckCategories,
+							cleaned.flashcardTags,
+						),
+					};
+				});
 			}
 
 			new Notice(
@@ -161,10 +192,96 @@ export function createFlashcardSettingsSection(
 			const pronunciationSettings = pronunciation.settings;
 			const pronunciationBusy = pronunciation.management !== "idle";
 
+			const renderTagEditor = (row: SettingsRowBuilder) => {
+				const byTag = categoriesByTag(settings.deckCategories);
+				row.editableList("tags", {
+					values: settings.flashcardTags,
+					grouping: {
+						collapsed: [...collapsedCategories],
+						onToggle: (name) => {
+							if (!collapsedCategories.delete(name)) collapsedCategories.add(name);
+							host.settingsTab.refresh(FLASHCARD_SECTION_ID);
+						},
+						names: settings.deckCategories.map((group) => group.name),
+						assignments: settings.flashcardTags.map(
+							(tag) => byTag.get(tagKey(tag)) ?? "",
+						),
+						labels: {
+							ungrouped: t("settings.uncategorized"),
+							confirm: t("common.confirm"),
+							cancel: t("common.cancel"),
+							name: t("settings.categoryName"),
+							add: t("settings.addCategory"),
+							invalid: t("settings.invalidCategory"),
+							remove: t("settings.removeCategory"),
+							empty: t("settings.emptyCategory"),
+							drag: t("settings.dragCategory"),
+							assign: t("settings.assignCategory"),
+							up: t("settings.categoryUp"),
+							down: t("settings.categoryDown"),
+						},
+						onAdd: (name) => {
+							collapsedCategories.delete(name);
+							return patchCategories((groups) => groups.push({ name, tags: [] }));
+						},
+						onRename: (index, name) =>
+							patchCategories((groups) => {
+								groups[index]!.name = name;
+							}),
+						onRemove: (index) => {
+							collapsedCategories.delete("");
+							collapsedCategories.delete(settings.deckCategories[index]!.name);
+							return patchCategories((groups) => groups.splice(index, 1));
+						},
+						onMove: (from, to) =>
+							patchCategories((groups) => {
+								groups.splice(to, 0, ...groups.splice(from, 1));
+							}),
+						onAssign: (index, name) =>
+							patchCategories((groups, tags) => {
+								const tag = tags[index]!;
+								if (!tag.trim()) return;
+								for (const group of groups) {
+									group.tags = group.tags.filter(
+										(member) => tagKey(member) !== tagKey(tag),
+									);
+									if (group.name === name) group.tags.push(tag);
+								}
+							}),
+					},
+					placeholder: t("settings.flashcardTagPlaceholder"),
+					addLabel: t("settings.addTag"),
+					removeAriaLabel: t("settings.removeTag"),
+					disabled: isLoadingTags,
+					onChange: (index, value) =>
+						patchTags((tags, categories) => {
+							const previous = tagKey(tags[index]!);
+							const next = value.trim();
+							if (!tags.some((tag) => tagKey(tag) === tagKey(next))) {
+								for (const group of categories) {
+									group.tags = group.tags.map((tag) =>
+										tagKey(tag) === previous ? next : tag,
+									);
+								}
+							}
+							tags[index] = next;
+						}),
+					onAdd: () => {
+						tagsCollapsed = false;
+						collapsedCategories.delete("");
+						return patchTags((tags) => tags.push(""));
+					},
+					onRemove: (index) =>
+						patchTags((tags) => {
+							tags.splice(index, 1);
+						}),
+				});
+			};
+
 			return defineSettings("flashcards", (page) => {
 				page.group("flashcards", t("settings.deckSourcesGroup"), (group) => {
 					const tagCount = settings.flashcardTags.length;
-					const collapsed = isTagsCollapsed();
+					const collapsed = tagCount > 1 && (tagsCollapsed ?? tagCount > 3);
 					const tagsSummary = collapsed
 						? t("settings.flashcardTagsCollapsedDesc", {
 								count: tagCount,
@@ -185,31 +302,13 @@ export function createFlashcardSettingsSection(
 										? t("settings.expandTags", { count: tagCount })
 										: t("settings.collapseTags"),
 									onPress: () => {
-										tagsCollapsed = !isTagsCollapsed();
+										tagsCollapsed = !collapsed;
 										host.settingsTab.refresh(FLASHCARD_SECTION_ID);
 									},
 								});
 							}
 							if (!collapsed) {
-								row.editableList("tags", {
-									values: settings.flashcardTags,
-									placeholder: t("settings.flashcardTagPlaceholder"),
-									addLabel: t("settings.addTag"),
-									removeAriaLabel: t("settings.removeTag"),
-									disabled: isLoadingTags,
-									onChange: (index, value) =>
-										patchTags((tags) => {
-											tags[index] = value;
-										}),
-									onAdd: () => {
-										tagsCollapsed = false;
-										return patchTags((tags) => tags.push(""));
-									},
-									onRemove: (index) =>
-										patchTags((tags) => {
-											tags.splice(index, 1);
-										}),
-								});
+								renderTagEditor(row);
 							}
 						},
 					);
@@ -239,6 +338,7 @@ export function createFlashcardSettingsSection(
 											: t("settings.noDiscoveredTags"),
 								onChoose: (tag) => {
 									tagsCollapsed = false;
+									collapsedCategories.delete("");
 									return patchTags((tags) => tags.push(tag));
 								},
 							});

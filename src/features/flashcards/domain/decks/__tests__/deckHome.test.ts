@@ -308,6 +308,43 @@ describe("DeckHome", () => {
 		events = [];
 	});
 
+	it("groups all files with a matching tag, keeping unassigned decks last and totals global", () => {
+		const decks = [
+			makeDeck("one"),
+			{ ...makeDeck("misc"), tag: "#free" },
+			makeDeck("two"),
+			{ ...makeDeck("last"), tag: "#other" },
+		];
+		const repository = new MemoryRepository(
+			decks,
+			makeSettings({
+				flashcardTags: ["#Word", "#other", "#free"],
+				deckCategories: [
+					{ name: "Other", tags: ["#other"] },
+					{ name: "Empty", tags: [] },
+					{ name: "Reading", tags: ["#Word"] },
+				],
+			}),
+		);
+		const home = createDeckHome({
+			repository,
+			identity: makeIdentity(),
+			saveSettingsPatch: vi.fn(),
+			exportDeck: vi.fn(),
+			report: vi.fn(),
+		});
+		const snapshot = home.getSnapshot();
+		expect(
+			snapshot.categories.map(({ name, decks }) => [name, decks.map((deck) => deck.id)]),
+		).toEqual([
+			["Other", ["last"]],
+			["Reading", ["one", "two"]],
+			["", ["misc"]],
+		]);
+		expect(snapshot.totals.deckCount).toBe(4);
+		home.dispose();
+	});
+
 	it("counts only learned, stable, spellable challenge identities", () => {
 		const deck = makeDeck();
 		deck.cards = [

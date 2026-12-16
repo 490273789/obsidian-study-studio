@@ -194,6 +194,7 @@ export class FlashcardRepository
 			? structuredClone(options.initialSettings)
 			: {
 					flashcardTags: [],
+					deckCategories: [],
 					wordLearningDecks: {},
 					deckOrder: [],
 					dailyNewCards: 20,

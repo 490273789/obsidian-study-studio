@@ -196,6 +196,73 @@ describe("flashcard settings section", () => {
 		expect(fake.settingsTab.refresh).toHaveBeenCalledWith(FLASHCARD_SECTION_ID);
 	});
 
+	it("keeps a collapsed category available as a target and cleans missing members", async () => {
+		const { fake, section } = createHarness({
+			settings: {
+				flashcardTags: ["#word", "#lost"],
+				deckCategories: [{ name: "Study", tags: ["#lost"] }],
+			},
+			snapshotTags: ["#word"],
+		});
+		const page = section.presentation("en");
+		const tags = control(row(page, "flashcards", "configured-tags"), "tags");
+		if (tags.kind !== "editableList" || !tags.grouping) throw new Error("Missing categories");
+		expect(await page.invoke({ action: tags.grouping.toggle, value: "Study" })).toMatchObject({
+			status: "applied",
+		});
+		expect(fake.updateSettings).not.toHaveBeenCalled();
+		await page.invoke({ action: tags.grouping.assign, value: { index: 0, value: "Study" } });
+		const latest = section.presentation("en");
+		const refreshed = control(row(latest, "flashcards", "configured-tags"), "tags");
+		if (refreshed.kind !== "editableList") throw new Error("Missing editor");
+		expect(refreshed.grouping?.collapsed).toEqual(["Study"]);
+		const cleanup = control(row(latest, "maintenance", "clean-tags"), "control");
+		if (cleanup.kind !== "button") throw new Error("Missing cleanup");
+		await latest.invoke({ action: cleanup.action, value: undefined });
+		expect(fake.host.settings.read().deckCategories).toEqual([
+			{ name: "Study", tags: ["#word"] },
+		]);
+	});
+
+	it("creates, reorders and removes categories without losing tags or scanning notes", async () => {
+		const { fake, section, synchronize } = createHarness({
+			settings: { flashcardTags: ["#word", "#phrase"] },
+		});
+		function editor() {
+			const page = section.presentation("en");
+			const tags = control(row(page, "flashcards", "configured-tags"), "tags");
+			if (tags.kind !== "editableList" || !tags.grouping)
+				throw new Error("Missing categories");
+			return { page, tags, groups: tags.grouping };
+		}
+		async function edit(key: "add" | "rename" | "assign" | "move" | "remove", value: unknown) {
+			const { page, groups } = editor();
+			return (await page.invoke({ action: groups[key], value })).status;
+		}
+		expect(await edit("add", " Reading ")).toBe("applied");
+		expect(await edit("add", "reading")).toBe("failed");
+		expect(await edit("add", " ")).toBe("failed");
+		await edit("add", "Notes");
+		await edit("assign", { index: 0, value: "Reading" });
+		await edit("assign", { index: 1, value: "Reading" });
+		await edit("assign", { index: 0, value: "Notes" });
+		await edit("move", { fromIndex: 1, toIndex: 0 });
+		await edit("rename", { index: 0, value: "Writing" });
+		expect(await edit("assign", { index: 1, value: "Missing" })).toBe("failed");
+		const { page, tags } = editor();
+		await page.invoke({ action: tags.changeAction, value: { index: 1, value: "#idiom" } });
+		expect(fake.host.settings.read().deckCategories).toEqual([
+			{ name: "Writing", tags: ["#word"] },
+			{ name: "Reading", tags: ["#idiom"] },
+		]);
+		await edit("remove", 0);
+		expect(fake.host.settings.read().flashcardTags).toEqual(["#word", "#idiom"]);
+		expect(editor().groups.assignments).toEqual(["", "Reading"]);
+		await edit("assign", { index: 1, value: "" });
+		expect(fake.host.settings.read().deckCategories).toEqual([{ name: "Reading", tags: [] }]);
+		expect(synchronize).not.toHaveBeenCalled();
+	});
+
 	it("persists study and FSRS settings within limits and rejects invalid integer counts", async () => {
 		const { fake, section } = createHarness();
 		const presentation = section.presentation("en");

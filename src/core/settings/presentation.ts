@@ -91,8 +91,57 @@ export interface SettingsStatusSnapshot extends SettingsControlState {
 	text: string;
 }
 
+interface ListGroups {
+	collapsed: readonly string[];
+	names: readonly string[];
+	/** One group name per value. The empty string means unassigned. */
+	assignments: readonly string[];
+	labels: {
+		ungrouped: string;
+		confirm: string;
+		cancel: string;
+		name: string;
+		add: string;
+		invalid: string;
+		remove: string;
+		empty: string;
+		drag: string;
+		assign: string;
+		up: string;
+		down: string;
+	};
+}
+
+export interface SettingsListGroupsSnapshot extends ListGroups {
+	toggle: SettingsActionRef<string>;
+	add: SettingsActionRef<string>;
+	rename: SettingsActionRef<{ index: number; value: string }>;
+	remove: SettingsActionRef<number>;
+	move: SettingsActionRef<{ fromIndex: number; toIndex: number }>;
+	assign: SettingsActionRef<{ index: number; value: string }>;
+}
+
+interface ListGroupsSpec extends ListGroups {
+	onToggle(name: string): SettingsActionResult;
+	onAdd(name: string): SettingsActionResult;
+	onRename(index: number, name: string): SettingsActionResult;
+	onRemove(index: number): SettingsActionResult;
+	onMove(from: number, to: number): SettingsActionResult;
+	onAssign(index: number, name: string): SettingsActionResult;
+}
+
+export function validGroupName(groups: ListGroups, name: string, except?: number): boolean {
+	const key = name.trim().toLowerCase();
+	return (
+		!!key &&
+		key !== groups.labels.ungrouped.toLowerCase() &&
+		!groups.names.some((existing, index) => index !== except && existing.toLowerCase() === key)
+	);
+}
+
 export interface SettingsEditableListSnapshot extends SettingsControlState {
 	kind: "editableList";
+	grouping?: SettingsListGroupsSnapshot;
 	values: readonly string[];
 	placeholder: string;
 	addLabel: string;
@@ -269,6 +318,7 @@ interface SettingsButtonSpec {
 }
 
 interface SettingsEditableListSpec {
+	grouping?: ListGroupsSpec;
 	values: readonly string[];
 	placeholder: string;
 	addLabel: string;
@@ -773,6 +823,9 @@ class RowComposer implements SettingsRowBuilder {
 		const disabled = this.parentDisabled || (spec.disabled ?? false);
 		this.add(key, {
 			kind: "editableList",
+			grouping:
+				spec.grouping &&
+				registerListGroups(this.actions, path, disabled, spec.grouping, spec.values.length),
 			key,
 			disabled,
 			values: [...spec.values],
@@ -971,6 +1024,71 @@ function createButton(
 		icon: spec.icon,
 		action: registerAction(actions, `${path}/${key}:press`, disabled, parseVoid, () =>
 			spec.onPress(),
+		),
+	};
+}
+
+function registerListGroups(
+	actions: Map<string, ActionEntry>,
+	path: string,
+	disabled: boolean,
+	groups: ListGroupsSpec,
+	length: number,
+): SettingsListGroupsSnapshot {
+	const names = [...groups.names];
+	const allowed = new Set(["", ...names]);
+	const validateName = (value: unknown, except?: number) => {
+		const name = parseString(value).trim();
+		if (!validGroupName(groups, name, except))
+			invalidInteraction("Invalid or duplicate group name");
+		return name;
+	};
+	return {
+		names,
+		assignments: [...groups.assignments],
+		collapsed: [...groups.collapsed],
+		toggle: registerAction(
+			actions,
+			path + ":toggle-group",
+			disabled,
+			stringIn(allowed),
+			groups.onToggle,
+		),
+		labels: { ...groups.labels },
+		add: registerAction(actions, path + ":add-group", disabled, validateName, groups.onAdd),
+		rename: registerAction(
+			actions,
+			path + ":rename-group",
+			disabled,
+			(value) => {
+				const change = parseListChange(value, names.length);
+				return { index: change.index, value: validateName(change.value, change.index) };
+			},
+			({ index, value }) => groups.onRename(index, value),
+		),
+		remove: registerAction(
+			actions,
+			path + ":remove-group",
+			disabled,
+			(value) => parseIndex(value, names.length),
+			groups.onRemove,
+		),
+		move: registerAction(
+			actions,
+			path + ":move-group",
+			disabled,
+			(value) => parseMove(value, names.length),
+			({ fromIndex, toIndex }) => groups.onMove(fromIndex, toIndex),
+		),
+		assign: registerAction(
+			actions,
+			path + ":assign",
+			disabled,
+			(value) => {
+				const change = parseListChange(value, length);
+				return { index: change.index, value: stringIn(allowed)(change.value) };
+			},
+			({ index, value }) => groups.onAssign(index, value),
 		),
 	};
 }

@@ -815,3 +815,71 @@
 		transition: none;
 	}
 }
+
+.category {
+	min-width: 0;
+	border: 1px solid var(--fc-line-soft);
+	border-radius: var(--fc-radius-lg);
+	background: var(--fc-surface-card);
+
+	> h3 {
+		margin: 0;
+	}
+
+	.deckList {
+		gap: var(--fc-space-2);
+		padding: 0 var(--fc-space-4) var(--fc-space-2);
+	}
+
+	.zoneHeader {
+		margin: 0;
+		padding: var(--fc-space-3) var(--fc-space-2) var(--fc-space-1);
+		border-top: 1px solid var(--fc-line-soft);
+	}
+
+	.focusRows,
+	.freshRows,
+	.completedGroup {
+		border: 0;
+	}
+
+	.completedGroup {
+		background: var(--fc-surface-section);
+	}
+}
+
+:global(.flashcard-root) button.categoryHead {
+	@include fc-button-reset;
+	width: 100%;
+	height: auto;
+	min-height: 44px;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--fc-space-3);
+	padding: var(--fc-space-4);
+	border-radius: var(--fc-radius-lg);
+	font-size: var(--fc-font-lg);
+	font-weight: var(--fc-weight-semibold);
+	color: var(--fc-text);
+	box-shadow: none;
+	white-space: normal;
+	overflow-wrap: anywhere;
+
+	svg {
+		flex: none;
+		color: var(--fc-primary);
+	}
+
+	.completedDue {
+		font-size: var(--fc-font-sm);
+		font-weight: var(--fc-weight-medium);
+	}
+
+	&:hover {
+		background: var(--fc-list-hover);
+	}
+	&:focus-visible {
+		@include fc-focus-ring;
+	}
+}

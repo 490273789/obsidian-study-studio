@@ -12,6 +12,29 @@ describe("flashcard settings slice", () => {
 		const normalized = flashcardSettingsSlice.normalize({ flashcardTag: "#legacy" });
 
 		expect(normalized.flashcardTags).toEqual(["#legacy"]);
+		expect(normalized.deckCategories).toEqual([]);
+	});
+
+	it("keeps ordered categories and assigns each configured tag at most once", () => {
+		const settings = flashcardSettingsSlice.normalize({
+			flashcardTags: ["#One", "#two", "#free"],
+			deckCategories: [
+				null,
+				{ name: " Reading ", tags: [" #ONE ", "#gone", "#one", 1] },
+				{ name: "Writing", tags: ["#One", "#two"] },
+				{ name: "Empty", tags: [] },
+				{ name: "reading", tags: ["#free"] },
+				{ name: "", tags: [] },
+			],
+		});
+		const copy = flashcardSettingsSlice.clone(settings);
+		expect(copy.deckCategories).toEqual([
+			{ name: "Reading", tags: ["#One"] },
+			{ name: "Writing", tags: ["#two"] },
+			{ name: "Empty", tags: [] },
+		]);
+		copy.deckCategories[0]!.tags.push("#free");
+		expect(settings.deckCategories[0]!.tags).toEqual(["#One"]);
 	});
 
 	it("keeps a stored tag list over the legacy single tag", () => {

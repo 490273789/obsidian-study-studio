@@ -1,3 +1,4 @@
+import { normalizeDeckCategories, type DeckCategory } from "./deckCategories";
 import { stringArrayEquals } from "../../../core/shared/utils";
 import { normalizeLanguage } from "../../../core/i18n";
 import { DEFAULT_PRACTICE_MESSAGES, getDefaultPracticeMessages } from "../strings/index";
@@ -9,8 +10,10 @@ import type { StudySettings } from "../../../core/shared/types";
  * overrides, the FSRS study parameters, and the practice completion messages.
  */
 export interface FlashcardStudySettings extends StudySettings {
-	/** Tags to scan for flashcards (each tag represents a deck). */
+	/** Tags to scan for flashcards. Several source notes may share a tag. */
 	flashcardTags: string[];
+	/** Ordered home sections. Unassigned tags stay in flashcardTags only. */
+	deckCategories: DeckCategory[];
 	/** Decks explicitly enabled for English-word spelling practice, keyed by deck ID. */
 	wordLearningDecks: Record<string, boolean>;
 	/** User-defined deck display order, stored as stable deck IDs. */
@@ -32,6 +35,7 @@ interface LegacyTagSettings {
 
 export const DEFAULT_FLASHCARD_STUDY_SETTINGS: FlashcardStudySettings = {
 	flashcardTags: ["#wordTag"],
+	deckCategories: [],
 	wordLearningDecks: {},
 	deckOrder: [],
 	dailyNewCards: 20,
@@ -49,6 +53,7 @@ export const DEFAULT_FLASHCARD_STUDY_SETTINGS: FlashcardStudySettings = {
 
 const FLASHCARD_SLICE_KEYS = [
 	"flashcardTags",
+	"deckCategories",
 	"wordLearningDecks",
 	"deckOrder",
 	"dailyNewCards",
@@ -76,7 +81,11 @@ export const flashcardSettingsSlice: SettingsSlice<FlashcardStudySettings> = {
 		const legacyTag = stored.flashcardTag;
 		const storedTags = stored.flashcardTags;
 		const flashcardTags =
-			legacyTag && !storedTags?.length ? [legacyTag] : (storedTags ?? defaults.flashcardTags);
+			typeof legacyTag === "string" && legacyTag && !storedTags?.length
+				? [legacyTag]
+				: Array.isArray(storedTags)
+					? storedTags.filter((tag) => typeof tag === "string")
+					: [...defaults.flashcardTags];
 
 		const language = normalizeLanguage(document.language);
 		const defaultMessages = getDefaultPracticeMessages(language);
@@ -85,6 +94,7 @@ export const flashcardSettingsSlice: SettingsSlice<FlashcardStudySettings> = {
 
 		return {
 			flashcardTags,
+			deckCategories: normalizeDeckCategories(stored.deckCategories, flashcardTags),
 			wordLearningDecks: stored.wordLearningDecks ?? {},
 			deckOrder: normalizeDeckOrder(stored.deckOrder),
 			dailyNewCards: stored.dailyNewCards ?? defaults.dailyNewCards,
@@ -108,6 +118,7 @@ export const flashcardSettingsSlice: SettingsSlice<FlashcardStudySettings> = {
 	clone: (value) => ({
 		...value,
 		flashcardTags: [...value.flashcardTags],
+		deckCategories: value.deckCategories.map(({ name, tags }) => ({ name, tags: [...tags] })),
 		wordLearningDecks: { ...value.wordLearningDecks },
 		deckOrder: [...value.deckOrder],
 		practicePerfectMessages: [...value.practicePerfectMessages],
