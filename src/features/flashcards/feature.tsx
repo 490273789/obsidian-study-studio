@@ -1,3 +1,6 @@
+import type { AiService } from "../../core/ai";
+import { AI_ENGINE_SECTION_ID } from "../../core/host/sectionIds";
+import { createReadingNotes } from "./obsidian/readingNotes";
 import { Notice, Platform, type Plugin } from "obsidian";
 import { Layers } from "lucide-react";
 import { createTranslator, flashcardTranslator } from "./strings/index";
@@ -46,6 +49,7 @@ const MIGRATE_IDENTITIES_COMMAND_ID = "migrate-card-identities";
 const REPAIR_IDENTITIES_COMMAND_ID = "repair-card-identities";
 
 interface FlashcardFeatureDeps {
+	ai: Pick<AiService, "generate">;
 	store: WorkbenchStore;
 	net: OutboundPort;
 	plugin?: Plugin;
@@ -392,6 +396,23 @@ export function createFlashcardFeature(deps: FlashcardFeatureDeps) {
 					onClose: () => pronunciationRuntime.stop(),
 					render: ({ app, settings, rootEl }) => (
 						<FlashcardApp
+							reading={{
+								ai: deps.ai,
+								getCard: (deckId, id) => repo.sessions.getCard(deckId, id),
+								notes: createReadingNotes(app),
+								openSettings: () => host.settingsTab.open(AI_ENGINE_SECTION_ID),
+								remember: async (patch) => {
+									await host.settings.update((current) => ({
+										readingPreferences: {
+											...current.readingPreferences,
+											...patch,
+										},
+									}));
+								},
+								notify: (message) => {
+									new Notice(message);
+								},
+							}}
 							app={app}
 							modalHost={rootEl}
 							cardIdentityContinuity={cardIdentityContinuity}

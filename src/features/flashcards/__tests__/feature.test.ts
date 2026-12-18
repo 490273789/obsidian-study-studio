@@ -6,8 +6,13 @@ import type {
 	SettingsButtonSnapshot,
 } from "../../../core/settings/presentation";
 import { DEFAULT_SETTINGS } from "../../../core/host/settingsSlices";
+import type { ReadingServices } from "../ui/views/Reading/ReadingEntry";
 import { createFlashcardFeature } from "../feature";
 import { createFakeWorkbenchHost } from "../../../core/host/__tests__/fakeWorkbenchHost";
+
+vi.mock("../../../core/host/reactItemView", () => ({
+	createReactItemView: (options: unknown) => options,
+}));
 
 vi.mock("obsidian", () => ({
 	ItemView: class {},
@@ -120,6 +125,7 @@ function createRepository() {
 
 function renderFeature() {
 	const feature = createFlashcardFeature({
+		ai: { generate: vi.fn() },
 		store: {
 			load: vi.fn(),
 			getSettings: () => DEFAULT_SETTINGS,
@@ -190,6 +196,32 @@ describe("flashcard feature", () => {
 		expect(fake.sections.get("flashcards")!.order).toBe(0);
 		expect(fake.sections.get("flashcards")!.label("zh")).toBe("闪卡设置");
 
+		feature.stop();
+	});
+
+	it("merges overlapping passage and folder updates when each write commits", async () => {
+		const { feature, fake } = renderFeature();
+		const view = fake.views.get("flashcard-view") as {
+			render: (context: unknown) => { props: { reading: ReadingServices } };
+		};
+		const { reading } = view.render({
+			app: fake.host.app,
+			settings: fake.host.settings.read(),
+		}).props;
+		const commit = fake.host.settings.update.bind(fake.host.settings);
+		fake.host.settings.update = async (patch) => {
+			await Promise.resolve();
+			await commit(patch);
+		};
+		await Promise.all([
+			reading.remember({ level: "B2", topic: "Science" }),
+			reading.remember({ folder: "Reading" }),
+		]);
+		expect(fake.host.settings.read().readingPreferences).toEqual({
+			level: "B2",
+			topic: "Science",
+			folder: "Reading",
+		});
 		feature.stop();
 	});
 
@@ -317,6 +349,7 @@ describe("flashcard feature", () => {
 	it("keeps an injected repository borrowed", () => {
 		const repository = createRepository();
 		const feature = createFlashcardFeature({
+			ai: { generate: vi.fn() },
 			store: {
 				load: vi.fn(),
 				getSettings: () => DEFAULT_SETTINGS,
@@ -334,6 +367,7 @@ describe("flashcard feature", () => {
 
 	it("disposes a repository it creates", () => {
 		const feature = createFlashcardFeature({
+			ai: { generate: vi.fn() },
 			store: {
 				load: vi.fn(),
 				getSettings: () => DEFAULT_SETTINGS,
@@ -352,6 +386,7 @@ describe("flashcard feature", () => {
 	it("triggers background load on the repository when started", () => {
 		const repository = createRepository();
 		const feature = createFlashcardFeature({
+			ai: { generate: vi.fn() },
 			store: {
 				load: vi.fn(),
 				getSettings: () => DEFAULT_SETTINGS,

@@ -1,3 +1,4 @@
+import { ReadingEntry } from "../Reading/ReadingEntry";
 import React, {
 	useCallback,
 	useEffect,
@@ -625,6 +626,7 @@ export const DeckList = React.memo(function DeckList({
 					}
 					right={
 						<div id={headerActionsId} className="flashcard-header-actions">
+							<ReadingEntry source={{ kind: "daily" }} />
 							{workbenchItems.length > 0 && (
 								<div className={styles.headerGroup}>
 									<FlashcardMenu

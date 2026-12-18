@@ -1,3 +1,4 @@
+import { ReadingEntry, useReadingOpen } from "../Reading/ReadingEntry";
 import React, {
 	memo,
 	useCallback,
@@ -223,17 +224,19 @@ export const WordListView = React.memo(function WordListView({
 	onRecordVisit,
 }: WordListViewProps) {
 	const { t } = useFlashcardI18n();
+	const reading = useReadingOpen();
 	const onRecordVisitRef = useRef(onRecordVisit);
 	useEffect(() => {
 		onRecordVisitRef.current = onRecordVisit;
 	}, [onRecordVisit]);
 
 	useEffect(() => {
+		if (reading) return;
 		const startTime = Date.now();
 		return () => {
 			onRecordVisitRef.current?.(startTime, Date.now());
 		};
-	}, []);
+	}, [reading]);
 	const sourceItems = useMemo(() => buildWordListItems(deck.cards), [deck.cards]);
 	const itemsById = useMemo(
 		() => new Map(sourceItems.map((item) => [item.id, item])),
@@ -353,6 +356,7 @@ export const WordListView = React.memo(function WordListView({
 			/>
 
 			<div className={styles.toolbar}>
+				<ReadingEntry source={{ kind: "manual", deckId: deck.id }} />
 				<FlashcardButton
 					variant="primary"
 					className={styles.shuffle}

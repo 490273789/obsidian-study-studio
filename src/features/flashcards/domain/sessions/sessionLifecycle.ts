@@ -1,3 +1,4 @@
+import { stillMatches, type ReadingWord } from "../reading/words";
 import { errorMessage } from "../../../../core/shared/utils";
 import {
 	buildSpellingDiff,
@@ -278,6 +279,7 @@ export interface StudyResultSnapshot {
 	readonly timeSpent: number;
 	readonly ratingCounts: Record<StudyRating, number>;
 	readonly restartOrigin: Readonly<Extract<SessionRestartOrigin, { mode: "study" }>>;
+	readonly studiedCardIds?: readonly string[];
 	readonly lapseCards?: readonly Readonly<SessionCardSnapshot>[];
 }
 
@@ -376,7 +378,13 @@ export type ChallengeLifecycleAction =
 	| { readonly kind: "continue" }
 	| { readonly kind: "exit" };
 
+type PracticeCardsAction = {
+	readonly kind: "practice-cards";
+	readonly words: readonly ReadingWord[];
+};
+
 type ResultLifecycleAction =
+	| PracticeCardsAction
 	| { readonly kind: "retry-incorrect" }
 	| { readonly kind: "practice-lapses" }
 	| { readonly kind: "restart-practice" }
@@ -384,10 +392,12 @@ type ResultLifecycleAction =
 	| { readonly kind: "restart-challenge" }
 	| { readonly kind: "dismiss" };
 
-type IdleLifecycleAction = {
-	readonly kind: "acknowledge-end";
-	readonly noticeId: string;
-};
+type IdleLifecycleAction =
+	| PracticeCardsAction
+	| {
+			readonly kind: "acknowledge-end";
+			readonly noticeId: string;
+	  };
 
 export type ActionFor<R extends LifecycleReference> = R extends ActiveStudyReference
 	? StudyLifecycleAction
@@ -547,6 +557,7 @@ type InternalResultState =
 			timeSpent: number;
 			ratingCounts: Record<StudyRating, number>;
 			restartOrigin: Extract<SessionRestartOrigin, { mode: "study" }>;
+			studiedCardIds: string[];
 			lapseCards?: SessionCardSnapshot[];
 	  }
 	| {
@@ -1230,6 +1241,7 @@ class DefaultSessionLifecycle implements SessionLifecycle, ContinuitySessionAdap
 	}
 
 	private async applyAction(action: AnyLifecycleAction): Promise<LifecycleOutcome> {
+		if (action.kind === "practice-cards") return this.practiceReadingWords(action.words);
 		if (this.state.kind === "idle") return this.applyIdleAction(action);
 		if (this.state.kind === "result") return this.applyResultAction(action);
 		if (action.kind === "exit") return this.exitActive(this.state);
@@ -1294,8 +1306,9 @@ class DefaultSessionLifecycle implements SessionLifecycle, ContinuitySessionAdap
 			for (const event of step.session.answerEvents) {
 				ratingCounts[event.rating] = (ratingCounts[event.rating] ?? 0) + 1;
 			}
-			const uniqueCardCount = new Set(step.session.answerEvents.map((event) => event.cardId))
-				.size;
+			const studiedCardIds = [
+				...new Set(step.session.answerEvents.map((event) => event.cardId)),
+			];
 			const lapseCardIds = Array.from(
 				new Set(
 					step.session.answerEvents
@@ -1310,7 +1323,8 @@ class DefaultSessionLifecycle implements SessionLifecycle, ContinuitySessionAdap
 				key: this.makeKey("study-result"),
 				originDeck: getOriginDeck(state.session),
 				completedAt: now,
-				cardCount: uniqueCardCount,
+				cardCount: studiedCardIds.length,
+				studiedCardIds,
 				totalReviews: step.session.answerEvents.length,
 				timeSpent: step.finishIntent.duration,
 				ratingCounts,
@@ -1524,15 +1538,55 @@ class DefaultSessionLifecycle implements SessionLifecycle, ContinuitySessionAdap
 		return this.applied(undefined, planResult.omittedCardCount);
 	}
 
+	// Revalidate after acquiring the lifecycle lock so a source change cannot
+	// sneak in between the reader's selection and practice startup.
+	private practiceReadingWords(words: readonly ReadingWord[]): LifecycleOutcome {
+		const state = this.state;
+		if (state.kind !== "idle" && !(state.kind === "result" && state.mode === "study"))
+			return this.rejected("action-not-available");
+		const studied = state.kind === "result" ? new Set(state.studiedCardIds) : null;
+		const live = new Set<string>();
+		const sources = new Map<string, string>();
+		for (const word of words) {
+			if (studied && !studied.has(word.id)) continue;
+			const card = this.repository.getCard(word.deckId, word.id);
+			if (!card || !stillMatches(word, card)) continue;
+			live.add(card.id);
+			if (!sources.has(card.sourceFile))
+				sources.set(
+					card.sourceFile,
+					this.repository.getDeck(card.sourceFile)?.name ?? card.sourceFile,
+				);
+		}
+		const first = sources.keys().next().value;
+		if (!first) return this.rejected("no-eligible-cards");
+		// A mixed practice counts once in history without crediting a single deck.
+		const origin =
+			state.kind === "result"
+				? state.originDeck
+				: {
+						id: sources.size === 1 ? first : "reading:multiple",
+						name: [...sources.values()].join(" · "),
+					};
+		const direction = state.kind === "result" ? state.restartOrigin.direction : "normal";
+		return this.startPracticeCardSet(
+			origin,
+			direction,
+			[...live],
+			new Set(words.map((w) => w.id)).size - live.size,
+		);
+	}
+
 	private startPracticeCardSet(
 		originDeck: SessionOriginDeckSnapshot,
 		direction: CardDirection,
 		cardIdentities: readonly string[],
+		skipped = 0,
 	): LifecycleOutcome {
 		const plan = planPracticeCardSet({
 			direction,
 			cardIdentities,
-			getCard: (cardId) => this.repository.getCard(originDeck.id, cardId),
+			getCard: (id) => this.repository.getCard(originDeck.id, id),
 			shuffle: this.shuffle,
 		});
 		if (plan.kind === "rejected") return this.rejected(plan.reason);
@@ -1560,7 +1614,7 @@ class DefaultSessionLifecycle implements SessionLifecycle, ContinuitySessionAdap
 		// No durable commit precedes this result replacement: a failed read must keep the result.
 		const snapshot = this.buildSnapshot(active, this.revision + 1);
 		this.publish(active, snapshot);
-		return this.applied(undefined, plan.omittedCardCount);
+		return this.applied(undefined, plan.omittedCardCount + skipped);
 	}
 
 	private async exitActive(state: InternalActiveState): Promise<LifecycleOutcome> {
@@ -1792,6 +1846,7 @@ class DefaultSessionLifecycle implements SessionLifecycle, ContinuitySessionAdap
 				timeSpent: state.timeSpent,
 				ratingCounts: state.ratingCounts,
 				lapseCards: state.lapseCards,
+				studiedCardIds: state.studiedCardIds,
 				restartOrigin: state.restartOrigin,
 			};
 		}

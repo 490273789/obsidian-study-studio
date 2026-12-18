@@ -78,6 +78,7 @@ interface WorkbenchModuleDeps {
  */
 export function createWorkbenchModules(deps: WorkbenchModuleDeps): AnyWorkbenchModule[] {
 	const flashcards = createFlashcardFeature({
+		ai: deps.ai,
 		store: deps.store,
 		net: deps.net,
 		plugin: deps.plugin,

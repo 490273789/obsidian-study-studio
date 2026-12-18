@@ -24,9 +24,11 @@ import { resolvePage, type FlashcardPageContext } from "./routes";
 import { createHomeViewState, type HomeViewState } from "./views/Home/HomeRoute";
 import { InputVisibilityProvider } from "./hooks/useSessionInputVisibility";
 import { CardPresentationProvider } from "./presentation/context";
+import { ReadingProvider, type ReadingServices } from "./views/Reading/ReadingEntry";
 import styles from "./FlashcardApp.module.scss";
 
 interface FlashcardAppProps {
+	reading?: ReadingServices;
 	app: App;
 	modalHost: HTMLElement;
 	sessionLifecycle: SessionLifecycle;
@@ -41,6 +43,7 @@ interface FlashcardAppProps {
 export const FlashcardApp: React.FC<FlashcardAppProps> = ({
 	app,
 	modalHost,
+	reading,
 	cardIdentityContinuity,
 	sessionLifecycle,
 	pronunciationRuntime,
@@ -202,15 +205,28 @@ export const FlashcardApp: React.FC<FlashcardAppProps> = ({
 					pronunciationRuntime={pronunciationRuntime}
 					onCardContextMenu={handleCardMenu}
 				>
-					<div
-						key={pageTransition.key}
-						ref={pageTransitionRef}
-						className={styles.pageTransition}
-						data-page={pageTransition.key}
-						data-direction={pageTransition.direction}
+					<ReadingProvider
+						host={
+							reading
+								? {
+										...reading,
+										home: deckHome,
+										lifecycle: sessionLifecycle,
+										prefs: settings.readingPreferences ?? {},
+									}
+								: null
+						}
 					>
-						{page.render(pageContext)}
-					</div>
+						<div
+							key={pageTransition.key}
+							ref={pageTransitionRef}
+							className={styles.pageTransition}
+							data-page={pageTransition.key}
+							data-direction={pageTransition.direction}
+						>
+							{page.render(pageContext)}
+						</div>
+					</ReadingProvider>
 					{cardEditor && (
 						<CardEditorModal
 							key={cardEditor.id}

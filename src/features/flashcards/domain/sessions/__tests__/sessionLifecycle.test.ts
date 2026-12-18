@@ -1056,6 +1056,77 @@ describe("study lapse practice", () => {
 		makeCard(good, "good", 2),
 	];
 
+	const readingWord = (id: string, word: string) => ({
+		id,
+		word,
+		deckId: DECK_ID,
+		meaning: "back " + id,
+	});
+	it.each(["idle", "study"])("starts targeted reading practice from %s", async (origin) => {
+		const subject = makeLifecycle(cards());
+		const snapshot =
+			origin === "idle"
+				? subject.lifecycle.getSnapshot()
+				: await completeStudy(subject, [3, 3, 3]);
+		if (snapshot.kind === "result" && snapshot.mode === "study")
+			expect(snapshot.studiedCardIds).toEqual([one, two, good]);
+		const action = {
+			kind: "practice-cards",
+			words: [
+				readingWord(good, "good"),
+				readingWord(good, "good"),
+				...(origin === "idle" ? [readingWord("deleted", "deleted")] : []),
+			],
+		} as const;
+		expect(await subject.lifecycle.act(snapshot.reference, action)).toMatchObject({
+			kind: "applied",
+			omittedCardCount: origin === "idle" ? 1 : 0,
+			snapshot: { kind: "active", mode: "practice", currentCard: { identity: good } },
+		});
+		expect(await subject.lifecycle.act(snapshot.reference, action)).toMatchObject({
+			kind: "rejected",
+			reason: "stale-reference",
+		});
+	});
+
+	it("keeps mixed reading practice together when the initial deck was renamed", async () => {
+		const subject = makeLifecycle(cards());
+		subject.repository.decks.delete(DECK_ID);
+		for (const [id, front] of [
+			[one, "one"],
+			[two, "two"],
+		] as const) {
+			const path = front + ".md";
+			subject.repository.decks.set(path, {
+				...makeDeck([{ ...makeCard(id, front), sourceFile: path }]),
+				name: front,
+				id: path,
+				filePath: path,
+			});
+		}
+		subject.repository.decks.set(DECK_ID, makeDeck([makeCard(good, "modified")]));
+		const result = await subject.lifecycle.act(subject.lifecycle.getSnapshot().reference, {
+			kind: "practice-cards",
+			words: [readingWord(one, "one"), readingWord(two, "two"), readingWord(good, "good")],
+		});
+		expect(result).toMatchObject({
+			kind: "applied",
+			snapshot: {
+				mode: "practice",
+				progress: { total: 2 },
+				originDeck: { name: "one · two" },
+			},
+		});
+		await answerPractice(subject, true);
+		await answerPractice(subject, true);
+		const replay = await subject.lifecycle.act(subject.lifecycle.getSnapshot().reference, {
+			kind: "restart-practice",
+		});
+		expect(replay).toMatchObject({
+			kind: "applied",
+			snapshot: { mode: "practice", progress: { total: 2 } },
+		});
+	});
 	it("practices the deduplicated ever-Again/Hard set with study direction and records practice without scheduling", async () => {
 		const subject = makeLifecycle(cards());
 		const rate = vi.spyOn(subject.repository, "rateStudyCard");

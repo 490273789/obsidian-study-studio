@@ -1,3 +1,4 @@
+import { ReadingEntry } from "../Reading/ReadingEntry";
 import type { MarkdownRendererFn } from "../../primitives/Markdown";
 import { memo, useMemo } from "react";
 import { Award, BarChart3, BookmarkCheck, GraduationCap, House, RotateCw } from "lucide-react";
@@ -168,6 +169,7 @@ export const StudySummary = memo(function StudySummary({
 					{onPracticeLapses && (
 						<p className={styles.practiceNote}>{t("study.practiceLapsesNote")}</p>
 					)}
+					<ReadingEntry source={{ kind: "study", result }} />
 					<div className={styles.cardList}>
 						{lapseCards.map((card, index) => (
 							<StudyReviewCard
@@ -187,6 +189,7 @@ export const StudySummary = memo(function StudySummary({
 					</div>
 					<h2 className={styles.masteredTitle}>{t("study.allMasteredTitle")}</h2>
 					<p className={styles.masteredSubtitle}>{t("study.allMasteredSubtitle")}</p>
+					<ReadingEntry source={{ kind: "study", result }} />
 				</section>
 			)}
 		</SessionSummary>

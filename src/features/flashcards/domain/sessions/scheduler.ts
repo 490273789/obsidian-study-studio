@@ -10,6 +10,15 @@ const FIXED_INTERVAL_DAYS: Record<StudyRating, number> = {
 	5: 36,
 };
 
+/** Reading can infer weakness from current fixed tiers without storing answer history. */
+export function isWeakSchedule(card: Card): boolean {
+	return (
+		card.state === State.Learning ||
+		card.state === State.Relearning ||
+		(card.state === State.Review && card.scheduled_days === FIXED_INTERVAL_DAYS[2])
+	);
+}
+
 /**
  * Study Scheduler - schedules study ratings onto fixed spaced-repetition tiers
  * (repeat in session / 1d / 3d / 12d / 36d) while preserving valid serialized ts-fsrs card fields.

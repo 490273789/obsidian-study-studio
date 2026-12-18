@@ -43,6 +43,7 @@ describe("settings slices registry", () => {
 			"practiceMessagesCustomized",
 			"practicePerfectMessages",
 			"pronunciation",
+			"readingPreferences",
 			"selectionPopup",
 			"sentencePractice",
 			"studyOrder",

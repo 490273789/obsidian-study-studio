@@ -1,3 +1,4 @@
+import { preferences, type ReadingPreferences } from "../domain/reading/preferences";
 import { normalizeDeckCategories, type DeckCategory } from "./deckCategories";
 import { stringArrayEquals } from "../../../core/shared/utils";
 import { normalizeLanguage } from "../../../core/i18n";
@@ -10,6 +11,7 @@ import type { StudySettings } from "../../../core/shared/types";
  * overrides, the FSRS study parameters, and the practice completion messages.
  */
 export interface FlashcardStudySettings extends StudySettings {
+	readingPreferences?: ReadingPreferences;
 	/** Tags to scan for flashcards. Several source notes may share a tag. */
 	flashcardTags: string[];
 	/** Ordered home sections. Unassigned tags stay in flashcardTags only. */
@@ -34,6 +36,7 @@ interface LegacyTagSettings {
 }
 
 export const DEFAULT_FLASHCARD_STUDY_SETTINGS: FlashcardStudySettings = {
+	readingPreferences: {},
 	flashcardTags: ["#wordTag"],
 	deckCategories: [],
 	wordLearningDecks: {},
@@ -52,6 +55,7 @@ export const DEFAULT_FLASHCARD_STUDY_SETTINGS: FlashcardStudySettings = {
 };
 
 const FLASHCARD_SLICE_KEYS = [
+	"readingPreferences",
 	"flashcardTags",
 	"deckCategories",
 	"wordLearningDecks",
@@ -93,6 +97,7 @@ export const flashcardSettingsSlice: SettingsSlice<FlashcardStudySettings> = {
 			stored.practiceMessagesCustomized ?? hasCustomPracticeMessages(stored);
 
 		return {
+			readingPreferences: preferences(stored.readingPreferences),
 			flashcardTags,
 			deckCategories: normalizeDeckCategories(stored.deckCategories, flashcardTags),
 			wordLearningDecks: stored.wordLearningDecks ?? {},
@@ -117,6 +122,7 @@ export const flashcardSettingsSlice: SettingsSlice<FlashcardStudySettings> = {
 
 	clone: (value) => ({
 		...value,
+		readingPreferences: { ...value.readingPreferences },
 		flashcardTags: [...value.flashcardTags],
 		deckCategories: value.deckCategories.map(({ name, tags }) => ({ name, tags: [...tags] })),
 		wordLearningDecks: { ...value.wordLearningDecks },
