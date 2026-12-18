@@ -128,7 +128,13 @@ export function ReadingEntry({ source }: { source: Source }) {
 		<>
 			<Button
 				size="sm"
-				variant={source.kind === "study" ? "secondary" : "neutral"}
+				variant={
+					source.kind === "study"
+						? "secondary"
+						: source.kind === "daily"
+							? "ghost"
+							: "neutral"
+				}
 				icon={BookOpenText}
 				onClick={() => reader.launch(source, true)}
 			>

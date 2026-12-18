@@ -14,6 +14,7 @@ export interface MenuItem {
 	loading?: boolean;
 	danger?: boolean;
 	separatorBefore?: boolean;
+	meta?: React.ReactNode;
 	shortcut?: string;
 	title?: string;
 	iconClassName?: string;
@@ -290,6 +291,12 @@ export const Menu: React.FC<MenuProps> = ({
 								)
 							)}
 							<span className="flashcard-menu-item-label">{item.label}</span>
+							{item.meta !== undefined &&
+								item.meta !== null &&
+								item.meta !== false &&
+								item.meta !== "" && (
+									<span className="flashcard-menu-meta">{item.meta}</span>
+								)}
 							{item.shortcut && (
 								<span className="flashcard-menu-shortcut" aria-hidden="true">
 									{item.shortcut}
@@ -338,8 +345,12 @@ export const Menu: React.FC<MenuProps> = ({
 					}
 				}}
 				active={isOpen}
-				title={activeTriggerTitle}
-				aria-label={activeTriggerTitle}
+				title={
+					hasTextTrigger && activeTriggerTitle === triggerLabel
+						? undefined
+						: activeTriggerTitle
+				}
+				aria-label={hasTextTrigger ? undefined : activeTriggerTitle}
 				aria-haspopup="menu"
 				aria-expanded={isOpen}
 				aria-controls={isOpen ? menuId : undefined}

@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowUpRight, CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import type {
 	LearningFootprintDay,
 	LearningFootprintSnapshot,
@@ -17,6 +17,7 @@ interface LearningFootprintProps {
 	initialExpanded?: boolean;
 	onOpenChange?: (open: boolean) => void;
 	onExpandedChange?: (expanded: boolean) => void;
+	onOpenStats?: () => void;
 }
 
 const DAYS_PER_WEEK = 7;
@@ -40,11 +41,14 @@ export const LearningFootprint = React.memo(function LearningFootprint({
 	initialExpanded = false,
 	onOpenChange,
 	onExpandedChange,
+	onOpenStats,
 }: LearningFootprintProps) {
 	const { t, language } = useFlashcardI18n();
 	const titleId = useId();
 	const panelBodyId = useId();
 	const heatmapId = useId();
+	const legendLabelId = useId();
+	const gridLabelId = useId();
 	const [isPanelOpen, setIsPanelOpen] = useState(initialOpen);
 	const [isExpanded, setIsExpanded] = useState(initialExpanded);
 	const scrollerRef = useRef<HTMLDivElement>(null);
@@ -110,6 +114,9 @@ export const LearningFootprint = React.memo(function LearningFootprint({
 		},
 	];
 	const todayAnswerCount = summaryItems.reduce((total, item) => total + item.value, 0);
+	const activeSummaryItems = summaryItems.filter((item) => item.value > 0);
+	const hasTodayActivity = todayAnswerCount > 0 || footprint.todayTotalSeconds > 0;
+	const wordListSeconds = footprint.today.seconds["word-list"];
 	const todayStatus =
 		todayAnswerCount > 0
 			? t("footprint.todayAnswers", {
@@ -140,12 +147,8 @@ export const LearningFootprint = React.memo(function LearningFootprint({
 					<button
 						type="button"
 						className={styles.panelToggle}
-						aria-label={t("footprint.title")}
 						aria-expanded={isPanelOpen}
 						aria-controls={panelBodyId}
-						title={
-							isPanelOpen ? t("footprint.collapsePanel") : t("footprint.expandPanel")
-						}
 						onClick={() => {
 							setIsPanelOpen((current) => {
 								const next = !current;
@@ -203,36 +206,57 @@ export const LearningFootprint = React.memo(function LearningFootprint({
 				<div className={styles.todayDetails}>
 					<h3>{t("footprint.todayDetails")}</h3>
 					<div className={styles.summary}>
-						{summaryItems.map((item) => (
-							<span key={item.key} className={styles.summaryItem}>
-								<span className={styles.summaryLabel}>{item.label}</span>
-								<b className={styles.summaryValue}>{item.value}</b>
-								<span className={styles.summaryLabel}>{t("footprint.times")}</span>
+						{hasTodayActivity ? (
+							<>
+								{activeSummaryItems.map((item) => (
+									<span key={item.key} className={styles.summaryItem}>
+										<span className={styles.summaryLabel}>{item.label}</span>
+										<b className={styles.summaryValue}>{item.value}</b>
+										<span className={styles.summaryLabel}>
+											{t("footprint.times")}
+										</span>
+									</span>
+								))}
+								<span className={styles.summaryItem}>
+									<span className={styles.summaryLabel}>
+										{t("footprint.totalDuration")}
+									</span>
+									<b className={styles.summaryValue}>
+										{formatCompactDuration(
+											language,
+											footprint.todayTotalSeconds,
+										)}
+									</b>
+								</span>
+								{wordListSeconds > 0 && (
+									<span className={styles.summaryItem}>
+										<span className={styles.summaryLabel}>
+											{t("footprint.wordListLabel")}
+										</span>
+										<b className={styles.summaryValue}>
+											{formatCompactDuration(language, wordListSeconds)}
+										</b>
+									</span>
+								)}
+							</>
+						) : (
+							<span className={styles.readyPrompt}>
+								{t("footprint.todayReadyPrompt")}
 							</span>
-						))}
-						<span className={styles.summaryItem}>
-							<span className={styles.summaryLabel}>
-								{t("footprint.totalDuration")}
+						)}
+						{(footprint.currentStreak > 0 || footprint.bestStreak > 0) && (
+							<span className={styles.streak}>
+								{footprint.currentStreak > 0 && (
+									<>
+										{t("footprint.currentStreak", {
+											count: footprint.currentStreak,
+										})}
+										<span className="fc-meta__dot" aria-hidden="true" />
+									</>
+								)}
+								{t("footprint.bestStreak", { count: footprint.bestStreak })}
 							</span>
-							<b className={styles.summaryValue}>
-								{formatCompactDuration(language, footprint.todayTotalSeconds)}
-							</b>
-						</span>
-						<span className={styles.summaryItem}>
-							<span className={styles.summaryLabel}>
-								{t("footprint.wordListDuration", {
-									duration: formatCompactDuration(
-										language,
-										footprint.today.seconds["word-list"],
-									),
-								})}
-							</span>
-						</span>
-						<span className={styles.streak}>
-							{t("footprint.currentStreak", { count: footprint.currentStreak })}
-							<span className="fc-meta__dot" aria-hidden="true" />
-							{t("footprint.bestStreak", { count: footprint.bestStreak })}
-						</span>
+						)}
 					</div>
 				</div>
 				<div className={styles.heatmapHeading}>
@@ -261,8 +285,29 @@ export const LearningFootprint = React.memo(function LearningFootprint({
 							{isExpanded ? t("footprint.collapseYear") : t("footprint.expandYear")}
 							<ChevronDown size={13} aria-hidden="true" />
 						</button>
+						{onOpenStats && (
+							<button
+								type="button"
+								className={styles.statsLink}
+								onClick={onOpenStats}
+							>
+								<span>{t("footprint.viewDetailedStats")}</span>
+								<ArrowUpRight size={13} aria-hidden="true" />
+							</button>
+						)}
 					</div>
-					<div className={styles.legend} aria-label={t("footprint.legendLabel")}>
+					<section className={styles.legend} aria-labelledby={legendLabelId}>
+						<span id={legendLabelId} className={styles.visuallyHidden}>
+							{t("footprint.legendLabel")}
+						</span>
+						<span className={styles.legendInProgress}>
+							<span
+								className={cls(styles.cell, styles.inProgress)}
+								aria-hidden="true"
+							/>
+							<span>{t("footprint.inProgressLabel")}</span>
+						</span>
+						<span className={styles.legendDivider} aria-hidden="true" />
 						<span>{t("footprint.less")}</span>
 						{[0, 1, 2, 3, 4].map((level) => (
 							<span
@@ -272,10 +317,13 @@ export const LearningFootprint = React.memo(function LearningFootprint({
 							/>
 						))}
 						<span>{t("footprint.more")}</span>
-					</div>
+					</section>
 				</div>
 
-				<div id={heatmapId} className={styles.heatmapLayout}>
+				<div
+					id={heatmapId}
+					className={cls(styles.heatmapLayout, !isExpanded && styles.recentLayout)}
+				>
 					<div className={styles.weekdays} aria-hidden="true">
 						<span>{t("footprint.mondayShort")}</span>
 						<span />
@@ -287,10 +335,7 @@ export const LearningFootprint = React.memo(function LearningFootprint({
 					</div>
 					<div ref={scrollerRef} className={styles.scroller}>
 						<div
-							className={cls(
-								styles.heatmapContent,
-								!isExpanded && styles.recentHeatmap,
-							)}
+							className={styles.heatmapContent}
 							style={
 								{
 									"--fc-heatmap-weeks": visibleWeeks.length,
@@ -302,7 +347,14 @@ export const LearningFootprint = React.memo(function LearningFootprint({
 									<span key={index}>{label}</span>
 								))}
 							</div>
-							<div className={styles.grid} aria-label={t("footprint.gridLabel")}>
+							<span id={gridLabelId} className={styles.visuallyHidden}>
+								{isExpanded
+									? t("footprint.gridLabel")
+									: t("footprint.recentGridLabel", {
+											weeks: visibleWeeks.length,
+										})}
+							</span>
+							<section className={styles.grid} aria-labelledby={gridLabelId}>
 								{visibleWeeks.map((week, weekIndex) => (
 									<div
 										key={week.days[0]?.date ?? weekIndex}
@@ -310,6 +362,7 @@ export const LearningFootprint = React.memo(function LearningFootprint({
 									>
 										{week.days.map((day, dayIndex) => {
 											const index = weekIndex * DAYS_PER_WEEK + dayIndex;
+											const isActive = index === activeIndex;
 											return (
 												<button
 													key={day.date}
@@ -317,16 +370,18 @@ export const LearningFootprint = React.memo(function LearningFootprint({
 														cellRefs.current[index] = node;
 													}}
 													type="button"
-													tabIndex={index === activeIndex ? 0 : -1}
+													tabIndex={isActive ? 0 : -1}
 													disabled={day.future}
 													data-heatmap-day={day.date}
+													aria-pressed={isActive}
+													aria-current={isActive ? "date" : undefined}
 													className={cls(
 														styles.cell,
 														HEAT_LEVEL_CLASSES[day.level],
 														day.hasActivity &&
 															day.level === 0 &&
 															styles.inProgress,
-														index === activeIndex && styles.activeCell,
+														isActive && styles.activeCell,
 													)}
 													aria-label={getDayAriaLabel(day, language, t)}
 													onFocus={() => setActiveDate(day.date)}
@@ -351,7 +406,7 @@ export const LearningFootprint = React.memo(function LearningFootprint({
 										})}
 									</div>
 								))}
-							</div>
+							</section>
 						</div>
 					</div>
 				</div>
@@ -386,6 +441,19 @@ function DayDetails({
 	const { t, language } = useFlashcardI18n();
 	const date = formatActivityDate(day.date, language);
 	const totalSeconds = Object.values(day.activity.seconds).reduce((sum, value) => sum + value, 0);
+	const wordListSeconds = day.activity.seconds["word-list"];
+	const modeParts = [
+		{ label: t("footprint.studyAnswers"), value: day.activity.completedAnswers.study },
+		{ label: t("footprint.practiceAnswers"), value: day.activity.completedAnswers.practice },
+		{ label: t("footprint.spellingAnswers"), value: day.activity.completedAnswers.spelling },
+		{ label: t("challenge.title"), value: day.activity.completedAnswers.challenge },
+	]
+		.filter((part) => part.value > 0)
+		.map((part) => `${part.label} ${part.value}`);
+	const completedSummary =
+		modeParts.length > 0
+			? `${t("footprint.completedTotal", { count: day.completedAnswerCount })} · ${modeParts.join(" · ")}`
+			: t("footprint.completedTotal", { count: day.completedAnswerCount });
 	return (
 		<div className={styles.details} aria-live="polite">
 			<span className={styles.dayStepper}>
@@ -394,7 +462,6 @@ function DayDetails({
 					className={styles.dayStepBtn}
 					disabled={!canPrev}
 					aria-label={t("footprint.prevDay")}
-					title={t("footprint.prevDay")}
 					onClick={onPrev}
 				>
 					<ChevronLeft size={14} aria-hidden="true" />
@@ -405,7 +472,6 @@ function DayDetails({
 					className={styles.dayStepBtn}
 					disabled={!canNext}
 					aria-label={t("footprint.nextDay")}
-					title={t("footprint.nextDay")}
 					onClick={onNext}
 				>
 					<ChevronRight size={14} aria-hidden="true" />
@@ -413,27 +479,25 @@ function DayDetails({
 			</span>
 			<span>
 				{day.completedAnswerCount > 0
-					? t("footprint.completedBreakdown", {
-							count: day.completedAnswerCount,
-							study: day.activity.completedAnswers.study,
-							practice: day.activity.completedAnswers.practice,
-							spelling: day.activity.completedAnswers.spelling,
-							challenge: day.activity.completedAnswers.challenge,
-						})
+					? completedSummary
 					: day.hasActivity
 						? t("footprint.activeNotCompleted")
 						: t("footprint.noActivity")}
 			</span>
 			{day.hasActivity && (
-				<span>
-					{t("footprint.dayDuration", {
-						duration: formatCompactDuration(language, totalSeconds),
-						wordList: formatCompactDuration(
-							language,
-							day.activity.seconds["word-list"],
-						),
-					})}
-				</span>
+				<>
+					<span className="fc-meta__dot" aria-hidden="true" />
+					<span>
+						{wordListSeconds > 0
+							? t("footprint.dayDuration", {
+									duration: formatCompactDuration(language, totalSeconds),
+									wordList: formatCompactDuration(language, wordListSeconds),
+								})
+							: t("footprint.dayDurationOnly", {
+									duration: formatCompactDuration(language, totalSeconds),
+								})}
+					</span>
+				</>
 			)}
 		</div>
 	);

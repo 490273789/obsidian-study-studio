@@ -1013,6 +1013,105 @@ describe("DeckHome", () => {
 		const result = await home.act({ kind: "export", deckId: deck.id });
 		expect(result).toEqual({ kind: "rejected", reason: "export-unavailable" });
 	});
+
+	it("tracks reorder, refresh, and export failures in homeError and clears them on dismiss or success", async () => {
+		const first = makeDeck("notes/first.md");
+		const second = makeDeck("notes/second.md");
+		const repository = new MemoryRepository([first, second]);
+		const saveDeckOrder = vi
+			.fn()
+			.mockRejectedValueOnce(new Error("order save failed"))
+			.mockRejectedValueOnce(new Error("transient reorder error"))
+			.mockImplementationOnce(async (deckIds: readonly string[]) => {
+				repository.commit(() => {
+					repository.settings = makeSettings({ deckOrder: [...deckIds] });
+				});
+			});
+		const identity = makeIdentity();
+		identity.synchronize = vi
+			.fn()
+			.mockResolvedValueOnce({ kind: "failed", retryable: true, message: "sync failed" })
+			.mockRejectedValueOnce(new Error("sync threw"))
+			.mockResolvedValueOnce({
+				kind: "current",
+				change: { changedDeckIds: [], removedDeckIds: [], tagsChanged: false },
+			});
+		const exportDeck = vi
+			.fn()
+			.mockRejectedValueOnce(new Error("pdf failed"))
+			.mockResolvedValueOnce({ kind: "saved" as const, filePath: "notes/first.pdf" });
+		const home = createDeckHome({
+			repository,
+			identity,
+			saveSettingsPatch: vi.fn(),
+			saveDeckOrder,
+			exportDeck,
+			report: (event) => events.push(event),
+		});
+
+		expect(home.getSnapshot().homeError).toBeNull();
+
+		// Reorder failure emits dedicated reorder-failed event and stores frozen homeError.
+		expect(await home.act({ kind: "reorder", deckIds: [second.id, first.id] })).toEqual({
+			kind: "failed",
+			message: "order save failed",
+		});
+		expect(events).toContainEqual({ kind: "reorder-failed", message: "order save failed" });
+		expect(events.some((event) => event.kind === "settings-save-failed")).toBe(false);
+		expect(home.getSnapshot().homeError).toEqual({
+			operation: "reorder",
+			message: "order save failed",
+			deckIds: [second.id, first.id],
+		});
+		expect(Object.isFrozen(home.getSnapshot().homeError)).toBe(true);
+
+		// Dismiss clears homeError.
+		expect(await home.act({ kind: "dismiss-home-error" })).toEqual({ kind: "applied" });
+		expect(home.getSnapshot().homeError).toBeNull();
+
+		// Reorder failure followed by reorder success clears homeError.
+		await home.act({ kind: "reorder", deckIds: [second.id, first.id] });
+		expect(home.getSnapshot().homeError?.operation).toBe("reorder");
+		expect(await home.act({ kind: "reorder", deckIds: [second.id, first.id] })).toEqual({
+			kind: "applied",
+		});
+		expect(home.getSnapshot().homeError).toBeNull();
+
+		// Refresh failed outcome and thrown error both populate homeError; success clears it.
+		expect(await home.act({ kind: "refresh" })).toEqual({
+			kind: "failed",
+			message: "sync failed",
+		});
+		expect(home.getSnapshot().homeError).toEqual({
+			operation: "refresh",
+			message: "sync failed",
+		});
+		expect(await home.act({ kind: "refresh" })).toEqual({
+			kind: "failed",
+			message: "sync threw",
+		});
+		expect(home.getSnapshot().homeError).toEqual({
+			operation: "refresh",
+			message: "sync threw",
+		});
+		expect(await home.act({ kind: "refresh" })).toEqual({ kind: "applied" });
+		expect(home.getSnapshot().homeError).toBeNull();
+
+		// Export failure populates homeError with deckId; success clears it.
+		expect(await home.act({ kind: "export", deckId: first.id })).toEqual({
+			kind: "failed",
+			message: "pdf failed",
+		});
+		expect(home.getSnapshot().homeError).toEqual({
+			operation: "export",
+			message: "pdf failed",
+			deckId: first.id,
+		});
+		expect(await home.act({ kind: "export", deckId: first.id })).toEqual({ kind: "applied" });
+		expect(home.getSnapshot().homeError).toBeNull();
+
+		home.dispose();
+	});
 });
 
 describe("DeckHome row identity", () => {

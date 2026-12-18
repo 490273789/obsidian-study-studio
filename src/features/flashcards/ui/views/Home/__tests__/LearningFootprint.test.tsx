@@ -223,18 +223,18 @@ describe("learning footprint window disclosure", () => {
 		};
 		const cells = () =>
 			elements(tree).filter((element) => element.props["data-heatmap-day"] !== undefined);
-		const toggle = () =>
-			elements(tree).find(
-				(element) =>
-					element.props["aria-expanded"] !== undefined &&
-					element.props["aria-label"] === undefined,
-			)!;
 		const panelToggle = () =>
 			elements(tree).find(
 				(element) =>
 					element.props["aria-expanded"] !== undefined &&
-					element.props["aria-label"] ===
-						createTranslator(locale.language)("footprint.title"),
+					(element.props as { className?: string }).className?.includes("panelToggle"),
+			)!;
+		const toggle = () =>
+			elements(tree).find(
+				(element) =>
+					element.props["aria-expanded"] !== undefined &&
+					(element.props as { className?: string }).className?.includes("toggle") &&
+					!(element.props as { className?: string }).className?.includes("panelToggle"),
 			)!;
 		const selectedDate = () =>
 			cells().find((cell) => cell.props.tabIndex === 0)?.props["data-heatmap-day"];
@@ -262,6 +262,7 @@ describe("learning footprint window disclosure", () => {
 			elements(h.tree()).find(
 				(element) => element.props.id === h.panelToggle().props["aria-controls"],
 			)!;
+		expect(h.panelToggle().props["aria-label"]).toBeUndefined();
 		expect(h.panelToggle().props["aria-expanded"]).toBe(false);
 		expect(body().props.hidden).toBe(true);
 		expect(visibleText(h.tree())).toContain("今天还没有学习记录");
@@ -271,7 +272,8 @@ describe("learning footprint window disclosure", () => {
 		expect(h.panelToggle().props["aria-expanded"]).toBe(true);
 		expect(body().props.hidden).toBe(false);
 		expect(visibleText(h.tree())).toContain("今日明细");
-		expect(visibleText(h.tree())).toContain("总时长");
+		expect(visibleText(h.tree())).toContain("今日尚未开始");
+		expect(visibleText(h.tree())).not.toContain("学习0次");
 		h.toggle().props.onClick!();
 		h.render();
 		const selected = h.days.slice(-8)[0]!.date;
@@ -391,13 +393,13 @@ describe("learning footprint window disclosure", () => {
 		const panelToggle = elements(tree).find(
 			(element) =>
 				element.props["aria-expanded"] !== undefined &&
-				element.props["aria-label"] ===
-					createTranslator(locale.language)("footprint.title"),
+				(element.props as { className?: string }).className?.includes("panelToggle"),
 		)!;
 		const yearToggle = elements(tree).find(
 			(element) =>
 				element.props["aria-expanded"] !== undefined &&
-				element.props["aria-label"] === undefined,
+				(element.props as { className?: string }).className?.includes("toggle") &&
+				!(element.props as { className?: string }).className?.includes("panelToggle"),
 		)!;
 		expect(panelToggle.props["aria-expanded"]).toBe(true);
 		expect(yearToggle.props["aria-expanded"]).toBe(true);
@@ -455,5 +457,65 @@ describe("learning footprint window disclosure", () => {
 				element.props["data-heatmap-day"] !== undefined && element.props.tabIndex === 0,
 		);
 		expect(selected?.props["data-heatmap-day"]).toBe(days.slice(-2)[0]!.date);
+	});
+
+	it("exposes dynamic grid labels, active cell state, omits zero modes in day details, and links to stats", () => {
+		locale.language = "zh";
+		const days = Array.from({ length: 16 * 7 }, (_, index) =>
+			day(new NativeDate(Date.UTC(2026, 0, 5 + index)).toISOString().slice(0, 10)),
+		);
+		const lastIndex = days.length - 1;
+		const activeDay: LearningFootprintDay = {
+			...days[lastIndex]!,
+			hasActivity: true,
+			level: 4,
+			completedAnswerCount: 15,
+			activity: {
+				...days[lastIndex]!.activity,
+				answers: { study: 15, practice: 0, spelling: 0, challenge: 0 },
+				completedAnswers: { study: 15, practice: 0, spelling: 0, challenge: 0 },
+				seconds: { study: 180, practice: 0, spelling: 0, challenge: 0, "word-list": 0 },
+			},
+		};
+		days[lastIndex] = activeDay;
+		const onOpenStats = vi.fn();
+		const footprint: LearningFootprintSnapshot = {
+			today: activeDay.activity,
+			todayTotalSeconds: 180,
+			currentStreak: 4,
+			bestStreak: 6,
+			weeks: Array.from({ length: 16 }, (_, index) => ({
+				days: days.slice(index * 7, index * 7 + 7),
+			})),
+		};
+		const tree = renderFootprint(footprint, { initialOpen: true, onOpenStats });
+		const text = visibleText(tree);
+		expect(text).toContain("近 14 周的学习热力图");
+		expect(text).toContain("详细统计");
+		const activeCell = elements(tree).find(
+			(element) =>
+				element.props["data-heatmap-day"] === activeDay.date &&
+				(element.props as { "aria-pressed"?: boolean })["aria-pressed"] === true,
+		);
+		expect(activeCell).toBeDefined();
+		expect((activeCell!.props as { "aria-current"?: string })["aria-current"]).toBe("date");
+
+		const dayDetailsEl = elements(tree).find((element) => typeof element.type === "function")!;
+		const dayDetailsTree = (dayDetailsEl.type as (props: unknown) => React.ReactNode)(
+			dayDetailsEl.props,
+		);
+		const detailText = visibleText(dayDetailsTree);
+		expect(detailText).toContain("完成作答 15 次");
+		expect(detailText).toContain("学习 15");
+		expect(detailText).not.toContain("练习 0");
+		expect(detailText).not.toContain("词汇列表 0秒");
+
+		const statsBtn = elements(tree).find(
+			(element) =>
+				element.type === "button" &&
+				(element.props as { className?: string }).className?.includes("statsLink"),
+		)!;
+		statsBtn.props.onClick!();
+		expect(onOpenStats).toHaveBeenCalledOnce();
 	});
 });

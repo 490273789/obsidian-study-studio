@@ -1,8 +1,8 @@
 import React, {
 	useCallback,
+	useId,
 	useLayoutEffect,
 	useMemo,
-	useId,
 	useRef,
 	useSyncExternalStore,
 } from "react";
@@ -63,6 +63,11 @@ export const FlashcardApp: React.FC<FlashcardAppProps> = ({
 		};
 	}, []);
 	const t = useMemo(() => createTranslator(settings.language), [settings.language]);
+	const resolvedStarterTag = useMemo(() => {
+		const raw = settings.flashcardTags?.find((tag) => tag.trim())?.trim();
+		if (!raw) return "#wordTag";
+		return raw.startsWith("#") ? raw : `#${raw}`;
+	}, [settings.flashcardTags]);
 
 	const shell = useMemo(
 		() =>
@@ -78,6 +83,7 @@ export const FlashcardApp: React.FC<FlashcardAppProps> = ({
 		[sessionLifecycle, deckHome, cardIdentityContinuity, deckHomeOwnerId],
 	);
 	useLayoutEffect(() => shell.setLanguage(settings.language), [shell, settings.language]);
+	useLayoutEffect(() => shell.setStarterTag(resolvedStarterTag), [shell, resolvedStarterTag]);
 	useLayoutEffect(() => shell.mount(), [shell]);
 	const {
 		view: viewState,
@@ -233,6 +239,7 @@ export const FlashcardApp: React.FC<FlashcardAppProps> = ({
 							mode={cardEditor.mode}
 							decks={deckHome.getSnapshot().decks}
 							initialDeckId={cardEditor.deckId}
+							starterTag={cardEditor.starterTag}
 							initialFront={cardEditor.front}
 							initialBack={cardEditor.back}
 							initialExplanation={cardEditor.explanation}

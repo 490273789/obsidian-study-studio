@@ -195,6 +195,17 @@
 	overflow-wrap: anywhere;
 }
 
+.flashcard-menu-meta {
+	flex: 0 0 auto;
+	margin-inline-start: auto;
+	padding-inline-start: var(--fc-space-3);
+	font-family: var(--fc-font-data);
+	font-size: var(--fc-font-xs);
+	font-weight: var(--fc-weight-medium);
+	font-variant-numeric: tabular-nums;
+	color: var(--fc-muted);
+}
+
 .flashcard-menu-shortcut {
 	flex: 0 0 auto;
 	margin-inline-start: auto;

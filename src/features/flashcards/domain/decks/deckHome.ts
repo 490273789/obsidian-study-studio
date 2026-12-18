@@ -141,6 +141,15 @@ export interface DeckHomeCategory {
 	readonly decks: readonly DeckHomeDeckSnapshot[];
 }
 
+export type DeckHomeError =
+	| { readonly operation: "refresh"; readonly message: string }
+	| {
+			readonly operation: "reorder";
+			readonly message: string;
+			readonly deckIds: readonly string[];
+	  }
+	| { readonly operation: "export"; readonly message: string; readonly deckId: string };
+
 export interface DeckHomeSnapshot {
 	readonly categories: readonly DeckHomeCategory[];
 	readonly challenge: ChallengeReadiness;
@@ -156,6 +165,7 @@ export interface DeckHomeSnapshot {
 	readonly mutation: DeckHomeMutationActivity;
 	readonly export: DeckHomeExportActivity;
 	readonly settingsDraft: DeckHomeSettingsDraft | null;
+	readonly homeError?: DeckHomeError | null;
 }
 
 export type DeckHomeDestination = "study" | "practice" | "spelling" | "word-list";
@@ -201,6 +211,7 @@ export type DeckHomeAction =
 	| { readonly kind: "release-owner"; readonly ownerId: string }
 	| { readonly kind: "reorder"; readonly deckIds: readonly string[] }
 	| { readonly kind: "export"; readonly deckId: string }
+	| { readonly kind: "dismiss-home-error" }
 	| {
 			readonly kind: "navigate";
 			readonly destination: DeckHomeDestination;
@@ -255,6 +266,7 @@ export type DeckHomeEvent =
 			readonly outcome: ResolutionOutcome;
 	  }
 	| { readonly kind: "settings-save-failed"; readonly message: string }
+	| { readonly kind: "reorder-failed"; readonly message: string }
 	| {
 			readonly kind: "export-progress";
 			readonly deckId: string;
@@ -445,6 +457,7 @@ class DefaultDeckHome implements DeckHome {
 	private snapshot: DeckHomeSnapshot;
 	private mutation: DeckHomeMutationActivity = { kind: "idle" };
 	private exportActivity: DeckHomeExportActivity = { kind: "idle" };
+	private homeError: DeckHomeError | null = null;
 	private settingsDraft: MutableSettingsDraft | null = null;
 	private pendingMigration: PendingMigration | null = null;
 	private continuationSequence = 0;
@@ -532,6 +545,8 @@ class DefaultDeckHome implements DeckHome {
 				return this.reorderDecks(action.deckIds);
 			case "export":
 				return this.exportDeck(action.deckId);
+			case "dismiss-home-error":
+				return this.dismissHomeError();
 			case "navigate":
 				return this.navigate(action.destination, action.deckId);
 			case "record-word-list-visit":
@@ -545,6 +560,7 @@ class DefaultDeckHome implements DeckHome {
 		this.unsubscribeRepository();
 		this.stopTimer();
 		this.listeners.clear();
+		this.homeError = null;
 		this.settingsDraft = null;
 		this.pendingMigration = null;
 		this.deckRowCache.clear();
@@ -594,16 +610,23 @@ class DefaultDeckHome implements DeckHome {
 
 	private async refresh(): Promise<DeckHomeOutcome> {
 		if (this.mutation.kind !== "idle") return { kind: "rejected", reason: "busy" };
+		this.homeError = null;
 		this.mutation = { kind: "refreshing" };
 		this.publish();
 		try {
 			const outcome = await this.options.identity.synchronize();
+			if (outcome.kind === "failed") {
+				this.homeError = { operation: "refresh", message: outcome.message };
+			} else {
+				this.homeError = null;
+			}
 			this.options.report({ kind: "refresh-completed", outcome });
 			return outcome.kind === "failed"
 				? { kind: "failed", message: outcome.message }
 				: { kind: "applied" };
 		} catch (error) {
 			const message = errorMessage(error);
+			this.homeError = { operation: "refresh", message };
 			this.options.report({
 				kind: "refresh-completed",
 				outcome: { kind: "failed", retryable: true, message },
@@ -878,6 +901,14 @@ class DefaultDeckHome implements DeckHome {
 		return { kind: "applied" };
 	}
 
+	private dismissHomeError(): DeckHomeOutcome {
+		if (this.homeError !== null) {
+			this.homeError = null;
+			this.publish();
+		}
+		return { kind: "applied" };
+	}
+
 	private async reorderDecks(deckIds: readonly string[]): Promise<DeckHomeOutcome> {
 		const decks = this.options.repository.getAllDecks();
 		const nextOrder = orderDecks(decks, deckIds).map((deck) => deck.id);
@@ -885,6 +916,10 @@ class DefaultDeckHome implements DeckHome {
 			(deck) => deck.id,
 		);
 		if (stringArrayEquals(nextOrder, currentOrder)) {
+			if (this.homeError !== null) {
+				this.homeError = null;
+				this.publish();
+			}
 			return { kind: "applied" };
 		}
 
@@ -893,10 +928,16 @@ class DefaultDeckHome implements DeckHome {
 				throw new Error("Deck order persistence is unavailable");
 			}
 			await this.options.saveDeckOrder(nextOrder);
+			if (this.homeError !== null) {
+				this.homeError = null;
+				this.publish();
+			}
 			return { kind: "applied" };
 		} catch (error) {
 			const message = errorMessage(error);
-			this.options.report({ kind: "settings-save-failed", message });
+			this.homeError = { operation: "reorder", message, deckIds: [...deckIds] };
+			this.publish();
+			this.options.report({ kind: "reorder-failed", message });
 			return { kind: "failed", message };
 		}
 	}
@@ -910,6 +951,7 @@ class DefaultDeckHome implements DeckHome {
 		if (!deck) return { kind: "rejected", reason: "deck-missing" };
 		if (deck.cards.length === 0) return { kind: "rejected", reason: "deck-empty" };
 		const capturedDeck = cloneDeck(deck);
+		this.homeError = null;
 		this.exportActivity = {
 			kind: "exporting",
 			deckId,
@@ -932,10 +974,12 @@ class DefaultDeckHome implements DeckHome {
 				});
 				this.publish();
 			});
+			this.homeError = null;
 			this.options.report({ kind: "export-completed", deckId, result });
 			return result.kind === "cancelled" ? { kind: "cancelled" } : { kind: "applied" };
 		} catch (error) {
 			const message = errorMessage(error);
+			this.homeError = { operation: "export", message, deckId };
 			this.options.report({ kind: "export-failed", deckId, message });
 			return { kind: "failed", message };
 		} finally {
@@ -1089,6 +1133,7 @@ class DefaultDeckHome implements DeckHome {
 			mutation: this.mutation,
 			export: this.exportActivity,
 			settingsDraft: this.buildSettingsDraftSnapshot(decks, settings),
+			homeError: this.homeError,
 		});
 	}
 
@@ -1397,6 +1442,12 @@ function freezeDeckHomeSnapshot(snapshot: DeckHomeSnapshot): DeckHomeSnapshot {
 	if (snapshot.migration) Object.freeze(snapshot.migration);
 	Object.freeze(snapshot.mutation);
 	Object.freeze(snapshot.export);
+	if (snapshot.homeError) {
+		if (snapshot.homeError.operation === "reorder") {
+			Object.freeze(snapshot.homeError.deckIds);
+		}
+		Object.freeze(snapshot.homeError);
+	}
 	if (snapshot.settingsDraft) {
 		Object.freeze(snapshot.settingsDraft.global.fsrsParameters);
 		Object.freeze(snapshot.settingsDraft.global);

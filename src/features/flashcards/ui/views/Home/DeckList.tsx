@@ -20,15 +20,18 @@ import {
 	Check,
 	ChevronDown,
 	ChevronRight,
+	Copy,
 	Inbox,
 	Layers,
 	LayoutGrid,
 	ListFilter,
 	Plus,
 	RefreshCcw,
+	RotateCcw,
 	Search,
 	Settings,
 	Sparkles,
+	TriangleAlert,
 	Trophy,
 	X,
 } from "lucide-react";
@@ -46,7 +49,7 @@ import { cls } from "../../../../../core/shared/classNames";
 import { FlashcardButton } from "../../../../../core/ui/primitives/Button";
 import { FlashcardHeader } from "../../../../../core/ui/primitives/Header";
 import { FlashcardInput } from "../../../../../core/ui/primitives/Input";
-import { FlashcardMenu } from "../../../../../core/ui/primitives/Menu";
+import { FlashcardMenu, type FlashcardMenuItem } from "../../../../../core/ui/primitives/Menu";
 import { DeckSettingsModal } from "../DeckSettings";
 import { useFlashcardI18n } from "../../../strings/context";
 import { selectContinueDeck, selectDeckVisualState } from "../../homePresentation";
@@ -95,6 +98,7 @@ export const DeckList = React.memo(function DeckList({
 	const { t, language } = useFlashcardI18n();
 	const isLoading = snapshot.mutation.kind === "refreshing";
 	const completedGroupId = useId();
+	const deckIndexHeadingId = `${completedGroupId}-deck-index-heading`;
 	const headerActionsId = `${completedGroupId}-header-actions`;
 	const isMutationBusy = snapshot.mutation.kind !== "idle";
 	const isMigrating =
@@ -119,6 +123,7 @@ export const DeckList = React.memo(function DeckList({
 	);
 	const [searchQuery, setSearchQuery] = useState<string>(homeViewState?.searchQuery ?? "");
 	const [dueOnly, setDueOnly] = useState<boolean>(homeViewState?.dueOnly ?? false);
+	const [copiedExample, setCopiedExample] = useState(false);
 
 	useEffect(() => {
 		if (recentlyDroppedDeckId === null) return;
@@ -354,11 +359,16 @@ export const DeckList = React.memo(function DeckList({
 			if (event.key === "Enter" && nextDeck) {
 				event.preventDefault();
 				onNavigate("study", nextDeck.id);
+				return;
+			}
+			if (event.key.toLowerCase() === "d" && (hasDueSplit || dueOnly)) {
+				event.preventDefault();
+				setDueOnly((current) => !current);
 			}
 		};
 		ownerDocument.addEventListener("keydown", handleKeyDown);
 		return () => ownerDocument.removeEventListener("keydown", handleKeyDown);
-	}, [nextDeck, onNavigate]);
+	}, [dueOnly, hasDueSplit, nextDeck, onNavigate]);
 
 	const allNewCardsLearned = snapshot.totals.newCards === 0;
 	const count = (value: number) => formatDeckCount(language, value);
@@ -402,34 +412,49 @@ export const DeckList = React.memo(function DeckList({
 			isFiltering || (completedOverrides.get(group.name) ?? completedDueCards > 0);
 		const completedGroup = completedRows.length > 0 && (
 			<div className={styles.completedGroup}>
-				<button
-					type="button"
-					className={cls("flashcard-completed-group-toggle", styles.completedGroupHead)}
-					aria-expanded={isCompletedGroupOpen}
-					aria-controls={bodyId}
-					onClick={() => {
-						const nextOpen = !isCompletedGroupOpen;
-						setCompletedOverrides((current) => {
-							const next = new Map(current);
-							next.set(group.name, nextOpen);
-							return next;
-						});
-						setOpenMenuDeckId(null);
-					}}
-				>
-					{isCompletedGroupOpen ? (
-						<ChevronDown size={16} aria-hidden="true" />
-					) : (
-						<ChevronRight size={16} aria-hidden="true" />
-					)}
-					<span>{t("home.completedGroupTitle")}</span>
-					<span className={styles.zoneCount}>{deckCount(completedRows.length)}</span>
-					{completedDueCards > 0 && (
-						<span className={styles.completedDue}>
-							{t("home.dueReviewCount", { count: count(completedDueCards) })}
-						</span>
-					)}
-				</button>
+				{isFiltering ? (
+					<div className={styles.completedGroupHeadStatic}>
+						<span>{t("home.completedGroupTitle")}</span>
+						<span className={styles.zoneCount}>{deckCount(completedRows.length)}</span>
+						{completedDueCards > 0 && (
+							<span className={styles.completedDue}>
+								{t("home.dueReviewCount", { count: count(completedDueCards) })}
+							</span>
+						)}
+					</div>
+				) : (
+					<button
+						type="button"
+						className={cls(
+							"flashcard-completed-group-toggle",
+							styles.completedGroupHead,
+						)}
+						aria-expanded={isCompletedGroupOpen}
+						aria-controls={bodyId}
+						onClick={() => {
+							const nextOpen = !isCompletedGroupOpen;
+							setCompletedOverrides((current) => {
+								const next = new Map(current);
+								next.set(group.name, nextOpen);
+								return next;
+							});
+							setOpenMenuDeckId(null);
+						}}
+					>
+						{isCompletedGroupOpen ? (
+							<ChevronDown size={16} aria-hidden="true" />
+						) : (
+							<ChevronRight size={16} aria-hidden="true" />
+						)}
+						<span>{t("home.completedGroupTitle")}</span>
+						<span className={styles.zoneCount}>{deckCount(completedRows.length)}</span>
+						{completedDueCards > 0 && (
+							<span className={styles.completedDue}>
+								{t("home.dueReviewCount", { count: count(completedDueCards) })}
+							</span>
+						)}
+					</button>
+				)}
 				<div
 					id={bodyId}
 					hidden={!isCompletedGroupOpen}
@@ -488,31 +513,49 @@ export const DeckList = React.memo(function DeckList({
 		return (
 			<section className={styles.category} key={group.name}>
 				<h3>
-					<button
-						type="button"
-						className={cls("flashcard-category-toggle", styles.categoryHead)}
-						aria-expanded={!group.closed}
-						aria-controls={id}
-						onClick={() => {
-							setCollapsed(toggleName(group.name));
-							setOpenMenuDeckId(null);
-						}}
-					>
-						{group.closed ? (
-							<ChevronRight size={17} aria-hidden="true" />
-						) : (
-							<ChevronDown size={17} aria-hidden="true" />
-						)}
-						<span>{group.name || t("settings.uncategorized")}</span>
-						<span className={styles.zoneCount}>{deckCount(group.decks.length)}</span>
-						{group.due > 0 && (
-							<span className={styles.completedDue}>
-								{t("home.dueReviewCount", {
-									count: count(group.due),
-								})}
+					{isFiltering ? (
+						<div className={styles.categoryHeadStatic}>
+							<span>{group.name || t("settings.uncategorized")}</span>
+							<span className={styles.zoneCount}>
+								{deckCount(group.decks.length)}
 							</span>
-						)}
-					</button>
+							{group.due > 0 && (
+								<span className={styles.completedDue}>
+									{t("home.dueReviewCount", {
+										count: count(group.due),
+									})}
+								</span>
+							)}
+						</div>
+					) : (
+						<button
+							type="button"
+							className={cls("flashcard-category-toggle", styles.categoryHead)}
+							aria-expanded={!group.closed}
+							aria-controls={id}
+							onClick={() => {
+								setCollapsed(toggleName(group.name));
+								setOpenMenuDeckId(null);
+							}}
+						>
+							{group.closed ? (
+								<ChevronRight size={17} aria-hidden="true" />
+							) : (
+								<ChevronDown size={17} aria-hidden="true" />
+							)}
+							<span>{group.name || t("settings.uncategorized")}</span>
+							<span className={styles.zoneCount}>
+								{deckCount(group.decks.length)}
+							</span>
+							{group.due > 0 && (
+								<span className={styles.completedDue}>
+									{t("home.dueReviewCount", {
+										count: count(group.due),
+									})}
+								</span>
+							)}
+						</button>
+					)}
 				</h3>
 				<div id={id} hidden={group.closed}>
 					{!group.closed && renderRows(group, id + "-completed")}
@@ -546,20 +589,49 @@ export const DeckList = React.memo(function DeckList({
 		snapshot.learningFootprint.today.answers.practice +
 		snapshot.learningFootprint.today.answers.spelling +
 		snapshot.learningFootprint.today.answers.challenge;
+	const hasPriorFootprint =
+		todayAnswerCount > 0 ||
+		snapshot.learningFootprint.todayTotalSeconds > 0 ||
+		snapshot.learningFootprint.currentStreak > 0 ||
+		snapshot.learningFootprint.bestStreak > 0 ||
+		snapshot.learningFootprint.weeks.some((week) => week.days.some((day) => day.hasActivity));
+	const estimatedHeroMinutes =
+		todayPlan && todayPlan.todayTotal > 0
+			? Math.max(1, Math.round((todayPlan.todayTotal * 7.5) / 60))
+			: 0;
+	const promoteChallengeToHero =
+		snapshot.decks.length > 0 && !nextDeck && canChallenge && Boolean(onOpenChallenge);
+	const homeError = snapshot.homeError ?? null;
+
+	const challengeLabel = activeChallengeRound
+		? t("home.resumeChallenge", {
+				done: activeChallengeRound.completedLevelCount,
+				total: activeChallengeRound.totalLevels,
+			})
+		: t("challenge.title");
 
 	const challenge = onOpenChallenge && (
 		<FlashcardButton
 			variant={activeChallengeRound ? "secondary" : "ghost"}
+			className="flashcard-home-challenge"
 			icon={Trophy}
 			onClick={onOpenChallenge}
 			title={canChallenge ? t("home.challengeGuide") : t("home.challengeEmptyHint")}
 		>
-			{activeChallengeRound
-				? t("home.resumeChallenge", {
-						done: activeChallengeRound.completedLevelCount,
-						total: activeChallengeRound.totalLevels,
-					})
-				: t("challenge.title")}
+			{challengeLabel}
+		</FlashcardButton>
+	);
+
+	const heroChallenge = onOpenChallenge && (
+		<FlashcardButton
+			variant="secondary"
+			size="md"
+			className="flashcard-home-challenge"
+			icon={Trophy}
+			onClick={onOpenChallenge}
+			title={t("home.challengeGuide")}
+		>
+			{challengeLabel}
 		</FlashcardButton>
 	);
 
@@ -579,21 +651,63 @@ export const DeckList = React.memo(function DeckList({
 		title: shortcut.title,
 	}));
 
-	const focusSwitchItems =
+	const focusSwitchItems: FlashcardMenuItem[] =
 		nextDeck && plannableDecks.length > 1
-			? plannableDecks.map((deck) => {
-					const plan = getStudyPlanSummary(deck.stats, deck.effectiveStudySettings);
-					return {
-						key: deck.id,
-						label: deck.name,
-						shortcut: `${count(plan.todayTotal)} ${t(
+			? [
+					...plannableDecks.map((deck) => {
+						const plan = getStudyPlanSummary(deck.stats, deck.effectiveStudySettings);
+						const planCount = `${count(plan.todayTotal)} ${t(
 							plan.todayTotal === 1 ? "home.singleCardUnit" : "home.heroUnit",
-						)}`,
-						onSelect: () => setFocusedDeckId(deck.id),
-						disabled: deck.id === nextDeck.id,
-					};
-				})
+						)}`;
+						const isAutoRecommended = recommendedDeck?.id === deck.id;
+						return {
+							key: deck.id,
+							label: deck.name,
+							meta: isAutoRecommended
+								? `${planCount} · ${t("home.recommendedBadge")}`
+								: planCount,
+							onSelect: () => setFocusedDeckId(deck.id),
+							disabled: deck.id === nextDeck.id,
+						};
+					}),
+					...(isManualFocus
+						? [
+								{
+									key: "reset-auto-focus",
+									label: t("home.resetAutoFocus"),
+									icon: RotateCcw,
+									separatorBefore: true,
+									onSelect: () => setFocusedDeckId(null),
+								},
+							]
+						: []),
+				]
 			: [];
+
+	const handleCopyExample = useCallback(() => {
+		const clipboard = rootRef.current?.ownerDocument?.defaultView?.navigator?.clipboard;
+		if (!clipboard?.writeText) return;
+		void clipboard.writeText(emptyExample).then(() => {
+			setCopiedExample(true);
+		});
+	}, [emptyExample]);
+
+	useEffect(() => {
+		if (!copiedExample) return;
+		const timer = setTimeout(() => setCopiedExample(false), 1800);
+		return () => clearTimeout(timer);
+	}, [copiedExample]);
+
+	const handleRetryHomeError = useCallback(() => {
+		if (!homeError) return;
+		if (homeError.operation === "refresh") {
+			void home.act({ kind: "refresh" });
+		} else if (homeError.operation === "reorder") {
+			void home.act({ kind: "reorder", deckIds: homeError.deckIds });
+		} else if (homeError.operation === "export") {
+			void home.act({ kind: "export", deckId: homeError.deckId });
+		}
+	}, [home, homeError]);
 
 	return (
 		<>
@@ -626,9 +740,9 @@ export const DeckList = React.memo(function DeckList({
 					}
 					right={
 						<div id={headerActionsId} className="flashcard-header-actions">
-							<ReadingEntry source={{ kind: "daily" }} />
-							{workbenchItems.length > 0 && (
-								<div className={styles.headerGroup}>
+							<div className={styles.headerGroup}>
+								<ReadingEntry source={{ kind: "daily" }} />
+								{workbenchItems.length > 0 && (
 									<FlashcardMenu
 										items={workbenchItems}
 										triggerIcon={LayoutGrid}
@@ -641,8 +755,8 @@ export const DeckList = React.memo(function DeckList({
 										presentation="floating"
 										align="end"
 									/>
-								</div>
-							)}
+								)}
+							</div>
 							<div className={styles.headerGroup}>
 								<FlashcardButton
 									variant="ghost"
@@ -650,7 +764,6 @@ export const DeckList = React.memo(function DeckList({
 									className={styles.headerActionBtn}
 									icon={ChartNoAxesColumn}
 									onClick={onOpenStats}
-									title={t("home.statsTitle")}
 									aria-label={t("home.statsTitle")}
 								>
 									<span className={styles.headerActionLabel}>
@@ -665,7 +778,6 @@ export const DeckList = React.memo(function DeckList({
 									onClick={() => void home.act({ kind: "refresh" })}
 									disabled={isMutationBusy}
 									loading={isLoading}
-									title={t("home.refreshTitle")}
 									aria-label={t("home.refreshTitle")}
 								>
 									<span className={styles.headerActionLabel}>
@@ -678,7 +790,6 @@ export const DeckList = React.memo(function DeckList({
 									className={styles.headerActionBtn}
 									icon={Settings}
 									onClick={onOpenSettings}
-									title={t("home.pluginSettingsTitle")}
 									aria-label={t("home.pluginSettingsTitle")}
 								>
 									<span className={styles.headerActionLabel}>
@@ -702,6 +813,38 @@ export const DeckList = React.memo(function DeckList({
 						/>
 						<span>{t("home.refreshingStatus")}</span>
 					</output>
+				)}
+
+				{homeError && (
+					<div role="alert" className={cls("fc-page__content", styles.errorBanner)}>
+						<div className={styles.errorBannerBody}>
+							<TriangleAlert size={14} aria-hidden="true" />
+							<span>
+								{homeError.operation === "refresh"
+									? t("home.errorRefresh", { message: homeError.message })
+									: homeError.operation === "reorder"
+										? t("home.errorReorder", { message: homeError.message })
+										: t("home.errorExport", { message: homeError.message })}
+							</span>
+						</div>
+						<div className={styles.errorBannerActions}>
+							<FlashcardButton
+								variant="neutral"
+								size="sm"
+								onClick={handleRetryHomeError}
+							>
+								{t("common.retry")}
+							</FlashcardButton>
+							<FlashcardButton
+								preset="icon"
+								variant="ghost"
+								size="sm"
+								icon={X}
+								aria-label={t("home.dismissError")}
+								onClick={() => void home.act({ kind: "dismiss-home-error" })}
+							/>
+						</div>
+					</div>
 				)}
 
 				{snapshot.migration && (
@@ -829,6 +972,13 @@ export const DeckList = React.memo(function DeckList({
 														})}
 													</span>
 												)}
+												{estimatedHeroMinutes > 0 && (
+													<span>
+														{t("setup.shortMinutes", {
+															minutes: count(estimatedHeroMinutes),
+														})}
+													</span>
+												)}
 												{nextDeck.stats.dueCards >
 												todayPlan.todayReviewCount ? (
 													<span>
@@ -851,13 +1001,15 @@ export const DeckList = React.memo(function DeckList({
 											variant="primary"
 											size="lg"
 											trailingIcon={ArrowRight}
+											shortcut="↵"
 											className={styles.resumeButton}
-											aria-label={t("home.openDeckPlan", {
-												deck: nextDeck.name,
-											})}
 											onClick={() => onNavigate("study", nextDeck.id)}
 										>
 											{t("home.openStudyPlan")}
+											<span className={styles.visuallyHidden}>
+												{" · "}
+												{nextDeck.name}
+											</span>
 										</FlashcardButton>
 									</>
 								) : (
@@ -889,8 +1041,10 @@ export const DeckList = React.memo(function DeckList({
 												<span>{t("home.noPlanHint")}</span>
 											</p>
 										</div>
-										{canChallenge && challenge ? (
-											<div className={styles.allDoneAction}>{challenge}</div>
+										{promoteChallengeToHero && heroChallenge ? (
+											<div className={styles.allDoneAction}>
+												{heroChallenge}
+											</div>
 										) : (
 											snapshot.decks[0] && (
 												<FlashcardButton
@@ -904,7 +1058,9 @@ export const DeckList = React.memo(function DeckList({
 														)
 													}
 												>
-													{t("home.freePracticeAny")}
+													{t("home.freePracticeDeck", {
+														deck: snapshot.decks[0].name,
+													})}
 												</FlashcardButton>
 											)
 										)}
@@ -917,6 +1073,7 @@ export const DeckList = React.memo(function DeckList({
 								className={styles.overviewFootprint}
 								initialOpen={homeViewState?.footprintOpen}
 								initialExpanded={homeViewState?.footprintExpanded}
+								onOpenStats={onOpenStats}
 								onOpenChange={(open) => {
 									onHomeViewStateChange?.({ footprintOpen: open });
 								}}
@@ -936,12 +1093,24 @@ export const DeckList = React.memo(function DeckList({
 							<p className={cls("flashcard-empty-hint", styles.emptyHint)}>
 								{t("home.emptyHint", { tag: displayTag })}
 							</p>
-							<pre
-								className={styles.emptyExample}
-								aria-label={t("home.emptyExampleTitle")}
-							>
-								<code>{emptyExample}</code>
-							</pre>
+							<div className={styles.emptyExampleWrap}>
+								<div className={styles.emptyExampleHeader}>
+									<span>{t("home.emptyExampleTitle")}</span>
+									<FlashcardButton
+										variant="ghost"
+										size="sm"
+										icon={copiedExample ? Check : Copy}
+										onClick={handleCopyExample}
+									>
+										{copiedExample
+											? t("home.copiedExample")
+											: t("home.copyExample")}
+									</FlashcardButton>
+								</div>
+								<pre className={styles.emptyExample}>
+									<code>{emptyExample}</code>
+								</pre>
+							</div>
 							<div className={styles.homeActions}>
 								{addCard}
 								<FlashcardButton
@@ -967,7 +1136,7 @@ export const DeckList = React.memo(function DeckList({
 						<div className={cls("flashcard-home-workspace", styles.workspace)}>
 							<section
 								className="flashcard-deck-index"
-								aria-label={t("home.deckIndex")}
+								aria-labelledby={deckIndexHeadingId}
 							>
 								<div
 									className={cls(
@@ -976,7 +1145,9 @@ export const DeckList = React.memo(function DeckList({
 									)}
 								>
 									<div className={styles.libraryTitle}>
-										<h2>{t("home.deckSectionTitle")}</h2>
+										<h2 id={deckIndexHeadingId}>
+											{t("home.deckSectionTitle")}
+										</h2>
 										<span>{deckCount(snapshot.totals.deckCount)}</span>
 									</div>
 									<div className={styles.deckIndexMetrics}>
@@ -995,7 +1166,7 @@ export const DeckList = React.memo(function DeckList({
 									</div>
 									<div className={styles.homeActions}>
 										{addCard}
-										{challenge}
+										{!promoteChallengeToHero && challenge}
 									</div>
 								</div>
 
@@ -1126,12 +1297,13 @@ export const DeckList = React.memo(function DeckList({
 							</section>
 						</div>
 					)}
-					{snapshot.decks.length === 0 && (
+					{snapshot.decks.length === 0 && hasPriorFootprint && (
 						<LearningFootprint
 							key={snapshot.learningFootprint.today.date}
 							footprint={snapshot.learningFootprint}
 							initialOpen={homeViewState?.footprintOpen}
 							initialExpanded={homeViewState?.footprintExpanded}
+							onOpenStats={onOpenStats}
 							onOpenChange={(open) => {
 								onHomeViewStateChange?.({ footprintOpen: open });
 							}}

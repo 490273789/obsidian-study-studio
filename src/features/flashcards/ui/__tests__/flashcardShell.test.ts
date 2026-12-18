@@ -226,6 +226,7 @@ function mounted(
 	options: {
 		initial?: SessionLifecycleSnapshot;
 		language?: "zh" | "en";
+		starterTag?: () => string;
 		prepare?: (deckId: string, cardId: string) => Promise<CardEditPreparation>;
 		change?: (
 			change: Parameters<CardIdentityContinuity["change"]>[0],
@@ -245,6 +246,7 @@ function mounted(
 		continuity: { prepareEdit: prepare, change },
 		ownerId: "view-a",
 		language: options.language ?? "zh",
+		starterTag: options.starterTag,
 		notify,
 	});
 	const cleanup = shell.mount();
@@ -696,6 +698,58 @@ describe("FlashcardShell card editing, real confirmations, and deck observation"
 		write.resolve({ kind: "applied" });
 		await Promise.all([firstSave, duplicateSave]);
 		expect(shell.getSnapshot().editor).toBeNull();
+	});
+
+	it("opens starter-deck create mode when no decks exist, validates deck name, and dispatches create-deck-add", async () => {
+		const { shell, home, change, notify } = mounted({
+			language: "en",
+			starterTag: () => "#vocab",
+			change: async () => ({ kind: "applied", cardIdentity: "new-id" }),
+		});
+		home.publish([]);
+
+		// Explicit null still notifies noDecks.
+		shell.openCreateCard(null);
+		expect(shell.getSnapshot().editor).toBeNull();
+		expect(notify).toHaveBeenCalledWith("No available deck to add cards to");
+		notify.mockClear();
+
+		// Empty-state undefined opens starter deck mode with starterTag.
+		shell.openCreateCard();
+		const editor = shell.getSnapshot().editor;
+		expect(editor).toMatchObject({
+			mode: "create",
+			deckId: "",
+			starterTag: "#vocab",
+			error: null,
+		});
+
+		// Blank starterDeckName shows inline error without calling continuity.change.
+		await shell.saveCard(editor!.id, {
+			deckId: "",
+			starterDeckName: "   ",
+			front: "apple",
+			back: "苹果",
+		});
+		expect(change).not.toHaveBeenCalled();
+		expect(shell.getSnapshot().editor?.error).toBe("Enter a deck note name");
+
+		// Valid starterDeckName dispatches create-deck-add and notifies cardAdded.
+		await shell.saveCard(editor!.id, {
+			deckId: "",
+			starterDeckName: "  English Vocabulary  ",
+			front: " apple ",
+			back: " 苹果 ",
+			explanation: " fruit ",
+		});
+		expect(change).toHaveBeenCalledExactlyOnceWith({
+			kind: "create-deck-add",
+			deckName: "English Vocabulary",
+			tag: "#vocab",
+			content: { front: "apple", back: "苹果", explanation: "fruit" },
+		});
+		expect(shell.getSnapshot().editor).toBeNull();
+		expect(notify).toHaveBeenCalledWith("Card added");
 	});
 
 	it("routes deleteCard through the real confirmation state and aborts it on route or editor change", async () => {

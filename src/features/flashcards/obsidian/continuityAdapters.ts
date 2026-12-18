@@ -260,4 +260,25 @@ class ObsidianContinuitySourceStore implements ContinuitySourceStore {
 		if (written) this.discoveryCache?.delete(file);
 		return written ? "written" : "stale";
 	}
+
+	async createSourceFile(baseName: string, content: string): Promise<ContinuitySourceDocument> {
+		const cleanName =
+			baseName
+				.replace(/[/\\:*?"<>|]/g, "")
+				.trim()
+				.replace(/\.md$/i, "")
+				.trim() || "Flashcards";
+		let candidate = `${cleanName}.md`;
+		let suffix = 2;
+		while (this.app.vault.getAbstractFileByPath(candidate)) {
+			candidate = `${cleanName} ${suffix}.md`;
+			suffix += 1;
+		}
+		const file = await this.app.vault.create(candidate, content);
+		return {
+			path: file.path,
+			basename: file.basename,
+			content,
+		};
+	}
 }

@@ -27,6 +27,7 @@ export interface FlashcardConfirmation {
 
 export interface CardEditorDraft {
 	readonly deckId: string;
+	readonly starterDeckName?: string;
 	readonly front: string;
 	readonly back: string;
 	readonly explanation?: string;
@@ -35,6 +36,7 @@ export interface CardEditorDraft {
 interface CardEditorSnapshotBase {
 	readonly id: number;
 	readonly deckId: string;
+	readonly starterTag?: string;
 	readonly front: string;
 	readonly back: string;
 	readonly explanation: string;
@@ -73,6 +75,7 @@ export interface FlashcardShellOptions {
 	readonly continuity: Pick<CardIdentityContinuity, "prepareEdit" | "change">;
 	readonly ownerId: string;
 	readonly language?: Language;
+	readonly starterTag?: () => string;
 	readonly notify: (message: string) => void;
 }
 
@@ -106,6 +109,7 @@ const INITIAL_TRANSITION: PageTransition = Object.freeze({
  */
 export class FlashcardShell {
 	private language: Language;
+	private starterTagValue: string | null = null;
 	private t: ReturnType<typeof createTranslator>;
 	private lease: object | null = null;
 	private unsubscribeLifecycle: (() => void) | null = null;
@@ -146,6 +150,11 @@ export class FlashcardShell {
 	setLanguage(language: Language): void {
 		this.language = language;
 		this.t = createTranslator(language);
+	}
+
+	setStarterTag(tag: string): void {
+		const trimmed = tag.trim();
+		this.starterTagValue = trimmed ? (trimmed.startsWith("#") ? trimmed : `#${trimmed}`) : null;
 	}
 
 	/** A reversible view lease supports effect cleanup/setup without ending a shared session. */
@@ -340,9 +349,34 @@ export class FlashcardShell {
 	openCreateCard = (deckId?: string | null): void => {
 		const interaction = this.beginEditing();
 		if (!interaction) return;
-		const resolvedDeckId =
-			deckId === undefined ? (this.options.home.getSnapshot().decks[0]?.id ?? null) : deckId;
-		if (!resolvedDeckId) {
+		if (deckId === null) {
+			this.options.notify(this.t("notice.noDecks"));
+			return;
+		}
+		if (deckId === undefined) {
+			const firstDeckId = this.options.home.getSnapshot().decks[0]?.id;
+			if (!firstDeckId) {
+				this.publishEditor({
+					preparing: false,
+					editor: {
+						id: interaction.id,
+						mode: "create",
+						deckId: "",
+						starterTag:
+							this.starterTagValue ??
+							(this.options.starterTag?.().trim() || "#wordTag"),
+						front: "",
+						back: "",
+						explanation: "",
+						saving: false,
+						error: null,
+					},
+				});
+				return;
+			}
+			deckId = firstDeckId;
+		}
+		if (!deckId) {
 			this.options.notify(this.t("notice.noDecks"));
 			return;
 		}
@@ -351,7 +385,7 @@ export class FlashcardShell {
 			editor: {
 				id: interaction.id,
 				mode: "create",
-				deckId: resolvedDeckId,
+				deckId,
 				front: "",
 				back: "",
 				explanation: "",
@@ -420,7 +454,18 @@ export class FlashcardShell {
 		)
 			return;
 		const deckId = editor.mode === "edit" ? editor.deckId : draft.deckId.trim();
-		if (!deckId) {
+		const isStarterCreate = editor.mode === "create" && Boolean(editor.starterTag) && !deckId;
+		let starterDeckName = "";
+		if (isStarterCreate) {
+			starterDeckName = draft.starterDeckName?.trim() ?? "";
+			if (!starterDeckName) {
+				this.publishEditor({
+					editor: { ...editor, error: this.t("cardEditor.deckNameRequired") },
+					preparing: this.snapshot.preparing,
+				});
+				return;
+			}
+		} else if (!deckId) {
 			this.publishEditor({
 				editor: { ...editor, error: this.t("cardEditor.deckRequired") },
 				preparing: this.snapshot.preparing,
@@ -435,7 +480,14 @@ export class FlashcardShell {
 		const change: PluginCardChange =
 			editor.mode === "edit"
 				? { kind: "edit", deckId, cardIdentity: editor.cardId, content }
-				: { kind: "add", deckId, content };
+				: isStarterCreate
+					? {
+							kind: "create-deck-add",
+							deckName: starterDeckName,
+							tag: editor.starterTag!,
+							content,
+						}
+					: { kind: "add", deckId, content };
 		this.publishEditor({
 			editor: { ...editor, saving: true, error: null },
 			preparing: this.snapshot.preparing,
@@ -601,7 +653,10 @@ export class FlashcardShell {
 			const outcome = await this.options.continuity.change(change);
 			if (!this.isCurrentEdit(interaction)) return false;
 			if (outcome.kind === "blocked" && outcome.reason === "migration-required") {
-				await this.runMigration(change.deckId, interaction.controller.signal);
+				await this.runMigration(
+					change.kind === "create-deck-add" ? undefined : change.deckId,
+					interaction.controller.signal,
+				);
 				return false;
 			}
 			if (outcome.kind !== "applied") {
@@ -614,7 +669,7 @@ export class FlashcardShell {
 			}
 			this.options.notify(
 				this.t(
-					change.kind === "add"
+					change.kind === "add" || change.kind === "create-deck-add"
 						? "notice.cardAdded"
 						: change.kind === "edit"
 							? "notice.cardSaved"

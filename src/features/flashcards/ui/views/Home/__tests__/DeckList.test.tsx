@@ -558,7 +558,8 @@ describe("deck row presentation state", () => {
 		);
 
 		expect(textOf(title.props.children)).toBe("started");
-		expect(textOf(button.props.children)).toBe("home.openStudyPlan");
+		expect(textOf(button.props.children)).toContain("home.openStudyPlan");
+		expect((button.props as { shortcut?: string }).shortcut).toBe("↵");
 		button.props.onClick!({ stopPropagation: vi.fn() });
 		expect(h.props.onNavigate).toHaveBeenCalledWith("study", "started");
 	});
@@ -577,7 +578,7 @@ describe("deck row presentation state", () => {
 			);
 
 		expect(textOf(title().props.children)).toBe("fresh");
-		expect(textOf(buttons()[0]!.props.children)).toBe("home.openStudyPlan");
+		expect(textOf(buttons()[0]!.props.children)).toContain("home.openStudyPlan");
 		h.props.snapshot = {
 			...h.props.snapshot,
 			decks: [
@@ -629,8 +630,8 @@ describe("deck row presentation state", () => {
 			h.tree(),
 			(element) => element.props.className?.includes("resumeButton") === true,
 		);
-		expect(textOf(button.props.children)).toBe("home.openStudyPlan");
-		expect(translate).toHaveBeenCalledWith("home.openDeckPlan", { deck: "finished" });
+		expect(textOf(button.props.children)).toContain("home.openStudyPlan");
+		expect(textOf(button.props.children)).toContain("finished");
 		expect(translate).toHaveBeenCalledWith("home.dueReviewCount", { count: "5" });
 		expect(h.deckIds()).toEqual(["finished", "finished-too", "new"]);
 		h.clickTreeButton("flashcard-completed-group-toggle");
@@ -687,18 +688,27 @@ describe("deck row presentation state", () => {
 		expect(h.deckIds()).toEqual(["first", "second"]);
 	});
 
-	it("keeps the empty-state action before learning history when there is no deck", () => {
+	it("omits empty learning history in empty state and places it below empty state when prior history exists", () => {
 		const h = harness([]);
-		const body = h.findElement(
-			h.tree(),
-			(element) => element.props.className === "fc-page__body",
-		);
-		const sections = React.Children.toArray(
-			body.props.children,
-		) as React.ReactElement<ElementProps>[];
+		const body = () =>
+			h.findElement(h.tree(), (element) => element.props.className === "fc-page__body");
+		const sections = () =>
+			React.Children.toArray(body().props.children) as React.ReactElement<ElementProps>[];
 
-		expect(sections[0]!.props.className).toContain("flashcard-empty");
-		expect(sections[1]!.props.footprint).toBe(h.props.snapshot.learningFootprint);
+		expect(sections()).toHaveLength(1);
+		expect(sections()[0]!.props.className).toContain("flashcard-empty");
+		expect(textOf(h.tree())).toContain("home.copyExample");
+
+		h.props.snapshot = {
+			...h.props.snapshot,
+			learningFootprint: {
+				...h.props.snapshot.learningFootprint,
+				bestStreak: 3,
+			},
+		};
+		h.render();
+		expect(sections()[0]!.props.className).toContain("flashcard-empty");
+		expect(sections()[1]!.props.footprint).toBe(h.props.snapshot.learningFootprint);
 	});
 
 	it("keeps completed decks collapsed and connects the disclosure to its group", () => {
@@ -983,6 +993,8 @@ describe("home p1 improvements", () => {
 			(element) => element.type === FlashcardMenu,
 		) as React.ReactElement<React.ComponentProps<typeof FlashcardMenu>>;
 		expect(switcher.props.items.map((item) => item.key)).toEqual(["alpha", "beta"]);
+		expect(switcher.props.items[0]!.shortcut).toBeUndefined();
+		expect(String(switcher.props.items[0]!.meta)).toContain("home.recommendedBadge");
 		switcher.props.items[1]!.onSelect();
 		h.render();
 
@@ -993,6 +1005,24 @@ describe("home p1 improvements", () => {
 		expect(textOf(title.props.children)).toBe("beta");
 		const betaCard = h.findElement(h.tree(), (element) => element.props.deck?.id === "beta");
 		expect((betaCard.props as unknown as { isHeroDeck?: boolean }).isHeroDeck).toBe(true);
+
+		const heroAfter = h.findElement(
+			h.tree(),
+			(element) => element.props.className?.includes("flashcard-home-hero") === true,
+		);
+		const switcherAfter = h.findElement(
+			heroAfter,
+			(element) => element.type === FlashcardMenu,
+		) as React.ReactElement<React.ComponentProps<typeof FlashcardMenu>>;
+		const resetItem = switcherAfter.props.items.find((item) => item.key === "reset-auto-focus");
+		expect(resetItem).toBeDefined();
+		resetItem!.onSelect();
+		h.render();
+		const resetTitle = h.findElement(
+			h.tree(),
+			(element) => element.props.className?.includes("resumeTitle") === true,
+		);
+		expect(textOf(resetTitle.props.children)).toBe("alpha");
 	});
 
 	it("filters decks by search query and due-only toggle when library has more than 5 decks", () => {
@@ -1144,6 +1174,69 @@ describe("home p1 improvements", () => {
 			h.findAll(
 				h.tree(),
 				(element) => element.props.className?.includes("allDoneAction") === true,
+			),
+		).toHaveLength(1);
+		expect(
+			h.findAll(
+				h.tree(),
+				(element) => element.props.className?.includes("flashcard-home-challenge") === true,
+			),
+		).toHaveLength(1);
+	});
+
+	it("renders static non-collapsible category headers while filtering and an inline error banner with retry/dismiss", () => {
+		const h = harness([
+			{ id: "due-deck", totalCards: 10, newCards: 10, dueCards: 2 },
+			{ id: "calm-deck", totalCards: 10, newCards: 10, dueCards: 0 },
+		]);
+		const [dueDeck, calmDeck] = h.props.snapshot.decks;
+		h.props.snapshot = {
+			...h.props.snapshot,
+			categories: [
+				{ name: "Reading", decks: [dueDeck!] },
+				{ name: "Other", decks: [calmDeck!] },
+			],
+			homeError: { operation: "refresh", message: "disk busy" },
+		};
+		h.render();
+
+		const alert = h.findElement(
+			h.tree(),
+			(element) => (element.props as { role?: string }).role === "alert",
+		);
+		expect(textOf(alert.props.children)).toContain("home.errorRefresh");
+		const retryBtn = h.findElement(
+			alert,
+			(element) =>
+				element.props.onClick !== undefined &&
+				textOf(element.props.children).includes("common.retry"),
+		);
+		retryBtn.props.onClick!({ stopPropagation: vi.fn() });
+		expect(h.act).toHaveBeenCalledWith({ kind: "refresh" });
+		const dismissBtn = h.findElement(
+			alert,
+			(element) => element.props["aria-label"] === "home.dismissError",
+		);
+		dismissBtn.props.onClick!({ stopPropagation: vi.fn() });
+		expect(h.act).toHaveBeenCalledWith({ kind: "dismiss-home-error" });
+
+		const dueBtn = h.findElement(
+			h.tree(),
+			(element) => element.props.className?.includes("dueFilterBtn") === true,
+		) as React.ReactElement<{ onClick?: () => void }>;
+		dueBtn.props.onClick!();
+		h.render();
+		expect(
+			h.findAll(
+				h.tree(),
+				(element) =>
+					element.props.className?.includes("flashcard-category-toggle") === true,
+			),
+		).toHaveLength(0);
+		expect(
+			h.findAll(
+				h.tree(),
+				(element) => element.props.className?.includes("categoryHeadStatic") === true,
 			),
 		).toHaveLength(1);
 	});

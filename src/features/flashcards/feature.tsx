@@ -125,6 +125,10 @@ export function createFlashcardFeature(deps: FlashcardFeatureDeps) {
 			new Notice(strings("notice.deckSettingsSaveFailed", { message: event.message }));
 			return;
 		}
+		if (event.kind === "reorder-failed") {
+			new Notice(strings("notice.deckOrderSaveFailed", { message: event.message }));
+			return;
+		}
 		if (event.kind === "export-progress") {
 			const message =
 				event.progress.phase === "rendering"

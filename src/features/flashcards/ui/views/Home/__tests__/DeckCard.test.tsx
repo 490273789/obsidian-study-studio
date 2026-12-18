@@ -299,7 +299,7 @@ describe("DeckCard sort handle", () => {
 		expect(findAll(element, (el) => el.props.onKeyDown === sort.activate)).toHaveLength(0);
 		expect(
 			findAll(element, (el) => el.props.className?.includes("sortSpacer") === true),
-		).toHaveLength(1);
+		).toHaveLength(0);
 		expect(sort.useSortable).toHaveBeenCalledWith({
 			id: deck.id,
 			disabled: { draggable: true, droppable: true },

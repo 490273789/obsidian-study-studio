@@ -72,6 +72,7 @@ export interface ContinuitySourceStore {
 		expectedContent: string,
 		nextContent: string,
 	): Promise<"written" | "stale">;
+	createSourceFile?(baseName: string, content: string): Promise<ContinuitySourceDocument>;
 }
 
 type ContinuitySourceCondition =
@@ -231,6 +232,7 @@ export type CardValidationError = DeckSourceEditError;
 
 export type PluginCardChange =
 	| { kind: "add"; deckId: string; content: CardContentChange }
+	| { kind: "create-deck-add"; deckName: string; tag: string; content: CardContentChange }
 	| { kind: "edit"; cardIdentity: string; content: CardContentChange; deckId?: string }
 	| { kind: "delete"; cardIdentity: string; deckId?: string };
 
@@ -823,6 +825,67 @@ class DefaultCardIdentityContinuity implements CardIdentityContinuity {
 		try {
 			const recovery = await this.recoverJournalForEdit();
 			if (recovery.kind === "failed") return recovery;
+
+			if (change.kind === "create-deck-add") {
+				if (!this.options.sources.createSourceFile) {
+					return {
+						kind: "failed",
+						retryable: false,
+						message: "Source file creation is unavailable",
+					};
+				}
+				const rawTag = change.tag.trim();
+				const normalizedTag = rawTag
+					? rawTag.startsWith("#")
+						? rawTag
+						: `#${rawTag}`
+					: "#wordTag";
+				const deckName = change.deckName.trim();
+				if (!deckName) {
+					return {
+						kind: "failed",
+						retryable: false,
+						message: "Deck name is required",
+					};
+				}
+				let editResult: ReturnType<typeof editCards>;
+				try {
+					editResult = editCards(
+						`${normalizedTag}\n`,
+						[
+							{
+								kind: "add",
+								content: {
+									...change.content,
+									explanation: singleCardExplanation(change.content.explanation),
+								},
+							},
+						],
+						this.options.createIdentity,
+					);
+				} catch (error) {
+					if (error instanceof DeckSourceEditException) {
+						return { kind: "validation-failed", error: error.editError };
+					}
+					throw error;
+				}
+				const created = await this.options.sources.createSourceFile(
+					deckName,
+					editResult.nextContent,
+				);
+				const sync = await this.synchronizeNow(created.path);
+				if (sync.kind === "failed") {
+					return {
+						kind: "failed",
+						retryable: sync.retryable,
+						message: sync.message,
+					};
+				}
+				const newIdentity = editResult.createdIdentities[0];
+				return newIdentity
+					? { kind: "applied", cardIdentity: newIdentity }
+					: { kind: "applied" };
+			}
 
 			const currentState = await this.options.state.load();
 			const deck =

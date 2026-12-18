@@ -170,7 +170,7 @@ export const DeckCard = memo(function DeckCard({
 			}}
 		>
 			<div className={cls("flashcard-deck-main", styles.deckMain)}>
-				{!sortableDisabled ? (
+				{!sortableDisabled && (
 					<button
 						type="button"
 						ref={setActivatorNodeRef}
@@ -178,12 +178,9 @@ export const DeckCard = memo(function DeckCard({
 						{...attributes}
 						{...listeners}
 						aria-label={t("home.reorderDeck", { deckName: deck.name })}
-						title={t("home.reorderDeck", { deckName: deck.name })}
 					>
 						<GripVertical size={16} aria-hidden="true" />
 					</button>
-				) : (
-					<span className={styles.sortSpacer} aria-hidden="true" />
 				)}
 				<div className={cls("flashcard-deck-headline", styles.deckHeadline)}>
 					<div className={styles.deckNameRow}>
@@ -302,24 +299,21 @@ export const DeckCard = memo(function DeckCard({
 						variant="secondary"
 						size="md"
 						className="flashcard-deck-action-study"
-						aria-label={t("home.studyDeck", {
-							action: isDone ? t("home.review") : t("home.study"),
-							deck: deck.name,
-						})}
 						onClick={() => onNavigate("study", deck.id)}
-						title={isDone ? t("home.review") : t("home.studyModeTitle")}
+						title={isDone ? undefined : t("home.studyModeTitle")}
 					>
 						<span>{isDone ? t("home.review") : t("home.study")}</span>
+						<span className={styles.visuallyHidden}> · {deck.name}</span>
 					</FlashcardButton>
 					<FlashcardButton
 						variant="ghost"
 						size="md"
 						className="flashcard-deck-action-practice"
-						aria-label={t("home.practiceDeck", { deck: deck.name })}
 						onClick={() => onNavigate("practice", deck.id)}
 						title={t("home.practiceModeTitle")}
 					>
 						<span>{t("home.practice")}</span>
+						<span className={styles.visuallyHidden}> · {deck.name}</span>
 					</FlashcardButton>
 					<FlashcardMenu
 						items={moreActions}

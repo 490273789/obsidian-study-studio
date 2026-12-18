@@ -2,7 +2,7 @@ import { memo, useCallback, useId, useMemo, useState } from "react";
 import { FilePlus2, Pencil, X } from "lucide-react";
 import { cls } from "../../../../../core/shared/classNames";
 import { FlashcardButton } from "../../../../../core/ui/primitives/Button";
-import { FlashcardTextarea } from "../../../../../core/ui/primitives/Input";
+import { FlashcardInput, FlashcardTextarea } from "../../../../../core/ui/primitives/Input";
 import { FlashcardSelect } from "../../../../../core/ui/primitives/Select";
 import { useFlashcardI18n } from "../../../strings/context";
 import { ModalSurface } from "../../../../../core/ui/primitives/Modal";
@@ -21,6 +21,7 @@ interface CardEditorModalProps {
 	mode: CardEditorMode;
 	decks: ReadonlyArray<CardEditorDeckOption>;
 	initialDeckId: string | null;
+	starterTag?: string;
 	initialFront: string;
 	initialBack: string;
 	initialExplanation: string;
@@ -34,6 +35,7 @@ export const CardEditorModal = memo(function CardEditorModal({
 	mode,
 	decks,
 	initialDeckId,
+	starterTag,
 	initialFront,
 	initialBack,
 	initialExplanation,
@@ -44,7 +46,11 @@ export const CardEditorModal = memo(function CardEditorModal({
 }: CardEditorModalProps) {
 	const { t } = useFlashcardI18n();
 	const defaultDeckId = initialDeckId ?? decks[0]?.id ?? "";
+	const isCreatingStarterDeck = mode === "create" && decks.length === 0 && Boolean(starterTag);
 	const [deckId, setDeckId] = useState(defaultDeckId);
+	const [starterDeckName, setStarterDeckName] = useState(() =>
+		t("cardEditor.defaultStarterDeckName"),
+	);
 	const [front, setFront] = useState(initialFront);
 	const [back, setBack] = useState(initialBack);
 	const [explanation, setExplanation] = useState(initialExplanation);
@@ -57,8 +63,13 @@ export const CardEditorModal = memo(function CardEditorModal({
 	const Icon = mode === "edit" ? Pencil : FilePlus2;
 
 	const handleSave = useCallback(
-		() => onSave({ deckId, front, back, explanation }),
-		[back, deckId, explanation, front, onSave],
+		() =>
+			onSave(
+				isCreatingStarterDeck
+					? { deckId, starterDeckName, front, back, explanation }
+					: { deckId, front, back, explanation },
+			),
+		[back, deckId, explanation, front, isCreatingStarterDeck, onSave, starterDeckName],
 	);
 
 	return (
@@ -77,11 +88,13 @@ export const CardEditorModal = memo(function CardEditorModal({
 								<Icon size={17} /> {title}
 							</span>
 							<span id={subtitleId} className="flashcard-modal-subtitle">
-								{selectedDeck
-									? t("cardEditor.subtitle", {
-											deckName: selectedDeck.name,
-										})
-									: t("cardEditor.selectDeck")}
+								{isCreatingStarterDeck
+									? t("cardEditor.newDeckSubtitle", { tag: starterTag! })
+									: selectedDeck
+										? t("cardEditor.subtitle", {
+												deckName: selectedDeck.name,
+											})
+										: t("cardEditor.selectDeck")}
 							</span>
 						</div>
 						<FlashcardButton
@@ -95,23 +108,35 @@ export const CardEditorModal = memo(function CardEditorModal({
 					</div>
 
 					<div className={cls("flashcard-modal-body", styles.body)}>
-						{mode === "create" && (
-							<label className={styles.field}>
-								<span>{t("cardEditor.selectDeck")}</span>
-								<FlashcardSelect
-									value={deckId}
-									onChange={(e) => setDeckId(e.target.value)}
-									disabled={isSaving}
-									{...initialFocusProps}
-								>
-									{decks.map((deck) => (
-										<option key={deck.id} value={deck.id}>
-											{deck.name} · {deck.tag}
-										</option>
-									))}
-								</FlashcardSelect>
-							</label>
-						)}
+						{mode === "create" &&
+							(isCreatingStarterDeck ? (
+								<label className={styles.field}>
+									<span>{t("cardEditor.newDeckName")}</span>
+									<FlashcardInput
+										value={starterDeckName}
+										onChange={(e) => setStarterDeckName(e.target.value)}
+										placeholder={t("cardEditor.newDeckPlaceholder")}
+										disabled={isSaving}
+										{...initialFocusProps}
+									/>
+								</label>
+							) : (
+								<label className={styles.field}>
+									<span>{t("cardEditor.selectDeck")}</span>
+									<FlashcardSelect
+										value={deckId}
+										onChange={(e) => setDeckId(e.target.value)}
+										disabled={isSaving}
+										{...initialFocusProps}
+									>
+										{decks.map((deck) => (
+											<option key={deck.id} value={deck.id}>
+												{deck.name} · {deck.tag}
+											</option>
+										))}
+									</FlashcardSelect>
+								</label>
+							))}
 
 						<label className={styles.field}>
 							<span>{t("common.cardFront")}</span>

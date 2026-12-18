@@ -42,6 +42,8 @@ function makeDeck(path: string, cards: FlashCard[]): Deck {
 }
 
 class MemorySourceStore implements ContinuitySourceStore {
+	createSourceFile?: (baseName: string, content: string) => Promise<ContinuitySourceDocument>;
+
 	constructor(readonly documents: ContinuitySourceDocument[]) {}
 
 	async list(): Promise<ContinuitySourceDocument[]> {
@@ -1067,6 +1069,119 @@ apple back
 			expect(outcome).toEqual({
 				kind: "validation-failed",
 				error: { type: "missing-front" },
+			});
+		});
+	});
+
+	describe("create-deck-add", () => {
+		it("creates a starter deck note, normalizes the tag, and synchronizes the new deck", async () => {
+			const stateStore = new MemoryStateStore({
+				configuredTags: ["#wordTag"],
+				decks: new Map(),
+				continuity: { sources: {}, issues: [], journal: null },
+			});
+			const sourceStore = new MemorySourceStore([]);
+			const createdCalls: Array<{ baseName: string; content: string }> = [];
+			sourceStore.createSourceFile = async (baseName, content) => {
+				createdCalls.push({ baseName, content });
+				const doc: ContinuitySourceDocument = {
+					path: `${baseName}.md`,
+					basename: baseName,
+					content,
+				};
+				sourceStore.documents.push(doc);
+				return doc;
+			};
+			const continuity = createCardIdentityContinuity({
+				sources: sourceStore,
+				state: stateStore,
+				createIdentity: () => APPLE_ID,
+			});
+
+			const outcome = await continuity.change({
+				kind: "create-deck-add",
+				deckName: "  Starter Deck  ",
+				tag: "wordTag",
+				content: { front: "apple", back: "苹果", explanation: "a fruit" },
+			});
+
+			expect(outcome).toEqual({ kind: "applied", cardIdentity: APPLE_ID });
+			expect(createdCalls).toHaveLength(1);
+			expect(createdCalls[0]?.baseName).toBe("Starter Deck");
+			expect(createdCalls[0]?.content).toContain("#wordTag\n");
+			expect(createdCalls[0]?.content).toContain(`<!-- wsr-card-id: ${APPLE_ID} -->`);
+			const deck = stateStore.state.decks.get("Starter Deck.md");
+			expect(deck).toBeDefined();
+			expect(deck?.tag).toBe("#wordTag");
+			expect(deck?.cards).toEqual([
+				expect.objectContaining({
+					id: APPLE_ID,
+					front: "apple",
+					back: "苹果",
+					explanation: "a fruit",
+				}),
+			]);
+		});
+
+		it("validates card content before creating a source file so no orphan file is left", async () => {
+			const stateStore = new MemoryStateStore({
+				configuredTags: ["#wordTag"],
+				decks: new Map(),
+				continuity: { sources: {}, issues: [], journal: null },
+			});
+			const sourceStore = new MemorySourceStore([]);
+			let created = false;
+			sourceStore.createSourceFile = async (baseName, content) => {
+				created = true;
+				const doc = { path: `${baseName}.md`, basename: baseName, content };
+				sourceStore.documents.push(doc);
+				return doc;
+			};
+			const continuity = createCardIdentityContinuity({
+				sources: sourceStore,
+				state: stateStore,
+				createIdentity: () => APPLE_ID,
+			});
+
+			const outcome = await continuity.change({
+				kind: "create-deck-add",
+				deckName: "Starter Deck",
+				tag: "#wordTag",
+				content: { front: "   ", back: "苹果" },
+			});
+
+			expect(outcome).toEqual({
+				kind: "validation-failed",
+				error: { type: "missing-front" },
+			});
+			expect(created).toBe(false);
+			expect(sourceStore.documents).toHaveLength(0);
+		});
+
+		it("fails gracefully when source file creation is unavailable", async () => {
+			const stateStore = new MemoryStateStore({
+				configuredTags: ["#wordTag"],
+				decks: new Map(),
+				continuity: { sources: {}, issues: [], journal: null },
+			});
+			const sourceStore = new MemorySourceStore([]);
+			const continuity = createCardIdentityContinuity({
+				sources: sourceStore,
+				state: stateStore,
+				createIdentity: () => APPLE_ID,
+			});
+
+			const outcome = await continuity.change({
+				kind: "create-deck-add",
+				deckName: "Starter Deck",
+				tag: "#wordTag",
+				content: { front: "apple", back: "苹果" },
+			});
+
+			expect(outcome).toEqual({
+				kind: "failed",
+				retryable: false,
+				message: "Source file creation is unavailable",
 			});
 		});
 	});

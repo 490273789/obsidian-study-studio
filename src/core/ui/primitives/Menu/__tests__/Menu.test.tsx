@@ -24,7 +24,19 @@ describe("Menu primitive contract", () => {
 		expect(closed).toContain('aria-haspopup="menu"');
 		expect(closed).toContain('aria-expanded="false"');
 		expect(closed).toContain('title="展开题目操作"');
+		expect(closed).not.toContain("aria-label=");
 		expect(closed).toContain("操作");
+
+		const matchingLabel = renderToStaticMarkup(
+			<Menu
+				items={[]}
+				triggerTitle="学习工作台"
+				ariaLabel="学习工作台"
+				triggerLabel="学习工作台"
+			/>,
+		);
+		expect(matchingLabel).not.toContain("aria-label=");
+		expect(matchingLabel).not.toContain("title=");
 
 		const open = renderToStaticMarkup(
 			<Menu
@@ -38,6 +50,7 @@ describe("Menu primitive contract", () => {
 		expect(open).toContain('aria-expanded="true"');
 		expect(open).toContain('aria-controls="');
 		expect(open).toContain('title="收起题目操作"');
+		expect(open).toContain('aria-label="收起题目操作"');
 	});
 
 	it("renders separators, loading busy state, danger items, and shortcuts cleanly", () => {
@@ -54,6 +67,7 @@ describe("Menu primitive contract", () => {
 				key: "export",
 				label: "导出为 PDF",
 				icon: FileDown,
+				meta: "12 题",
 				loading: true,
 				onSelect: vi.fn(),
 			},
@@ -79,6 +93,8 @@ describe("Menu primitive contract", () => {
 
 		expect(html).toContain('role="menu"');
 		expect(html).toContain('aria-label="题目操作"');
+		expect(html).toContain('class="flashcard-menu-meta">12 题</span>');
+		expect(html).not.toContain('class="flashcard-menu-meta" aria-hidden');
 		expect(html).toContain('class="flashcard-menu-shortcut" aria-hidden="true">E</span>');
 		expect(html).toContain('aria-busy="true"');
 		expect(html).toContain("is-loading");

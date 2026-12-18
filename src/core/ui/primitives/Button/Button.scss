@@ -8,8 +8,8 @@
 	--fc-button-bg: var(--fc-surface-card);
 	--fc-button-bg-hover: var(--fc-surface-hover);
 	--fc-button-bg-press: color-mix(in srgb, var(--fc-primary-fill) 22%, var(--fc-surface-card));
-	--fc-button-border: color-mix(in srgb, var(--fc-surface-card) 45%, var(--fc-text));
-	--fc-button-border-hover: color-mix(in srgb, var(--fc-surface-card) 34%, var(--fc-text));
+	--fc-button-border: var(--fc-line-strong);
+	--fc-button-border-hover: color-mix(in srgb, var(--fc-text) 45%, var(--fc-surface-card));
 	--fc-button-text: var(--fc-text);
 	--fc-button-text-hover: var(--fc-button-text);
 	--fc-button-bg-active: color-mix(in srgb, var(--fc-button-accent) 18%, var(--fc-surface-card));
