@@ -110,7 +110,8 @@ async function setup() {
 	const click = (label: string) => {
 		const element = elements(render()).find(
 			(element) =>
-				element.props["aria-label"] === label || text(element.props.children) === label,
+				!!element.props.onClick &&
+				(element.props["aria-label"] === label || text(element.props.children) === label),
 		);
 		if (!element?.props.onClick) throw new Error(`Missing action ${label}`);
 		element.props.onClick();
@@ -190,7 +191,7 @@ describe("audio practice UI interaction", () => {
 		runtime.dispose();
 	});
 	it("marks difficult sentences through the shared runtime and filters their presentation", async () => {
-		const { runtime, render, click } = await setup();
+		const { runtime, t, render, click } = await setup();
 		click("Mark difficult: 0:03.0");
 		runtime.setDifficultOnly(true);
 		expect(text(render())).not.toContain("First sentence");
@@ -199,8 +200,14 @@ describe("audio practice UI interaction", () => {
 			(element) => element.props["aria-label"] === "Mark difficult: 0:03.0",
 		);
 		expect(star?.props["aria-pressed"]).toBe(true);
+		expect(text(render())).toContain(t.cueCounter(1, 1));
 		click("Mark difficult: 0:03.0");
-		expect(text(render())).toContain("No difficult sentences marked yet.");
+		expect(text(render())).toContain(t.noDifficult);
+		expect(
+			elements(render()).find((el) => el.props["aria-label"] === t.play)?.props.disabled,
+		).toBe(true);
+		click(t.showAll);
+		expect(text(render())).toContain("First sentence");
 		runtime.dispose();
 	});
 	it("ignores empty offset edits and applies finite signed offsets", async () => {

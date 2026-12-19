@@ -124,6 +124,7 @@ function harness() {
 		currentTime: 0,
 		duration: null,
 		playing: false,
+		pauseReason: null,
 		revealed: false,
 		loading: false,
 		failure: null,
@@ -303,12 +304,12 @@ describe("listening material operations view", () => {
 		expect(children.map((child) => child.type)).toEqual(["main", "aside"]);
 		const toggle = (label: string) =>
 			elements(h.view()).find((element) => element.props["aria-label"] === label)!;
-		expect(toggle("Collapse materials").props["aria-expanded"]).toBe(true);
-		toggle("Collapse materials").props.onClick!();
-		expect(workspace().props["data-library-collapsed"]).toBe(true);
 		expect(toggle("Expand materials").props["aria-expanded"]).toBe(false);
 		toggle("Expand materials").props.onClick!();
 		expect(workspace().props["data-library-collapsed"]).toBe(false);
+		expect(toggle("Collapse materials").props["aria-expanded"]).toBe(true);
+		toggle("Collapse materials").props.onClick!();
+		expect(workspace().props["data-library-collapsed"]).toBe(true);
 	});
 
 	it("submits one edit, locks all views and closes only after success", async () => {

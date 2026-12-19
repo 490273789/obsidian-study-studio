@@ -98,6 +98,7 @@ export interface AudioPracticeSnapshot extends AudioPracticeData {
 	readonly currentTime: number;
 	readonly duration: number | null;
 	readonly playing: boolean;
+	readonly pauseReason: "manual" | "sentence-end" | null;
 	readonly revealed: boolean;
 	readonly loading: boolean;
 	readonly failure: AudioFailure | null;

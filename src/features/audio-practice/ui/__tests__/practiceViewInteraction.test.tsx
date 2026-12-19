@@ -33,6 +33,7 @@ function createStubSnapshot(overrides: Partial<AudioPracticeSnapshot> = {}): Aud
 		cues: DEFAULT_CUES,
 		currentCueId: "cue-1",
 		playing: false,
+		pauseReason: null,
 		currentTime: 0,
 		duration: 5,
 		mode: "sentence",

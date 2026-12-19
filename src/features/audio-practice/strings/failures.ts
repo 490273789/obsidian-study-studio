@@ -219,6 +219,7 @@ function message(copy: typeof zh, failure: AudioPracticeFailure): string {
 function action(failure: AudioPracticeFailure): FailureAction | null {
 	switch (failure.kind) {
 		case "missing-file":
+		case "unreadable-media":
 		case "audio-too-large":
 		case "audio-too-long":
 		case "subtitle-parse":

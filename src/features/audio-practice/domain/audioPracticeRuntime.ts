@@ -51,6 +51,7 @@ export class AudioPracticeRuntime {
 	private releases: (() => void)[] = [];
 	private error: AudioFailure | null = null;
 	private revealed = false;
+	private pauseReason: AudioPracticeSnapshot["pauseReason"] = null;
 	private loading = false;
 	private loadingMedia = false;
 	private disposed = false;
@@ -306,6 +307,7 @@ export class AudioPracticeRuntime {
 				this.data = prepared;
 				if (changedDuringSave) void this.persist();
 				if (nextCues) {
+					this.pauseReason = null;
 					this.cues = nextCues;
 					this.invalidatedMarks = remapped?.invalidatedMarks ?? 0;
 					this.revealed = false;
@@ -529,6 +531,7 @@ export class AudioPracticeRuntime {
 		return commit;
 	}
 	private installMaterial(cues: readonly SubtitleCue[], invalidatedMarks: number): void {
+		this.pauseReason = null;
 		this.generation++;
 		this.cancelBoundary();
 		this.loadingMedia = true;
@@ -650,7 +653,7 @@ export class AudioPracticeRuntime {
 		)
 			return;
 		if (!this.media.paused) {
-			this.pause();
+			this.pause("manual");
 			return;
 		}
 		let cue = this.currentCue();
@@ -674,11 +677,16 @@ export class AudioPracticeRuntime {
 			this.patchProgress({ cueId: cue.id });
 			this.revealed = false;
 		}
-		if (this.data.mode === "sentence" && cue && this.media.currentTime >= this.sentenceEnd(cue))
+		if (
+			this.data.mode === "sentence" &&
+			cue &&
+			(this.pauseReason === "sentence-end" || this.media.currentTime >= this.sentenceEnd(cue))
+		)
 			this.media.currentTime = Math.max(0, cue.start + this.progress().offset);
 		void this.media.play().catch(() => this.fail({ kind: "unreadable-media" }));
 	}
-	pause(): void {
+	pause(reason: "manual" | null = null): void {
+		this.pauseReason = reason;
 		this.cancelBoundary();
 		this.cancelWordBoundary();
 		this.media?.pause();
@@ -687,6 +695,7 @@ export class AudioPracticeRuntime {
 	}
 	seekTo(time: number): void {
 		if (!Number.isFinite(time)) return;
+		this.pauseReason = null;
 		this.previewEnd = null;
 		const duration =
 			this.media && Number.isFinite(this.media.duration) ? this.media.duration : Infinity;
@@ -796,6 +805,7 @@ export class AudioPracticeRuntime {
 	}
 	setOffset(offset: number): void {
 		if (!Number.isFinite(offset)) return;
+		this.pauseReason = null;
 		this.patchProgress({ offset });
 		// Keep listening while the learner nudges subtitles into sync; only the
 		// sentence boundary needs re-aiming (a no-op when paused).
@@ -866,6 +876,7 @@ export class AudioPracticeRuntime {
 		if (next) this.selectCue(next.id, true);
 	}
 	private async loadMaterial(reconcile = false, alreadyInvalidatedMarks = 0): Promise<void> {
+		this.pauseReason = null;
 		this.cancelBoundary();
 		this.cancelWordBoundary();
 		const token = ++this.generation;
@@ -962,6 +973,8 @@ export class AudioPracticeRuntime {
 		const offset = previous.offset;
 		const end = this.playbackEnd();
 		if (end !== null && this.media.currentTime >= end && !this.media.paused) {
+			this.pauseReason =
+				this.previewEnd === null && this.data.mode === "sentence" ? "sentence-end" : null;
 			this.media.pause();
 			this.media.currentTime = Math.max(0, end);
 			this.previewEnd = null;
@@ -1013,6 +1026,7 @@ export class AudioPracticeRuntime {
 			this.tick();
 		},
 		play: () => {
+			this.pauseReason = null;
 			this.mediaBuffering = false;
 			this.tick();
 		},
@@ -1036,7 +1050,18 @@ export class AudioPracticeRuntime {
 			this.markMediaBuffering();
 		},
 		pause: this.paused,
-		ended: this.paused,
+		ended: () => {
+			const cue = this.currentCue();
+			this.pauseReason =
+				this.previewEnd === null &&
+				this.data.mode === "sentence" &&
+				!!cue &&
+				!!this.media &&
+				this.media.currentTime >= Math.min(this.sentenceEnd(cue), this.media.duration)
+					? "sentence-end"
+					: null;
+			this.paused();
+		},
 		loadedmetadata: this.metadata,
 		error: () => {
 			if (this.media?.src) this.fail({ kind: "unreadable-media" });
@@ -1176,6 +1201,7 @@ export class AudioPracticeRuntime {
 				this.media && Number.isFinite(this.media.duration) ? this.media.duration : null,
 			playing: !!this.media && !this.media.paused,
 			revealed: this.revealed,
+			pauseReason: this.pauseReason,
 			loading: this.loading,
 			failure: this.error,
 			invalidatedMarks: this.invalidatedMarks,

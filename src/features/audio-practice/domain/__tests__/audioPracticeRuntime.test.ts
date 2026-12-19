@@ -346,10 +346,16 @@ describe("audio practice runtime", () => {
 		vi.advanceTimersByTime(4770);
 		expect(media.paused).toBe(true);
 		expect(media.currentTime).toBeCloseTo(27.16);
+		expect(runtime.getSnapshot().pauseReason).toBe("sentence-end");
 		expect(runtime.getSnapshot().currentCueId).toBe(first!.id);
 		runtime.togglePlayback();
 		expect(media.currentTime).toBe(first!.start);
 		expect(media.paused).toBe(false);
+		expect(runtime.getSnapshot().pauseReason).toBeNull();
+		runtime.togglePlayback();
+		expect(runtime.getSnapshot().pauseReason).toBe("manual");
+		runtime.seekTo(first!.start);
+		expect(runtime.getSnapshot().pauseReason).toBeNull();
 		runtime.next();
 		expect(media.currentTime).toBe(second!.start);
 		expect(media.paused).toBe(false);
@@ -520,6 +526,7 @@ describe("audio practice runtime", () => {
 		media.emit("timeupdate");
 		expect(media.paused).toBe(true);
 		expect(media.currentTime).toBe(6);
+		expect(runtime.getSnapshot().pauseReason).toBeNull();
 		runtime.dispose();
 	});
 	it("retains unique exact matching marks after external subtitle edits", async () => {

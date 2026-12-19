@@ -44,7 +44,7 @@ describe("practice summary", () => {
 	it("reports the session, the marks and the elapsed playing time", () => {
 		const { tree } = render();
 		const body = text(tree);
-		expect(body).toContain("Session complete");
+		expect(body).toContain("End of practice set");
 		expect(body).toContain("Reached 2 of 2");
 		expect(body).toContain("3 marked difficult");
 		expect(body).toContain("4 min 12 s");

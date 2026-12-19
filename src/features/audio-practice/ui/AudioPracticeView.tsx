@@ -130,7 +130,7 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 	const t = audioPracticeStrings(language);
 	const [reviewOpen, setReviewOpen] = useState(false);
 	const [materialToolsOpen, setMaterialToolsOpen] = useState(false);
-	const [libraryCollapsed, setLibraryCollapsed] = useState(false);
+	const [libraryCollapsed, setLibraryCollapsed] = useState(true);
 	const [playerOptionsOpen, setPlayerOptionsOpen] = useState(false);
 	const [regenerateConfirmOpen, setRegenerateConfirmOpen] = useState(false);
 	const [removalTarget, setRemovalTarget] = useState<AudioMaterial | null>(null);
@@ -148,6 +148,8 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 	const completed = completion !== null;
 	const generating = isDraftGeneratingStatus(draft.status);
 	const reviewReady = draft.status === "review";
+	const draftFailure = draft.failure ? audioFailureCopy(language, draft.failure) : null;
+	const playbackFailure = snapshot.failure ? audioFailureCopy(language, snapshot.failure) : null;
 	const pendingCues = reviewReady ? draft.cues.filter((cue) => cue.needsReview).length : 0;
 	const openMaterialDialog = (mode: "add" | "edit") => {
 		if (mode === "edit") {
@@ -200,8 +202,8 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 			<audio ref={media} preload="metadata" />
 			<div
 				className={cls("fc-page__content", styles.workspace)}
-				data-mobile-tools-open={materialToolsOpen || !material}
-				data-library-collapsed={libraryCollapsed}
+
+				data-library-collapsed={libraryCollapsed && !!material}
 			>
 				<main className={styles.stage}>
 					{!material &&
@@ -253,23 +255,50 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 										) : null}
 									</div>
 								</div>
-								<Button
-									size="sm"
-									variant="ghost"
-									icon={ChevronDown}
-									active={materialToolsOpen}
-									className={styles.mobileToolsToggle}
-									aria-label={t.materialTools}
-									aria-expanded={materialToolsOpen}
-									aria-controls={`${libraryId} ${materialActionsId}`}
-									onClick={() => setMaterialToolsOpen((open) => !open)}
-								>
-									{t.manage}
-									{pendingCues > 0 && (
-										<span className={styles.countBadge}>{pendingCues}</span>
+								<div className={styles.materialControls}>
+									{reviewReady && (
+										<Button
+											size="sm"
+											variant="ghost"
+											icon={ListChecks}
+											title={t.reviewHint}
+											aria-label={t.review}
+											onClick={() => setReviewOpen(true)}
+										>
+											{t.draftReady}
+											{pendingCues > 0 && ` · ${pendingCues}`}
+										</Button>
 									)}
-								</Button>
-								<div id={materialActionsId} className={styles.materialActions}>
+									<Button
+										size="sm"
+										variant="ghost"
+										icon={libraryCollapsed ? PanelRightOpen : PanelRightClose}
+										aria-label={
+											libraryCollapsed ? t.expandLibrary : t.collapseLibrary
+										}
+										aria-expanded={!libraryCollapsed}
+										aria-controls={libraryId}
+										onClick={() => setLibraryCollapsed(!libraryCollapsed)}
+									>
+										{t.library}
+									</Button>
+									<Button
+										size="sm"
+										variant="ghost"
+										icon={ChevronDown}
+										aria-label={t.materialTools}
+										aria-expanded={materialToolsOpen}
+										aria-controls={materialActionsId}
+										onClick={() => setMaterialToolsOpen(!materialToolsOpen)}
+									>
+										{t.manage}
+									</Button>
+								</div>
+								<div
+									id={materialActionsId}
+									hidden={!materialToolsOpen}
+									className={styles.materialActions}
+								>
 									<Button
 										variant="neutral"
 										icon={Pencil}
@@ -284,24 +313,6 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 										</span>
 									</Button>
 									<span className={styles.actionsDivider} aria-hidden="true" />
-									{reviewReady && (
-										<Button
-											variant="secondary"
-											icon={ListChecks}
-											className={styles.reviewDraftButton}
-											title={t.reviewHint}
-											onClick={() => {
-												setReviewOpen(true);
-											}}
-										>
-											{t.review}
-											{pendingCues > 0 && (
-												<span className={styles.countBadge}>
-													{pendingCues}
-												</span>
-											)}
-										</Button>
-									)}
 									<Button
 										variant={snapshot.cues.length ? "ghost" : "primary"}
 										icon={Sparkles}
@@ -366,16 +377,34 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 											draft.status === "cancelled") && (
 											<Button
 												size="sm"
-												icon={RotateCcw}
+												icon={
+													draftFailure?.action === "open-settings"
+														? Settings
+														: draftFailure?.action === "choose-file"
+															? Pencil
+															: RotateCcw
+												}
 												disabled={busy}
 												onClick={() => {
+													if (draftFailure?.action === "choose-file") {
+														openMaterialDialog("edit");
+														return;
+													}
+													if (draftFailure?.action === "open-settings") {
+														onOpenSettings();
+														return;
+													}
 													if (material)
 														void draftEngine.generateForMaterial(
 															material,
 														);
 												}}
 											>
-												{t.retry}
+												{draftFailure?.action === "open-settings"
+													? t.openSettings
+													: draftFailure?.action === "choose-file"
+														? t.editMaterial
+														: t.retry}
 											</Button>
 										)}
 								</output>
@@ -432,9 +461,14 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 							/>
 						</div>
 					)}
-					{snapshot.failure && (
+					{playbackFailure && (
 						<p role="alert" className={styles.alert}>
-							{audioFailureCopy(language, snapshot.failure).message}
+							{playbackFailure.message}
+							{material && playbackFailure.action === "choose-file" && (
+								<Button size="sm" onClick={() => openMaterialDialog("edit")}>
+									{t.editMaterial}
+								</Button>
+							)}
 						</p>
 					)}
 					{draft.failure && (!material || (draft.status !== "error" && !reviewOpen)) && (
@@ -447,7 +481,6 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 					id={libraryId}
 					className={cls("fc-panel", styles.library)}
 					aria-label={t.library}
-					data-collapsed={libraryCollapsed}
 				>
 					<header className={styles.libraryHeader}>
 						<h2 className={styles.libraryTitle}>
@@ -462,16 +495,6 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 								title={t.add}
 								disabled={materialBusy}
 								onClick={() => openMaterialDialog("add")}
-							/>
-							<Button
-								preset="icon"
-								icon={libraryCollapsed ? PanelRightOpen : PanelRightClose}
-								className={styles.libraryToggle}
-								aria-label={libraryCollapsed ? t.expandLibrary : t.collapseLibrary}
-								title={libraryCollapsed ? t.expandLibrary : t.collapseLibrary}
-								aria-expanded={!libraryCollapsed}
-								aria-controls={libraryId}
-								onClick={() => setLibraryCollapsed((collapsed) => !collapsed)}
 							/>
 						</div>
 					</header>
@@ -939,10 +962,11 @@ export function PracticeSurface({
 }): React.ReactNode {
 	const { cues, markedIds } = useVisibleCues(snapshot);
 	const { currentCueId, blind, revealed } = snapshot;
+	const awaitingFollowAlong = snapshot.pauseReason === "sentence-end";
 	const wordTimings = snapshot.currentMaterial?.wordTimings;
 	const position = useMemo(
-		() => (currentCueId ? snapshot.cues.findIndex((cue) => cue.id === currentCueId) : -1),
-		[snapshot.cues, currentCueId],
+		() => (currentCueId ? cues.findIndex((cue) => cue.id === currentCueId) : -1),
+		[cues, currentCueId],
 	);
 	const offset = snapshot.currentMaterial
 		? (snapshot.progress[snapshot.currentMaterial.id]?.offset ?? 0)
@@ -988,62 +1012,118 @@ export function PracticeSurface({
 								title={`${t.difficult} (S)`}
 								onClick={() => runtime.toggleDifficult(cue.id)}
 							/>
-							<Button
-								{...CUE_ROW_PROPS}
-								variant="ghost"
-								tabIndex={isFocusTarget ? 0 : -1}
-								className={styles.cueSelect}
-								aria-current={active ? "true" : undefined}
-								onClick={() => {
-									const sel =
-										typeof window !== "undefined"
-											? window.getSelection()?.toString().trim()
-											: "";
-									if (sel) return;
-									runtime.selectCue(cue.id, true);
-								}}
-							>
-								<span className={styles.cueIndex}>
-									{String(index + 1).padStart(2, "0")}
-								</span>
-								<span className={styles.cueTime}>{timeLabel(cue.start)}</span>
-								<span className={styles.cueText}>
-									{hidden ? (
-										<span
-											className={styles.cueHidden}
-											style={
-												{
-													"--cue-mask-ch": `${maskWidthCh}ch`,
-												} as React.CSSProperties
-											}
-										>
-											<EyeOff size={13} aria-hidden="true" />
+							<div className={styles.cueBody}>
+								<Button
+									{...CUE_ROW_PROPS}
+									variant="ghost"
+									tabIndex={isFocusTarget ? 0 : -1}
+									className={styles.cueSelect}
+									aria-current={active ? "true" : undefined}
+									onClick={() => {
+										const sel =
+											typeof window !== "undefined"
+												? window.getSelection()?.toString().trim()
+												: "";
+										if (sel) return;
+										runtime.selectCue(cue.id, true);
+									}}
+								>
+									<span className={styles.cueIndex}>
+										{String(index + 1).padStart(2, "0")}
+									</span>
+									<span className={styles.cueTime}>{timeLabel(cue.start)}</span>
+									<span className={styles.cueText}>
+										{hidden ? (
 											<span
-												className={styles.cueHiddenBar}
-												aria-hidden="true"
-											/>
-											<span className={styles.cueHiddenLabel}>
-												{t.hidden}
+												className={styles.cueHidden}
+												style={
+													{
+														"--cue-mask-ch": `${maskWidthCh}ch`,
+													} as React.CSSProperties
+												}
+											>
+												<EyeOff size={13} aria-hidden="true" />
+												<span
+													className={styles.cueHiddenBar}
+													aria-hidden="true"
+												/>
+												<span className={styles.cueHiddenLabel}>
+													{t.hidden}
+												</span>
 											</span>
-										</span>
-									) : words?.length ? (
-										<TimedCueText
-											runtime={runtime}
-											offset={offset}
-											text={cue.text}
-											words={words}
-										/>
-									) : (
-										cue.text
-									)}
-								</span>
-							</Button>
+										) : words?.length ? (
+											<TimedCueText
+												runtime={runtime}
+												offset={offset}
+												text={cue.text}
+												words={words}
+											/>
+										) : (
+											cue.text
+										)}
+									</span>
+								</Button>
+								{active && (hidden || awaitingFollowAlong) && (
+									<div
+										className={styles.cueActions}
+										onClickCapture={(event) => {
+											event.currentTarget
+												.closest("section")
+												?.focus({ preventScroll: true });
+										}}
+									>
+										{awaitingFollowAlong && <output>{t.followAlong}</output>}
+										{hidden && (
+											<Button
+												size="sm"
+												variant="ghost"
+												onClick={() => runtime.reveal()}
+											>
+												{t.reveal}
+											</Button>
+										)}
+										{awaitingFollowAlong && (
+											<>
+												<Button
+													size="sm"
+													variant="ghost"
+													icon={RotateCcw}
+													onClick={() => runtime.repeat()}
+												>
+													{t.repeatSentence}
+												</Button>
+												{index + 1 < cues.length && (
+													<Button
+														size="sm"
+														variant="ghost"
+														icon={SkipForward}
+														onClick={() => runtime.next()}
+													>
+														{t.next}
+													</Button>
+												)}
+											</>
+										)}
+									</div>
+								)}
+							</div>
 						</li>
 					);
 				})}
 			</ol>
 		);
-	}, [cues, markedIds, currentCueId, blind, revealed, wordTimings, runtime, offset, t]);
+	}, [
+		cues,
+		markedIds,
+		currentCueId,
+		blind,
+		revealed,
+		awaitingFollowAlong,
+		wordTimings,
+		runtime,
+		offset,
+		t,
+	]);
 	return (
 		// The practice panel is a composite keyboard surface with its own focus target.
 		/* oxlint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex */
@@ -1089,20 +1169,13 @@ export function PracticeSurface({
 					<FlashcardCheckbox
 						checked={snapshot.difficultOnly}
 						onChange={(event) => runtime.setDifficultOnly(event.target.checked)}
-						label={t.difficultOnly}
+						label={
+							markedIds.size
+								? `${t.difficultOnly} (${markedIds.size})`
+								: t.difficultOnly
+						}
 					/>
 				</div>
-				{snapshot.blind && (
-					<Button
-						size="sm"
-						icon={EyeOff}
-						disabled={!snapshot.currentCueId}
-						title={`${t.reveal} (H)`}
-						onClick={() => runtime.reveal()}
-					>
-						{t.reveal}
-					</Button>
-				)}
 				<span className={styles.toolbarSpacer} />
 				{snapshot.difficultOnly && (
 					<span className={styles.cueCount}>{t.segments(cues.length)}</span>
@@ -1124,6 +1197,11 @@ export function PracticeSurface({
 					<div className={styles.cueEmpty}>
 						<ListMusic size={24} strokeWidth={1.6} aria-hidden="true" />
 						<p>{snapshot.cues.length ? t.noDifficult : t.noCues}</p>
+						{snapshot.difficultOnly && (
+							<Button size="sm" onClick={() => runtime.setDifficultOnly(false)}>
+								{t.showAll}
+							</Button>
+						)}
 						{snapshot.cues.length === 0 && onGenerateSubtitles && (
 							<Button variant="primary" icon={Sparkles} onClick={onGenerateSubtitles}>
 								{t.generate}
@@ -1140,6 +1218,7 @@ export function PracticeSurface({
 				snapshot,
 				t,
 				position,
+				cues.length,
 				playerOptionsOpen,
 				playerOptionsId,
 				onTogglePlayerOptions,
@@ -1182,6 +1261,7 @@ function renderPlayerDock(
 	snapshot: PracticeViewSnapshot,
 	t: AudioPracticeStrings,
 	position: number,
+	cueCount: number,
 	optionsOpen: boolean,
 	optionsId: string,
 	onToggleOptions?: () => void,
@@ -1190,11 +1270,16 @@ function renderPlayerDock(
 	const offset = snapshot.currentMaterial
 		? (snapshot.progress[snapshot.currentMaterial.id]?.offset ?? 0)
 		: 0;
-	const hasCues = snapshot.cues.length > 0;
+	const hasCues = cueCount > 0;
+	const playLabel = snapshot.playing
+		? t.pause
+		: snapshot.pauseReason === "sentence-end"
+			? t.repeatSentence
+			: snapshot.pauseReason === "manual"
+				? t.resume
+				: t.play;
 	const cueProgressPercent =
-		hasCues && position >= 0
-			? Math.min(100, Math.round(((position + 1) / snapshot.cues.length) * 100))
-			: 0;
+		hasCues && position >= 0 ? Math.min(100, Math.round(((position + 1) / cueCount) * 100)) : 0;
 	return (
 		<footer className={styles.player} aria-label={t.playbackOptions}>
 			<SeekControl runtime={runtime} duration={duration} t={t} />
@@ -1207,16 +1292,16 @@ function renderPlayerDock(
 						<span className="fc-meta__dot" aria-hidden="true" />
 						<span className="fc-meta__text">
 							{position >= 0
-								? t.cueCounter(position + 1, snapshot.cues.length)
-								: t.noCues}
+								? t.cueCounter(position + 1, cueCount)
+								: hasCues || snapshot.difficultOnly
+									? t.segments(cueCount)
+									: t.noCues}
 						</span>
 						{hasCues && position >= 0 && (
 							<span
 								className={cls("fc-meter", styles.cueMeter)}
 								aria-hidden="true"
-								data-tone={
-									position + 1 >= snapshot.cues.length ? "done" : undefined
-								}
+								data-tone={position + 1 >= cueCount ? "done" : undefined}
 							>
 								<i style={{ width: `${cueProgressPercent}%` }} />
 							</span>
@@ -1230,7 +1315,7 @@ function renderPlayerDock(
 						icon={SkipBack}
 						aria-label={t.previous}
 						title={`${t.previous} (← / ↑)`}
-						disabled={!hasCues}
+						disabled={!hasCues || position === 0}
 						onClick={() => runtime.previous()}
 					/>
 					<Button
@@ -1239,7 +1324,7 @@ function renderPlayerDock(
 						icon={RotateCcw}
 						aria-label={t.repeat}
 						title={`${t.repeat} (R)`}
-						disabled={!hasCues}
+						disabled={position < 0}
 						onClick={() => runtime.repeat()}
 					/>
 					<Button
@@ -1248,8 +1333,9 @@ function renderPlayerDock(
 						icon={snapshot.playing ? Pause : Play}
 						iconSize={20}
 						className={styles.playButton}
-						aria-label={snapshot.playing ? t.pause : t.play}
-						title={`${snapshot.playing ? t.pause : t.play} (空格)`}
+						disabled={snapshot.difficultOnly && !hasCues}
+						aria-label={playLabel}
+						title={`${playLabel} (${t.spaceKey})`}
 						onClick={() => runtime.togglePlayback()}
 					/>
 					<Button
@@ -1258,7 +1344,7 @@ function renderPlayerDock(
 						icon={SkipForward}
 						aria-label={t.next}
 						title={`${t.next} (→ / ↓)`}
-						disabled={!hasCues}
+						disabled={!hasCues || position === cueCount - 1}
 						onClick={() => runtime.next()}
 					/>
 				</fieldset>
