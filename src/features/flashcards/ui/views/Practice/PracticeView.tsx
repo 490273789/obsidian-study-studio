@@ -1,6 +1,7 @@
 import type { CardMotion } from "../../answerPresentationTransition";
 import React from "react";
 import { Check, Loader2, RotateCcw, X } from "lucide-react";
+import { Notice } from "obsidian";
 import { cls } from "../../../../../core/shared/classNames";
 import type { ActivePracticeSnapshot } from "../../../domain/sessions/sessionLifecycle";
 import type {
@@ -55,8 +56,14 @@ export const PracticeView = React.memo(function PracticeView({
 		});
 	};
 
-	const handlePrevious = () => {
-		void transition.act({ kind: "practice-previous", reference: session.reference });
+	const handlePrevious = async () => {
+		const outcome = await transition.act({
+			kind: "practice-previous",
+			reference: session.reference,
+		});
+		if (outcome.kind === "applied") {
+			new Notice(t("study.undone"));
+		}
 	};
 
 	const handleToggleAutoPronunciation = () => {
@@ -95,7 +102,6 @@ export const PracticeView = React.memo(function PracticeView({
 					deckName={session.originDeck.name}
 					progress={progress}
 					progressPercent={progressPercent}
-					startTime={session.startTime}
 					onEdit={() => onEditCard(currentCard.currentDeckId, currentCard.identity)}
 					onDelete={() => onDeleteCard(currentCard.currentDeckId, currentCard.identity)}
 					onClose={onClose}

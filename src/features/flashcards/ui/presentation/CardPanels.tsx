@@ -1,4 +1,5 @@
 import React from "react";
+import { FileText } from "lucide-react";
 import { MarkdownContent, PronounceableMarkdown } from "../primitives/Markdown";
 import { useFlashcardI18n } from "../../strings/context";
 import type { TranslationKey } from "../../strings";
@@ -21,7 +22,7 @@ export const CardQuestionPanel: React.FC<CardPanelProps> = ({ block, sourcePath 
 	const { markdownRenderer, pronunciationRuntime } = useCardPresentationDependencies();
 	return (
 		<div className="flashcard-question fc-panel">
-			<div className="flashcard-label flashcard-label-question">{t(block.label)}</div>
+			<div className="flashcard-label">{t(block.label)}</div>
 			{block.pronunciationWord ? (
 				<PronounceableMarkdown
 					content={block.content}
@@ -48,7 +49,7 @@ export const CardAnswerPanel: React.FC<CardPanelProps> = ({ block, sourcePath })
 	const { markdownRenderer, pronunciationRuntime } = useCardPresentationDependencies();
 	return (
 		<div className="flashcard-answer fc-panel">
-			<div className="flashcard-label flashcard-label-answer">{t(block.label)}</div>
+			<div className="flashcard-label">{t(block.label)}</div>
 			{block.pronunciationWord ? (
 				<PronounceableMarkdown
 					content={block.content}
@@ -75,7 +76,7 @@ export const CardExplanationPanel: React.FC<CardPanelProps> = ({ block, sourcePa
 	const { markdownRenderer } = useCardPresentationDependencies();
 	return (
 		<div className="flashcard-explanation fc-panel">
-			<div className="flashcard-label flashcard-label-explanation">{t(block.label)}</div>
+			<div className="flashcard-label">{t(block.label)}</div>
 			<MarkdownContent
 				content={block.content}
 				className="flashcard-markdown"
@@ -93,6 +94,8 @@ export const CardAnswerSection: React.FC<{
 	sourcePath: string;
 	sessionDeckName?: string;
 }> = ({ answer, explanation, sourcePath, sessionDeckName }) => {
+	const { t } = useFlashcardI18n();
+	const { onOpenSourceFile } = useCardPresentationDependencies();
 	const sourceName = sourcePath.split("/").pop()?.replace(/\.md$/i, "") ?? "";
 	const showSourceAnchor =
 		Boolean(sourceName) &&
@@ -106,9 +109,22 @@ export const CardAnswerSection: React.FC<{
 				<CardExplanationPanel block={explanation} sourcePath={sourcePath} />
 			) : null}
 			{showSourceAnchor ? (
-				<div className="flashcard-source-anchor" title={sourcePath}>
-					{sourceName}
-				</div>
+				onOpenSourceFile ? (
+					<button
+						type="button"
+						className="flashcard-source-anchor"
+						title={`${t("study.openNote")}: ${sourcePath}`}
+						aria-label={`${t("study.openNote")}: ${sourcePath}`}
+						onClick={() => onOpenSourceFile(sourcePath)}
+					>
+						<FileText size={12} aria-hidden="true" />
+						<span>{sourceName}</span>
+					</button>
+				) : (
+					<div className="flashcard-source-anchor" title={sourcePath}>
+						{sourceName}
+					</div>
+				)
 			) : null}
 		</div>
 	);

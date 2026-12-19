@@ -170,6 +170,7 @@ export interface ActiveStudySnapshot extends ActiveSnapshotBase {
 	readonly reference: ActiveStudyReference;
 	readonly direction: CardDirection;
 	readonly canPrevious: boolean;
+	readonly repeatCount?: number;
 }
 
 export interface ActivePracticeSnapshot extends ActiveSnapshotBase {
@@ -1772,6 +1773,7 @@ class DefaultSessionLifecycle implements SessionLifecycle, ContinuitySessionAdap
 				},
 				direction: state.session.direction,
 				canPrevious: canUndoStudyAnswer(state.session),
+				repeatCount: state.session.repeatQueue.length,
 				progress: {
 					...progress,
 					completed: state.session.answerEvents.length,

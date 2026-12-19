@@ -35,6 +35,30 @@
 	max-height: 35dvh;
 	overflow: auto;
 }
+.filters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--fc-space-4);
+	label {
+		display: grid;
+		gap: var(--fc-space-2);
+		flex: 1 1 8rem;
+		min-width: 0;
+		font-size: var(--fc-font-sm);
+	}
+	label:first-child:nth-last-child(3) {
+		flex-basis: 13rem;
+	}
+}
+.disclosure {
+	border-top: 1px solid var(--fc-line-soft);
+	padding-top: var(--fc-space-4);
+	color: var(--fc-muted);
+	summary {
+		width: fit-content;
+		font-size: var(--fc-font-sm);
+	}
+}
 .field {
 	border: 0;
 	padding: 0;

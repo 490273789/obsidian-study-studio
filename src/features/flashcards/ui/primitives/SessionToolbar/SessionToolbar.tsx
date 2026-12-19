@@ -1,5 +1,5 @@
 import React from "react";
-import { Pencil, Trash2, Volume2, X } from "lucide-react";
+import { Pencil, Trash2, Volume2, VolumeX, X } from "lucide-react";
 import { FlashcardButton } from "../../../../../core/ui/primitives/Button";
 import { FlashcardMenu, type FlashcardMenuItem } from "../../../../../core/ui/primitives/Menu";
 import { SessionTimer } from "../../../../../core/ui/primitives/SessionTimer";
@@ -27,11 +27,14 @@ interface SessionToolbarProps {
 	mode: string;
 	deckName: string;
 	progress: string;
+	progressTitle?: string;
 	progressPercent: number;
+	repeatBadge?: string;
 	startTime?: number;
 	showTimer?: boolean;
 	busy?: boolean;
 	metrics?: React.ReactNode;
+	extraMenuItems?: FlashcardMenuItem[];
 	onEdit?: () => void;
 	onDelete?: () => void;
 	onClose: () => void;
@@ -44,17 +47,25 @@ interface SessionToolbarProps {
 		enableTitle: string;
 		disableTitle: string;
 	};
+	pronunciationHint?: {
+		label: string;
+		title: string;
+		onClick: () => void;
+	};
 }
 
 export function SessionToolbar({
 	mode,
 	deckName,
 	progress,
+	progressTitle,
 	progressPercent,
+	repeatBadge,
 	startTime,
 	showTimer = false,
 	busy = false,
 	metrics,
+	extraMenuItems,
 	onEdit,
 	onDelete,
 	onClose,
@@ -62,12 +73,13 @@ export function SessionToolbar({
 	deleteTitle,
 	closeTitle,
 	autoPronunciation,
+	pronunciationHint,
 }: SessionToolbarProps) {
 	const { t } = useFlashcardI18n();
 	const normalizedProgress = Number.isFinite(progressPercent)
 		? Math.min(Math.max(progressPercent, 0), 100)
 		: 0;
-	const visualProgress = normalizedProgress > 0 ? Math.max(normalizedProgress, 1.5) : 0;
+	const visualProgress = normalizedProgress > 0 ? Math.max(normalizedProgress, 0.5) : 0;
 	const autoTitle = autoPronunciation?.enabled
 		? autoPronunciation.disableTitle
 		: autoPronunciation?.enableTitle;
@@ -83,6 +95,9 @@ export function SessionToolbar({
 			onSelect: onEdit,
 			disabled: busy,
 		});
+	if (extraMenuItems?.length) {
+		items.push(...extraMenuItems);
+	}
 	if (onDelete)
 		items.push({
 			key: "delete",
@@ -107,24 +122,27 @@ export function SessionToolbar({
 				/>
 				<div className="flashcard-session-identity">
 					<span className="flashcard-session-mode">{mode}</span>
-					<span className="flashcard-deck-title" title={deckName}>
+					<h1 className="flashcard-deck-title" title={deckName}>
 						{deckName}
-					</span>
+					</h1>
 				</div>
 				<div className="flashcard-session-header-tools">
-					<div className="flashcard-session-progress">
+					<div className="flashcard-session-progress" title={progressTitle}>
 						<span className="flashcard-session-progress-text">{progress}</span>
+						{repeatBadge && (
+							<span className="flashcard-session-repeat-badge">{repeatBadge}</span>
+						)}
 					</div>
 					{showTimer && startTime != null && (
 						<SessionTimer startTime={startTime} className="flashcard-session-timer" />
 					)}
-					{(autoPronunciation || items.length > 0) && (
+					{(autoPronunciation || pronunciationHint || items.length > 0) && (
 						<div className="flashcard-session-actions">
-							{autoPronunciation && (
+							{autoPronunciation ? (
 								<FlashcardButton
 									variant="ghost"
 									size="sm"
-									icon={Volume2}
+									icon={autoPronunciation.enabled ? Volume2 : VolumeX}
 									iconSize={15}
 									onClick={(event) => {
 										if (event.detail > 0) {
@@ -141,11 +159,31 @@ export function SessionToolbar({
 									aria-pressed={autoPronunciation.enabled}
 									active={autoPronunciation.enabled}
 								>
+									<span
+										className="flashcard-session-auto-dot"
+										aria-hidden="true"
+									/>
 									<span className="flashcard-session-auto-label">
 										{t("pronunciation.autoShort")}
 									</span>
 								</FlashcardButton>
-							)}
+							) : pronunciationHint ? (
+								<FlashcardButton
+									variant="ghost"
+									size="sm"
+									icon={Volume2}
+									iconSize={15}
+									onClick={pronunciationHint.onClick}
+									disabled={busy}
+									className="flashcard-session-pronunciation-hint"
+									title={pronunciationHint.title}
+									aria-label={pronunciationHint.title}
+								>
+									<span className="flashcard-session-auto-label">
+										{pronunciationHint.label}
+									</span>
+								</FlashcardButton>
+							) : null}
 							{items.length > 0 && (
 								<FlashcardMenu
 									items={items}
@@ -156,6 +194,7 @@ export function SessionToolbar({
 									menuClassName="flashcard-session-actions-menu"
 									align="end"
 									presentation="floating"
+									disabled={busy}
 								/>
 							)}
 						</div>
@@ -166,7 +205,7 @@ export function SessionToolbar({
 			<progress
 				className="flashcard-session-progress-track"
 				aria-label={t("study.progress")}
-				aria-valuetext={progress}
+				aria-valuetext={repeatBadge ? `${progress} (${repeatBadge})` : progress}
 				max={100}
 				value={visualProgress}
 			/>

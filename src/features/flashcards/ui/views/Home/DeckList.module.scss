@@ -142,12 +142,33 @@
 }
 
 @include fc-glass-supported {
-	:global(body[data-ss-glass="on"]) .hero {
-		background: linear-gradient(
+	:global(body[data-ss-glass="on"]) .overview {
+		--overview-tint: linear-gradient(
 			125deg,
 			color-mix(in srgb, var(--fc-primary-fill) 14%, transparent) 0%,
 			color-mix(in srgb, var(--fc-tertiary-fill) 9%, transparent) 100%
 		);
+
+		.hero {
+			background: var(--overview-tint);
+		}
+
+		.overviewFootprint {
+			position: relative;
+			isolation: isolate;
+
+			&::before {
+				content: "";
+				position: absolute;
+				inset: 0 0 auto;
+				height: min(100%, 4rem);
+				z-index: -1;
+				pointer-events: none;
+				border-radius: inherit;
+				background: var(--overview-tint);
+				mask-image: linear-gradient(to bottom, black, transparent);
+			}
+		}
 	}
 }
 
@@ -315,6 +336,7 @@
 }
 
 .overview .overviewFootprint {
+	border-block-start: 1px solid var(--fc-line-soft);
 	padding: var(--fc-space-2) var(--fc-space-8);
 	border-radius: 0 0 var(--fc-radius-lg) var(--fc-radius-lg);
 	background: transparent;

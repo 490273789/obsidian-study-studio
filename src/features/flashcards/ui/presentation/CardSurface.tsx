@@ -36,22 +36,23 @@ export const CardSurface: React.FC<CardSurfaceProps> = ({
 	});
 
 	return (
-		<div
-			key={presented.presentationKey}
-			className="flashcard-card-stack"
-			aria-live="polite"
-			onContextMenu={onCardContextMenu}
-		>
-			<CardQuestionPanel block={model.question} sourcePath={presented.card.sourceFile} />
-			{model.answer ? (
-				<CardAnswerSection
-					answer={model.answer}
-					explanation={model.explanation}
-					sourcePath={presented.card.sourceFile}
-					sessionDeckName={sessionDeckName}
-				/>
-			) : null}
-			{children}
+		<div className="flashcard-card-live" aria-live="polite" aria-atomic="false">
+			<div
+				key={presented.presentationKey}
+				className="flashcard-card-stack"
+				onContextMenu={onCardContextMenu}
+			>
+				<CardQuestionPanel block={model.question} sourcePath={presented.card.sourceFile} />
+				{model.answer ? (
+					<CardAnswerSection
+						answer={model.answer}
+						explanation={model.explanation}
+						sourcePath={presented.card.sourceFile}
+						sessionDeckName={sessionDeckName}
+					/>
+				) : null}
+				{children}
+			</div>
 		</div>
 	);
 };

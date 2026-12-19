@@ -296,28 +296,6 @@ export const LearningFootprint = React.memo(function LearningFootprint({
 							</button>
 						)}
 					</div>
-					<section className={styles.legend} aria-labelledby={legendLabelId}>
-						<span id={legendLabelId} className={styles.visuallyHidden}>
-							{t("footprint.legendLabel")}
-						</span>
-						<span className={styles.legendInProgress}>
-							<span
-								className={cls(styles.cell, styles.inProgress)}
-								aria-hidden="true"
-							/>
-							<span>{t("footprint.inProgressLabel")}</span>
-						</span>
-						<span className={styles.legendDivider} aria-hidden="true" />
-						<span>{t("footprint.less")}</span>
-						{[0, 1, 2, 3, 4].map((level) => (
-							<span
-								key={level}
-								className={cls(styles.cell, HEAT_LEVEL_CLASSES[level])}
-								aria-hidden="true"
-							/>
-						))}
-						<span>{t("footprint.more")}</span>
-					</section>
 				</div>
 
 				<div
@@ -409,6 +387,28 @@ export const LearningFootprint = React.memo(function LearningFootprint({
 							</section>
 						</div>
 					</div>
+					<section className={styles.legend} aria-labelledby={legendLabelId}>
+						<span id={legendLabelId} className={styles.visuallyHidden}>
+							{t("footprint.legendLabel")}
+						</span>
+						<span className={styles.legendInProgress}>
+							<span
+								className={cls(styles.cell, styles.inProgress)}
+								aria-hidden="true"
+							/>
+							<span>{t("footprint.inProgressLabel")}</span>
+						</span>
+						<span className={styles.legendDivider} aria-hidden="true" />
+						<span>{t("footprint.less")}</span>
+						{[0, 1, 2, 3, 4].map((level) => (
+							<span
+								key={level}
+								className={cls(styles.cell, HEAT_LEVEL_CLASSES[level])}
+								aria-hidden="true"
+							/>
+						))}
+						<span>{t("footprint.more")}</span>
+					</section>
 				</div>
 
 				{activeDay && (

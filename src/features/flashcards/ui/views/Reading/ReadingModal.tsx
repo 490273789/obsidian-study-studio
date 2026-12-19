@@ -8,6 +8,7 @@ import { ModalSurface } from "../../../../../core/ui/primitives/Modal";
 import type { ReadingWord } from "../../../domain/reading/words";
 import type { ReadingSession } from "../../../domain/reading/readingSession";
 import { ReadingError } from "../../../domain/reading/article";
+import { group } from "../../../domain/reading/group";
 import { topics, nextTopic } from "../../../domain/reading/preferences";
 
 import { useFlashcardI18n } from "../../../strings/context";
@@ -52,6 +53,7 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 				: "";
 	const marked = page?.marked ?? [];
 	const done = page?.done;
+	const dailySetup = setup && source.kind === "daily";
 	const manual = source.kind === "manual";
 	const article = page?.article;
 	const body = useRef<HTMLDivElement>(null);
@@ -92,18 +94,33 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 		}
 	}
 	return (
-		<ModalSurface labelledBy={id} className={styles.modal} onRequestClose={onClose}>
+		<ModalSurface
+			labelledBy={id}
+			describedBy={dailySetup ? id + "-summary" : undefined}
+			className={styles.modal}
+			onRequestClose={onClose}
+		>
 			{({ requestClose, initialFocusProps }) => (
 				<>
 					<div className="flashcard-modal-header">
 						<div className="flashcard-modal-heading">
-							<div className="flashcard-modal-kicker fc-kicker">
-								<BookOpenText size={15} />
-								{t.title}
-							</div>
+							{!dailySetup && (
+								<div className="flashcard-modal-kicker fc-kicker">
+									<BookOpenText size={15} />
+									{t.title}
+								</div>
+							)}
 							<span className={styles.title} id={id}>
 								{setup ? t[source.kind] : article?.title}
 							</span>
+							{dailySetup && (
+								<span className="flashcard-modal-subtitle" id={id + "-summary"}>
+									{t.dailySummary(
+										selected.length,
+										group(selected, false).words.length,
+									)}
+								</span>
+							)}
 							{article && !setup && (
 								<span className="flashcard-modal-subtitle">
 									{article.level} · {t.topics[topics.indexOf(article.topic)]} ·{" "}
@@ -260,7 +277,9 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 										disabled={!selected.length}
 										onClick={() => generate(selected, selected.length < 5)}
 									>
-										{selected.length < 5 ? t.use : t.generate}
+										{selected.length > 0 && selected.length < 5
+											? t.use
+											: t.generate}
 									</Button>
 								) : (
 									<>

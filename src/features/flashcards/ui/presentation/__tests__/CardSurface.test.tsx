@@ -50,7 +50,7 @@ interface SurfaceInput {
 }
 
 function surface(input: SurfaceInput) {
-	const rendered = CardSurface({
+	const liveRegion = CardSurface({
 		presented: presented(input.kind, {
 			...(input.questionMode ? { questionMode: input.questionMode } : {}),
 			...input.overrides,
@@ -60,9 +60,18 @@ function surface(input: SurfaceInput) {
 		children: input.children,
 	}) as React.ReactElement<{
 		className?: string;
-		onContextMenu?: unknown;
-		children: React.ReactNode;
+		"aria-live"?: string;
+		children: React.ReactElement<{
+			className?: string;
+			onContextMenu?: unknown;
+			children: React.ReactNode;
+		}>;
 	}>;
+	expect(liveRegion.type).toBe("div");
+	expect(liveRegion.props.className).toBe("flashcard-card-live");
+	expect(liveRegion.props["aria-live"]).toBe("polite");
+	expect(liveRegion.key).toBeNull();
+	const rendered = liveRegion.props.children;
 	expect(rendered.type).toBe("div");
 	expect(rendered.props.className).toBe("flashcard-card-stack");
 	expect(rendered.props.onContextMenu).toBe(contextMenuHandler);

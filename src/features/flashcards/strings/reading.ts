@@ -15,6 +15,15 @@ const zh = {
 	choose: "选择目标词",
 	search: "搜索单词或释义",
 	more: "显示更多",
+	dailySummary: (selected: number, distinct: number) => {
+		if (!selected) return "用已学词生成一篇约 100 词的英文短文。";
+		if (distinct <= 5) return `本篇约 100 词，将用到所选的 ${distinct} 个不同词汇。`;
+		return `本篇约 100 词，从已选的 ${selected} 个候选词中，通常选用 5–${Math.min(distinct, 10)} 个。剩余词可留到下一篇。`;
+	},
+	candidates: (count: number) => `调整候选词 · 已选 ${count} 个`,
+	sends: "生成时，候选词、简短释义、题材和难度会发送给默认 AI 引擎。",
+	checkDetails: "查看校对说明",
+	checkInfo: "生成后会再次调用同一引擎核对正文、用法和译文，必要时修正一次。",
 	hint: "约 100 词 · 按语境选 5–10 个词",
 	privacy:
 		"生成时会将候选词、简短释义、题材和难度发送给默认 AI 引擎。生成后会再次调用同一引擎核对正文、用法和译文，必要时修正一次。退出或换篇后只保留主动保存的笔记。",
@@ -79,6 +88,17 @@ const en: typeof zh = {
 	choose: "Choose words",
 	search: "Search words or meanings",
 	more: "Show more",
+	dailySummary: (selected: number, distinct: number) => {
+		if (!selected) return "Read a passage of about 100 words using vocabulary you’ve studied.";
+		if (distinct <= 5)
+			return `This passage will be about 100 words and use ${distinct === 1 ? "one target word" : `${distinct} target words`}.`;
+		return `This passage will be about 100 words and usually include 5–${Math.min(distinct, 10)} of your ${selected} selected words. You can use the rest in the next passage.`;
+	},
+	candidates: (count: number) => `Adjust candidate words · ${count} selected`,
+	sends: "The default AI engine receives the candidate words, short definitions, topic and level.",
+	checkDetails: "How the passage is checked",
+	checkInfo:
+		"The same engine checks the passage, usage and translation in a separate request and makes one correction if needed.",
 	hint: "About 100 words · 5–10 related targets",
 	privacy:
 		"Candidate words, short definitions, topic and level go to the default AI engine. A separate request checks meaning and translation, with one possible repair. Only notes you save survive closing or replacing the passage.",

@@ -264,8 +264,6 @@ for (const state of [study(), study(true), practice(), practice(true)]) {
 	for (const [value, code] of [
 		["z", "KeyZ"],
 		["Backspace", "Backspace"],
-		["6", "Digit6"],
-		["6", "Numpad6"],
 	] as const)
 		mappings.push([`${state.mode} previous ${code}`, state, value, code, { kind: "previous" }]);
 	mappings.push([`${state.mode} pronounce`, state, "r", "KeyR", { kind: "pronounce" }]);
@@ -337,6 +335,10 @@ describe("card presentation shortcuts", () => {
 		[challenge("normal", "feedback"), "1", "Digit1"],
 		[study(true), "Enter", "Enter"],
 		[study(true), "q", "KeyQ"],
+		[study(true), "6", "Digit6"],
+		[study(true), "6", "Numpad6"],
+		[practice(true), "6", "Digit6"],
+		[practice(true), "6", "Numpad6"],
 	] as const)("passes unmapped keys through: %j %s", (state, value, code) => {
 		const test = setup(state);
 		test.root.focus();
@@ -375,6 +377,20 @@ describe("card presentation shortcuts", () => {
 		child.addEventListener("keydown", (event) => event.preventDefault());
 		expect(child.emit("keydown").defaultPrevented).toBe(true);
 		expect(test.intents).toEqual([]);
+	});
+
+	it("allows Escape to close when a non-editable button has focus, while preserving editable inputs", () => {
+		const test = setup(study(true));
+		const button = test.root.append(new TestElement(test.doc, "BUTTON"));
+		button.focus();
+		expect(key(button, "Escape", "Escape").defaultPrevented).toBe(true);
+		expect(test.intents).toEqual([{ kind: "close" }]);
+
+		const input = test.root.append(new TestElement(test.doc, "INPUT"));
+		input.focus();
+		expect(key(input, "Escape", "Escape").defaultPrevented).toBe(false);
+		expect(test.intents).toHaveLength(1);
+		test.cleanup();
 	});
 
 	it.each([

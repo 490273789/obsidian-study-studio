@@ -18,7 +18,7 @@ export const PronounceableMarkdown: React.FC<PronounceableMarkdownProps> = ({
 	markdownRenderer,
 	sourcePath,
 }) => (
-	<div className={`flashcard-pronunciation-row${word ? " has-pronunciation" : ""}`}>
+	<div className="flashcard-pronunciation-row">
 		<MarkdownContent
 			content={content}
 			className="flashcard-markdown"

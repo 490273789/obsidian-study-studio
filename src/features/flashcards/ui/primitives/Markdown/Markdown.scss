@@ -1,4 +1,5 @@
 @use "../../../../../core/styles/breakpoints.scss";
+@use "../../../../../core/styles/palettes.scss";
 // =============================================================================
 // Markdown Primitive Styles (SCSS)
 // =============================================================================
@@ -16,6 +17,8 @@
 	mark {
 		background: color-mix(in srgb, var(--fc-secondary-fill) 44%, var(--fc-surface-card));
 		color: var(--fc-text);
+		border-radius: var(--fc-radius-xs);
+		padding: 0 2px;
 	}
 
 	p {
@@ -25,6 +28,11 @@
 			margin-bottom: 0;
 		}
 	}
+}
+
+body#{palettes.$dark} .flashcard-markdown mark {
+	background: color-mix(in srgb, var(--fc-secondary-fill) 24%, var(--fc-surface-card));
+	color: var(--fc-text);
 }
 
 .flashcard-pronunciation-row {
@@ -43,6 +51,12 @@
 			margin: 0;
 			display: inline-block;
 		}
+	}
+}
+
+@container session (max-width: #{breakpoints.$phone}) {
+	.flashcard-study .flashcard-markdown {
+		font-size: var(--fc-font-md);
 	}
 }
 

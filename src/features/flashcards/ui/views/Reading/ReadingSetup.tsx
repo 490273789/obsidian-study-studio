@@ -1,3 +1,4 @@
+import { FlashcardSelect } from "../../../../../core/ui/primitives/Select";
 import type { DeckHome } from "../../../domain/decks/deckHome";
 import { deckWords } from "../../../domain/reading/group";
 import { levels, topics, type Level, type Topic } from "../../../domain/reading/preferences";
@@ -28,11 +29,11 @@ export function ReadingSetup({ source, draft, fallback, home, busy, onChange, t 
 	const daily = source === "daily";
 	return (
 		<div className={styles.stack}>
-			<div className={styles.row}>
+			<div className={styles.filters}>
 				{daily && (
 					<label>
 						{t.deck}{" "}
-						<select
+						<FlashcardSelect
 							disabled={busy}
 							value={deck}
 							onChange={(e) => {
@@ -46,12 +47,12 @@ export function ReadingSetup({ source, draft, fallback, home, busy, onChange, t 
 									{d.name}
 								</option>
 							))}
-						</select>
+						</FlashcardSelect>
 					</label>
 				)}
 				<label>
 					{t.level}{" "}
-					<select
+					<FlashcardSelect
 						disabled={busy}
 						value={level}
 						onChange={(e) => {
@@ -61,11 +62,11 @@ export function ReadingSetup({ source, draft, fallback, home, busy, onChange, t 
 						{levels.map((l) => (
 							<option key={l}>{l}</option>
 						))}
-					</select>
+					</FlashcardSelect>
 				</label>
 				<label>
 					{t.topic}{" "}
-					<select
+					<FlashcardSelect
 						disabled={busy}
 						value={topic}
 						onChange={(e) => {
@@ -78,10 +79,10 @@ export function ReadingSetup({ source, draft, fallback, home, busy, onChange, t 
 								{t.topics[i]}
 							</option>
 						))}
-					</select>
+					</FlashcardSelect>
 				</label>
 			</div>
-			<strong>{t.hint}</strong>
+			{!daily && <strong>{t.hint}</strong>}
 			{choices.length > 0 && selected.some((w) => !w.meaning.trim()) && (
 				<small>{t.common}</small>
 			)}
@@ -91,7 +92,9 @@ export function ReadingSetup({ source, draft, fallback, home, busy, onChange, t 
 			) : (
 				<details open={source === "manual" || undefined}>
 					<summary>
-						{t.choose} · {t.selected} {selected.length} / {choices.length}
+						{daily
+							? t.candidates(selected.length)
+							: `${t.choose} · ${t.selected} ${selected.length} / ${choices.length}`}
 					</summary>
 					<fieldset className={styles.field} disabled={busy}>
 						<WordPicker
@@ -103,9 +106,19 @@ export function ReadingSetup({ source, draft, fallback, home, busy, onChange, t 
 					</fieldset>
 				</details>
 			)}
-			{selected.length > 0 && selected.length < 5 && <span>{t.fewer}</span>}
-			{selected.length > 10 && <span>{t.many}</span>}
-			<small>{t.privacy}</small>
+			{!daily && selected.length > 0 && selected.length < 5 && <span>{t.fewer}</span>}
+			{!daily && selected.length > 10 && <span>{t.many}</span>}
+			{daily ? (
+				<div className={styles.disclosure}>
+					<small>{t.sends}</small>
+					<details>
+						<summary>{t.checkDetails}</summary>
+						<small>{t.checkInfo}</small>
+					</details>
+				</div>
+			) : (
+				<small>{t.privacy}</small>
+			)}
 		</div>
 	);
 }

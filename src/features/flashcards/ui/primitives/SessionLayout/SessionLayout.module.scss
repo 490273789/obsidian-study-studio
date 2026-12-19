@@ -1,27 +1,59 @@
 @use "../../../../../core/styles/breakpoints.scss";
+@use "../../../../../core/styles/palettes.scss";
 
 .page:global(.flashcard-study) {
 	--page-content-width: 680px;
 	container: session / inline-size;
-	gap: var(--fc-space-3);
+	gap: 0;
 	outline: none;
 	animation: none;
+	background:
+		radial-gradient(
+			900px 420px at 14% 0%,
+			color-mix(in srgb, var(--fc-primary-fill) 13%, transparent),
+			transparent 65%
+		),
+		radial-gradient(
+			760px 380px at 88% 100%,
+			color-mix(in srgb, var(--fc-tertiary-fill) 11%, transparent),
+			transparent 65%
+		),
+		var(--fc-surface-canvas);
+}
+
+:global(body#{palettes.$dark}) .page:global(.flashcard-study) {
+	background:
+		radial-gradient(
+			900px 420px at 14% 0%,
+			color-mix(in srgb, var(--fc-primary-fill) 9%, transparent),
+			transparent 65%
+		),
+		radial-gradient(
+			760px 380px at 88% 100%,
+			color-mix(in srgb, var(--fc-tertiary-fill) 7%, transparent),
+			transparent 65%
+		),
+		var(--fc-surface-canvas);
 }
 
 .content:global(.flashcard-content) {
 	box-sizing: border-box;
 	min-width: 0;
-	flex: 1 1 auto;
+	flex: 0 1 auto;
 	min-height: 0;
 	display: flex;
 	flex-direction: column;
-	padding-block: clamp(44px, 13vh, 120px) var(--fc-space-5);
+	padding-block: clamp(32px, 12vh, 112px) var(--fc-space-6);
 	overflow-y: auto;
 
+	&[data-card-transition="leaving"]
+		> :global(.flashcard-card-live)
+		> :global(.flashcard-card-stack),
 	&[data-card-transition="leaving"] > :global(.flashcard-card-stack) {
 		animation: fc-session-content-exit var(--fc-card-exit-duration) ease-in both;
 	}
 
+	> :global(.flashcard-card-live) > :global(.flashcard-card-stack),
 	> :global(.flashcard-card-stack) {
 		box-sizing: border-box;
 		width: min(
@@ -41,47 +73,47 @@
 		calc(100% - var(--page-viewport-gutter) - var(--page-viewport-gutter))
 	);
 	min-height: 62px;
-	margin: 0 auto;
+	margin: 0 auto auto;
 	gap: var(--fc-space-3);
-	padding: 0 0 var(--fc-space-2);
+	padding: 0 0 var(--fc-space-4);
 	border: none;
 	border-radius: 0;
 	background: transparent;
 
-	> :global(.flashcard-btn-show) {
-		width: min(100%, 280px);
+	:global(.flashcard-btn-show) {
+		width: min(100%, 300px);
 		min-height: 46px;
 		gap: var(--fc-space-3);
 	}
 
-	> :global(.flashcard-reveal-controls) {
-		position: relative;
+	:global(.flashcard-reveal-controls) {
 		display: flex;
 		align-items: center;
 		justify-content: center;
+		flex-wrap: wrap;
 		gap: var(--fc-space-3);
 		width: 100%;
 
-		> :global(button.flashcard-btn-prev) {
-			position: absolute;
-			inset-inline-start: 0;
-		}
-
 		> :global(.flashcard-btn-show) {
-			width: min(calc(100% - 104px), 280px);
+			width: min(100%, 280px);
 			min-height: 46px;
 			gap: var(--fc-space-3);
 		}
 	}
 
 	:global(.flashcard-btn-show) > :global(.flashcard-shortcut) {
-		font-size: var(--fc-font-2xs);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 16px;
+		font-size: 11px;
+		font-family: var(--fc-font-ui);
 		font-weight: var(--fc-weight-medium);
-		padding: 2px 6px;
+		padding: 1px 6px;
 		border-radius: var(--fc-radius-sm);
 		background: color-mix(in srgb, var(--fc-primary-text) 10%, transparent);
-		border: 1px solid color-mix(in srgb, var(--fc-primary-text) 18%, transparent);
-		line-height: 1.2;
+		border: 1px solid color-mix(in srgb, var(--fc-primary-text) 20%, transparent);
+		line-height: 1.25;
 		opacity: 0.92;
 	}
 }
@@ -91,6 +123,7 @@
 		flex: 1 1 auto;
 		padding-block: var(--fc-space-3);
 
+		> :global(.flashcard-card-live) > :global(.flashcard-card-stack),
 		> :global(.flashcard-card-stack) {
 			margin: 0 auto auto;
 		}
@@ -101,25 +134,36 @@
 		min-height: 0;
 		margin: 0;
 		gap: var(--fc-space-2);
-		padding: var(--fc-space-3) var(--fc-space-3) var(--fc-space-2);
+		padding: var(--fc-space-3) var(--fc-space-3)
+			calc(var(--fc-space-3) + env(safe-area-inset-bottom, 0px));
 		border-top: 1px solid var(--fc-line-soft);
 		border-radius: 0;
 		background: var(--fc-surface-card);
 
-		> :global(.flashcard-reveal-controls) {
-			position: static;
+		:global(.flashcard-reveal-controls) {
 			display: grid;
 			grid-template-columns: auto minmax(0, 1fr);
-
-			> :global(button.flashcard-btn-prev) {
-				position: static;
-			}
+			flex-wrap: nowrap;
 
 			> :global(.flashcard-btn-show) {
 				width: 100%;
 			}
 		}
 	}
+}
+
+@media (pointer: coarse) and (max-width: #{breakpoints.$tablet}) {
+	.footer:global(.flashcard-footer) {
+		padding-bottom: calc(
+			var(--fc-space-3) + env(safe-area-inset-bottom, 0px) + var(--fc-mobile-bottom-padding)
+		);
+	}
+}
+
+:global(:is(.is-mobile, .is-phone)) .footer:global(.flashcard-footer) {
+	padding-bottom: calc(
+		var(--fc-space-3) + env(safe-area-inset-bottom, 0px) + var(--fc-mobile-bottom-padding)
+	);
 }
 
 @keyframes fc-session-content-exit {
@@ -138,6 +182,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+	.content[data-card-transition="leaving"]
+		> :global(.flashcard-card-live)
+		> :global(.flashcard-card-stack),
 	.content[data-card-transition="leaving"] > :global(.flashcard-card-stack) {
 		animation: none;
 	}

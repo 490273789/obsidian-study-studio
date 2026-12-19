@@ -210,6 +210,7 @@ export const FlashcardApp: React.FC<FlashcardAppProps> = ({
 					markdownRenderer={renderMarkdown}
 					pronunciationRuntime={pronunciationRuntime}
 					onCardContextMenu={handleCardMenu}
+					onOpenSourceFile={handleOpenSourceFile}
 				>
 					<ReadingProvider
 						host={

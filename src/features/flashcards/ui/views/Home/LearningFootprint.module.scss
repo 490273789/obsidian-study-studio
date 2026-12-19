@@ -40,7 +40,7 @@
 }
 
 @include fc-glass-supported {
-	:global(body[data-ss-glass="on"]) .panel {
+	:global(:where(body[data-ss-glass="on"])) .panel {
 		background: color-mix(in srgb, var(--fc-text) 4%, transparent);
 	}
 }
@@ -273,7 +273,10 @@
 	color: var(--fc-muted);
 	font-size: var(--fc-font-xs);
 	font-weight: var(--fc-weight-regular);
-	margin-inline-start: auto;
+	grid-column: 2;
+	justify-self: start;
+	padding-inline-start: 4px;
+	--fc-heatmap-cell: 10px;
 }
 
 .legendInProgress {
@@ -398,17 +401,9 @@ button.cell {
 button.cell:not(:disabled) {
 	cursor: pointer;
 
-	&:hover {
-		z-index: 1;
-		border-color: var(--fc-primary);
-	}
-
+	&:hover,
 	&.activeCell {
-		z-index: 2;
-		border-color: var(--fc-surface-card-solid);
-		box-shadow:
-			0 0 0 1.5px var(--fc-surface-card-solid),
-			0 0 0 3px var(--fc-text) !important;
+		border-color: color-mix(in srgb, var(--fc-primary) 68%, var(--fc-text));
 	}
 
 	&:focus-visible {
@@ -570,6 +565,30 @@ button.cell:not(:disabled) {
 	.recentLayout {
 		--fc-heatmap-cell: 16px;
 		--fc-heatmap-gap: 5px;
+
+		.heatmapContent {
+			padding-inline-end: var(--fc-space-8);
+		}
+	}
+
+	.panel:has(.panelToggle[aria-expanded="true"]):has(.recentLayout) {
+		grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+		column-gap: var(--fc-space-2);
+
+		.recentLayout {
+			grid-column: 1;
+			grid-row: 3;
+		}
+
+		.details {
+			grid-column: 2;
+			grid-row: 3;
+			align-self: center;
+
+			.dayStepper {
+				flex-basis: 100%;
+			}
+		}
 	}
 }
 

@@ -15,7 +15,11 @@ import {
 export interface TransitionShortcutCallbacks {
 	readonly onClose: () => void;
 	readonly onStudyComplete?: () => void;
+	readonly onStudyRated?: (rating: StudyRating) => void;
+	readonly onStudyRateFailed?: (rating: StudyRating) => void;
+	readonly onStudyRateCleared?: () => void;
 	readonly onStudyUndone?: () => void;
+	readonly onStudyUndoFailed?: () => void;
 }
 
 export type CardShortcutState = (
@@ -136,8 +140,7 @@ function interpret(state: CardShortcutState, code: string): CardShortcutIntent |
 	if (code === "Escape") return { kind: "close" };
 	if (state.mode !== "challenge") {
 		if (code === "KeyR") return { kind: "pronounce" };
-		if (code === "KeyZ" || code === "Backspace" || code === "Digit6" || code === "Numpad6")
-			return { kind: "previous" };
+		if (code === "KeyZ" || code === "Backspace") return { kind: "previous" };
 	}
 	if (!state.answerVisible) return code === "Space" ? { kind: "reveal" } : null;
 	if (state.mode === "study") {
@@ -189,6 +192,7 @@ function dispatchSessionShortcut(
 	switch (intent.kind) {
 		case "rate":
 			if (lifecycle.mode === "study") {
+				callbacks.onStudyRated?.(intent.rating);
 				void transition
 					.act({
 						kind: "study-answer",
@@ -196,8 +200,13 @@ function dispatchSessionShortcut(
 						rating: intent.rating,
 					})
 					.then((outcome) => {
-						if (outcome.kind === "applied" && outcome.studyCompleted)
-							callbacks.onStudyComplete?.();
+						if (outcome.kind === "applied") {
+							if (outcome.studyCompleted) callbacks.onStudyComplete?.();
+						} else if (outcome.kind === "failed") {
+							callbacks.onStudyRateFailed?.(intent.rating);
+						} else {
+							callbacks.onStudyRateCleared?.();
+						}
 					});
 			}
 			break;
@@ -207,6 +216,7 @@ function dispatchSessionShortcut(
 					.act({ kind: "study-previous", reference: lifecycle.reference })
 					.then((outcome) => {
 						if (outcome.kind === "applied") callbacks.onStudyUndone?.();
+						else if (outcome.kind === "failed") callbacks.onStudyUndoFailed?.();
 					});
 			} else if (lifecycle.mode === "practice") {
 				void transition.act({ kind: "practice-previous", reference: lifecycle.reference });
@@ -283,7 +293,11 @@ export function useCardPresentationShortcuts(
 		return bindTransitionCardShortcuts(root, latest.current.transition, {
 			onClose: () => latest.current.callbacks.onClose(),
 			onStudyComplete: () => latest.current.callbacks.onStudyComplete?.(),
+			onStudyRated: (rating) => latest.current.callbacks.onStudyRated?.(rating),
+			onStudyRateFailed: (rating) => latest.current.callbacks.onStudyRateFailed?.(rating),
+			onStudyRateCleared: () => latest.current.callbacks.onStudyRateCleared?.(),
 			onStudyUndone: () => latest.current.callbacks.onStudyUndone?.(),
+			onStudyUndoFailed: () => latest.current.callbacks.onStudyUndoFailed?.(),
 		});
 	}, [root, transition]);
 	return setRoot;
