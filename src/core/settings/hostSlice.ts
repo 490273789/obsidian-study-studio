@@ -28,21 +28,32 @@ export type ThemeMode = (typeof THEME_MODES)[number];
 export interface AppearanceSettings {
 	themePalette: ThemePalette;
 	themeMode: ThemeMode;
+	frostedGlass: boolean;
 }
 
-const DEFAULT_APPEARANCE: AppearanceSettings = { themePalette: "iris", themeMode: "auto" };
+const DEFAULT_APPEARANCE: AppearanceSettings = {
+	themePalette: "iris",
+	themeMode: "auto",
+	frostedGlass: false,
+};
 
 export const appearanceSettingsSlice: SettingsSlice<AppearanceSettings> = {
 	id: "appearance",
-	keys: ["themePalette", "themeMode"],
+	keys: ["themePalette", "themeMode", "frostedGlass"],
 	defaults: () => ({ ...DEFAULT_APPEARANCE }),
 	normalize: (raw) => {
-		const { themePalette, themeMode } = settingsRecord(raw);
+		const { themePalette, themeMode, frostedGlass } = settingsRecord(raw);
 		return {
 			themePalette:
 				THEME_PALETTES.find((id) => id === themePalette) ?? DEFAULT_APPEARANCE.themePalette,
 			themeMode: THEME_MODES.find((id) => id === themeMode) ?? DEFAULT_APPEARANCE.themeMode,
+			frostedGlass:
+				typeof frostedGlass === "boolean" ? frostedGlass : DEFAULT_APPEARANCE.frostedGlass,
 		};
 	},
-	clone: ({ themePalette, themeMode }) => ({ themePalette, themeMode }),
+	clone: ({ themePalette, themeMode, frostedGlass }) => ({
+		themePalette,
+		themeMode,
+		frostedGlass,
+	}),
 };

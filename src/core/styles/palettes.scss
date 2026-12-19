@@ -48,7 +48,7 @@ $dark: ':is([data-ss-mode="dark"], .theme-dark:not([data-ss-mode="light"]))';
 
 		body#{$selector} & {
 			@include accents($a, $b, $c);
-			--fc-surface-canvas: #{$paper};
+			--fc-surface-canvas-solid: #{$paper};
 			--fc-text: #{$ink};
 			--fc-muted: #{$muted};
 			--fc-primary: #{$link};
@@ -56,8 +56,8 @@ $dark: ':is([data-ss-mode="dark"], .theme-dark:not([data-ss-mode="light"]))';
 
 		body#{$selector}#{$dark} & {
 			@include accents($da, $db, $dc);
-			--fc-surface-canvas: #{$night};
-			--fc-surface-card: #{$panel};
+			--fc-surface-canvas-solid: #{$night};
+			--fc-surface-card-solid: #{$panel};
 			--fc-bg-elevated-rgb: #{channels($panel)};
 			--fc-text: #f4f5f5;
 			--fc-muted: #bec7c9;

@@ -21,6 +21,8 @@
 			transparent 65%
 		),
 		var(--fc-surface-section);
+	backdrop-filter: var(--fc-glass-backdrop-raised);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop-raised);
 	box-shadow: none;
 	min-height: calc(var(--fc-header-height) + var(--fc-space-3));
 	padding: var(--fc-space-3) var(--fc-space-5);

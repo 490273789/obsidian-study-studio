@@ -1,3 +1,4 @@
+@use "./mixins.scss" as *;
 /*
  * Layout module: the workbench page shell, its panels, and the view container.
  *
@@ -72,6 +73,8 @@
 	border: 1px solid var(--fc-line);
 	border-radius: var(--fc-radius-md);
 	background: var(--fc-surface-section);
+	backdrop-filter: var(--fc-glass-backdrop);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop);
 	transition: border-color var(--fc-motion-quick) ease;
 
 	&:focus-within {
@@ -108,4 +111,10 @@
 	overflow: hidden;
 	overscroll-behavior: contain;
 	padding: 0;
+}
+
+@include fc-glass-supported {
+	body[data-ss-glass="on"] .workspace-leaf-content > .view-content.flashcard-container {
+		background-color: transparent;
+	}
 }

@@ -72,10 +72,12 @@
 
 	@include palettes.theme;
 	color-scheme: light;
-	--fc-surface-card: #fff;
+	--fc-surface-canvas: var(--fc-surface-canvas-solid);
+	--fc-surface-card-solid: #fff;
+	--fc-surface-card: var(--fc-surface-card-solid);
 	--fc-bg-elevated-rgb: 255, 255, 255;
 	--fc-bg-panel-rgb: var(--fc-bg-elevated-rgb);
-	--fc-faint: color-mix(in srgb, var(--fc-muted) 96%, var(--fc-surface-card));
+	--fc-faint: color-mix(in srgb, var(--fc-muted) 96%, var(--fc-surface-card-solid));
 	--fc-primary-text: #192827;
 	--fc-progress: color-mix(in srgb, var(--fc-primary) 80%, var(--fc-primary-fill));
 	--fc-primary-text-light: var(--fc-primary);
@@ -156,7 +158,7 @@
 	--h6-color: var(--fc-text);
 	--text-accent: var(--fc-primary);
 	--text-accent-hover: var(--fc-primary);
-	--text-on-accent: var(--fc-surface-card);
+	--text-on-accent: var(--fc-surface-card-solid);
 	--text-error: var(--fc-danger);
 	--text-success: var(--fc-lime);
 	--text-warning: var(--fc-orange);
@@ -182,7 +184,7 @@
 	--checkbox-color: var(--fc-primary);
 	--checkbox-color-hover: var(--interactive-accent-hover);
 	--checkbox-marker-color: var(--text-on-accent);
-	--toggle-thumb-color: var(--fc-surface-card);
+	--toggle-thumb-color: var(--fc-surface-card-solid);
 	--shadow-s: var(--fc-shadow-sm);
 
 	--fc-font-ui:
@@ -207,6 +209,52 @@
 		--fc-shadow-overlay:
 			0 12px 32px rgba(var(--fc-black-rgb), 0.08), 0 2px 8px rgba(var(--fc-black-rgb), 0.04);
 	}
+	--fc-glass-backdrop: none;
+	--fc-glass-backdrop-raised: none;
+
+	@include fc-glass-supported {
+		body[data-ss-glass="on"] & {
+			--fc-glass-backdrop: blur(12px);
+			--fc-glass-backdrop-raised: var(--fc-glass-backdrop);
+			--fc-surface-canvas: color-mix(
+				in srgb,
+				var(--fc-surface-canvas-solid) 48%,
+				transparent
+			);
+			--fc-surface-card: color-mix(in srgb, var(--fc-surface-card-solid) 66%, transparent);
+			--fc-bg-panel: color-mix(in srgb, var(--fc-surface-card-solid) 54%, transparent);
+			--fc-surface-raised: color-mix(in srgb, var(--fc-surface-card-solid) 92%, transparent);
+			--fc-surface-control: color-mix(
+				in srgb,
+				var(--fc-surface-card-solid) 95%,
+				var(--fc-text)
+			);
+			--fc-input-bg: var(--fc-surface-card-solid);
+			--fc-line-faint: color-mix(in srgb, var(--fc-text) 7%, transparent);
+			--fc-line-soft: color-mix(in srgb, var(--fc-text) 11%, transparent);
+			--fc-line: color-mix(in srgb, var(--fc-text) 15%, transparent);
+			--fc-line-strong: color-mix(in srgb, var(--fc-text) 24%, transparent);
+		}
+
+		body.is-translucent[data-ss-glass="on"] & {
+			--fc-glass-backdrop: none;
+			--fc-surface-canvas: transparent;
+		}
+
+		/* Keep text legible when the plugin and window use opposite polarities. */
+		body:is(
+				.theme-dark[data-ss-glass="on"][data-ss-mode="light"],
+				.theme-light[data-ss-glass="on"][data-ss-mode="dark"]
+			)
+			& {
+			--fc-surface-canvas: color-mix(
+				in srgb,
+				var(--fc-surface-canvas-solid) 76%,
+				transparent
+			);
+		}
+	}
+
 	--fc-motion-quick: 140ms;
 	--fc-motion-base: 180ms;
 	--fc-motion-page: 220ms;
@@ -249,9 +297,24 @@
 	background-color: var(--fc-surface-canvas);
 }
 
+body:is(
+		.theme-dark[data-ss-glass="on"][data-ss-mode="light"],
+		.theme-light[data-ss-glass="on"][data-ss-mode="dark"]
+	)
+	:is(.flashcard-root, .flashcard-settings-tab) {
+	backdrop-filter: var(--fc-glass-backdrop);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop);
+}
+
 .mod-flashcard {
 	background-color: var(--fc-surface-card);
 	border-color: var(--fc-line);
+}
+
+body[data-ss-glass="on"] .mod-flashcard {
+	background-color: var(--fc-surface-raised);
+	backdrop-filter: var(--fc-glass-backdrop-raised);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop-raised);
 }
 
 /*

@@ -39,6 +39,12 @@
 	gap: var(--fc-space-3);
 }
 
+@include fc-glass-supported {
+	:global(body[data-ss-glass="on"]) .panel {
+		background: color-mix(in srgb, var(--fc-text) 4%, transparent);
+	}
+}
+
 .header {
 	display: block;
 }
@@ -399,9 +405,9 @@ button.cell:not(:disabled) {
 
 	&.activeCell {
 		z-index: 2;
-		border-color: var(--fc-surface-card);
+		border-color: var(--fc-surface-card-solid);
 		box-shadow:
-			0 0 0 1.5px var(--fc-surface-card),
+			0 0 0 1.5px var(--fc-surface-card-solid),
 			0 0 0 3px var(--fc-text) !important;
 	}
 

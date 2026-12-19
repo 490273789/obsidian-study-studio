@@ -18,6 +18,8 @@
 	gap: var(--fc-space-1);
 	padding: var(--fc-space-1);
 	background: var(--fc-surface-raised);
+	backdrop-filter: var(--fc-glass-backdrop-raised);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop-raised);
 	border: 1px solid var(--fc-border-color);
 	border-radius: var(--fc-radius-lg);
 	box-shadow: var(--fc-shadow-popover);

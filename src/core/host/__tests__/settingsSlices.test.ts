@@ -37,6 +37,7 @@ describe("settings slices registry", () => {
 			"dictionary",
 			"featureOpenShortcuts",
 			"flashcardTags",
+			"frostedGlass",
 			"fsrsParameters",
 			"language",
 			"practiceErrorMessages",

@@ -35,6 +35,8 @@
 	flex-shrink: 0;
 	gap: var(--fc-space-5);
 	background: var(--fc-surface-card);
+	backdrop-filter: var(--fc-glass-backdrop);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop);
 	border: 1px solid var(--fc-line-soft);
 	border-radius: var(--fc-radius-lg);
 	padding: 32px 36px;

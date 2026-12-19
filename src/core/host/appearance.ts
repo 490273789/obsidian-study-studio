@@ -18,6 +18,7 @@ export function bindAppearance(workspace: Workspace, main: Document, initial: Ap
 	function apply(doc: Document) {
 		const { dataset } = doc.body;
 		dataset.ssPalette = current.themePalette;
+		dataset.ssGlass = current.frostedGlass ? "on" : "off";
 		if (dataset.ssMode === current.themeMode) return;
 		dataset.ssMode = current.themeMode;
 		doc.dispatchEvent(new Event(MODE_CHANGE_EVENT));
@@ -40,6 +41,7 @@ export function bindAppearance(workspace: Workspace, main: Document, initial: Ap
 		doc.defaultView?.removeEventListener("pagehide", onPageHide);
 		delete doc.body.dataset.ssMode;
 		delete doc.body.dataset.ssPalette;
+		delete doc.body.dataset.ssGlass;
 	}
 
 	attach(main);
@@ -51,7 +53,11 @@ export function bindAppearance(workspace: Workspace, main: Document, initial: Ap
 		// Settings may live in a modal window with no workspace leaves or window-open event.
 		attach,
 		update(next: AppearanceSettings) {
-			if (current.themeMode === next.themeMode && current.themePalette === next.themePalette)
+			if (
+				current.themeMode === next.themeMode &&
+				current.themePalette === next.themePalette &&
+				current.frostedGlass === next.frostedGlass
+			)
 				return;
 			current = next;
 			documents.forEach(apply);

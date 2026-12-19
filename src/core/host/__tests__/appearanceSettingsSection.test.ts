@@ -8,24 +8,35 @@ describe("appearance settings", () => {
 		expect(appearanceSettingsSlice.normalize({ language: "zh" })).toEqual({
 			themePalette: "iris",
 			themeMode: "auto",
+			frostedGlass: false,
 		});
 		expect(
-			appearanceSettingsSlice.normalize({ themePalette: "soda", themeMode: "night" }),
+			appearanceSettingsSlice.normalize({
+				themePalette: "soda",
+				themeMode: "night",
+				frostedGlass: "yes",
+			}),
 		).toEqual({
 			themePalette: "soda",
 			themeMode: "auto",
+			frostedGlass: false,
 		});
 		expect(
 			cloneSettingsDocument(
-				normalizeSettingsDocument({ themePalette: "peach", themeMode: "dark" }),
+				normalizeSettingsDocument({
+					themePalette: "peach",
+					themeMode: "dark",
+					frostedGlass: true,
+				}),
 			),
 		).toMatchObject({
 			themePalette: "peach",
 			themeMode: "dark",
+			frostedGlass: true,
 		});
 	});
 
-	it("presents six palettes and patches the selected palette and mode independently", async () => {
+	it("presents six palettes, mode selection, and frosted glass toggle independently", async () => {
 		let settings = appearanceSettingsSlice.defaults();
 		const update = vi.fn(async (patch: Partial<AppearanceSettings>) => {
 			settings = { ...settings, ...patch };
@@ -53,6 +64,7 @@ describe("appearance settings", () => {
 		await initial.invoke({ action: swatches.action, value: "peach" });
 		expect(update).toHaveBeenCalledWith({ themePalette: "peach" });
 		expect(settings.themeMode).toBe("auto");
+		expect(settings.frostedGlass).toBe(false);
 
 		const next = section.presentation("en");
 		const mode = next.snapshot.groups[0]!.rows[1]!.controls[0]!;
@@ -60,7 +72,14 @@ describe("appearance settings", () => {
 		expect(mode.options.map((option) => option.value)).toEqual(["auto", "light", "dark"]);
 		await next.invoke({ action: mode.action, value: "dark" });
 		expect(update).toHaveBeenLastCalledWith({ themeMode: "dark" });
-		expect(settings).toEqual({ themePalette: "peach", themeMode: "dark" });
+
+		const afterMode = section.presentation("en");
+		const glass = afterMode.snapshot.groups[0]!.rows[2]!.controls[0]!;
+		if (glass.kind !== "toggle") throw new Error("Expected frosted glass toggle");
+		expect(glass.value).toBe(false);
+		await afterMode.invoke({ action: glass.action, value: true });
+		expect(update).toHaveBeenLastCalledWith({ frostedGlass: true });
+		expect(settings).toEqual({ themePalette: "peach", themeMode: "dark", frostedGlass: true });
 	});
 
 	it("retains the committed theme and presents a retry after a failed write", async () => {

@@ -31,23 +31,33 @@ describe("Study Studio window appearance", () => {
 		const binding = bindAppearance(workspace as unknown as Workspace, main, {
 			themeMode: "auto",
 			themePalette: "iris",
+			frostedGlass: false,
 		});
-		expect(existing.body.dataset).toMatchObject({ ssMode: "auto", ssPalette: "iris" });
+		expect(existing.body.dataset).toMatchObject({
+			ssMode: "auto",
+			ssPalette: "iris",
+			ssGlass: "off",
+		});
 		const onChange = vi.fn();
 		main.addEventListener(MODE_CHANGE_EVENT, onChange);
-		binding.update({ themeMode: "auto", themePalette: "soda" });
+		binding.update({ themeMode: "auto", themePalette: "soda", frostedGlass: true });
 		expect(onChange).not.toHaveBeenCalled();
 		listeners.get("window-open")!({}, later.defaultView!);
 		binding.attach(settings);
 		expect(later.body.dataset.ssPalette).toBe("soda");
-		binding.update({ themeMode: "dark", themePalette: "peach" });
+		expect(later.body.dataset.ssGlass).toBe("on");
+		binding.update({ themeMode: "dark", themePalette: "peach", frostedGlass: false });
 		for (const doc of [main, existing, later, settings]) {
-			expect(doc.body.dataset).toMatchObject({ ssMode: "dark", ssPalette: "peach" });
+			expect(doc.body.dataset).toMatchObject({
+				ssMode: "dark",
+				ssPalette: "peach",
+				ssGlass: "off",
+			});
 		}
 		expect(onChange).toHaveBeenCalledOnce();
 		listeners.get("window-close")!({}, later.defaultView!);
 		settings.defaultView!.dispatchEvent(new Event("pagehide"));
-		binding.update({ themeMode: "light", themePalette: "mint" });
+		binding.update({ themeMode: "light", themePalette: "mint", frostedGlass: true });
 		expect(later.body.dataset).toEqual({ other: "preserved" });
 		expect(settings.body.dataset).toEqual({ other: "preserved" });
 		binding.dispose();

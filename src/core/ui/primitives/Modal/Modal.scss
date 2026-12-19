@@ -31,7 +31,9 @@
 	overflow: hidden;
 	animation: var(--fc-motion-modal-in);
 	border: 1px solid var(--fc-line);
-	background: var(--fc-surface-card);
+	background: var(--fc-surface-raised);
+	backdrop-filter: var(--fc-glass-backdrop-raised);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop-raised);
 	border-radius: var(--fc-radius-md);
 	box-shadow: var(--fc-shadow-overlay);
 

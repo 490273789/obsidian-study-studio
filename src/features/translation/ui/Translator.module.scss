@@ -71,6 +71,8 @@
 	border: 1px solid var(--fc-line);
 	border-radius: var(--fc-radius-lg);
 	background: var(--fc-surface-card);
+	backdrop-filter: var(--fc-glass-backdrop);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop);
 	overflow: hidden;
 	transition: border-color var(--fc-motion-quick) ease;
 

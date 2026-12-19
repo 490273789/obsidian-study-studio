@@ -727,9 +727,15 @@ describe("workbench", () => {
 			themePalette: "mint",
 			themeMode: "dark",
 		});
+		workbench.settingsChanged(
+			{ ...DEFAULT_SETTINGS, themePalette: "mint", themeMode: "dark" },
+			{ ...DEFAULT_SETTINGS, themePalette: "mint", themeMode: "dark", frostedGlass: true },
+		);
 
 		expect(render).toHaveBeenCalledTimes(1);
-		expect(tab.refresh).toHaveBeenCalledExactlyOnceWith("appearance");
+		expect(tab.refresh).toHaveBeenCalledTimes(2);
+		expect(tab.refresh).toHaveBeenNthCalledWith(1, "appearance");
+		expect(tab.refresh).toHaveBeenNthCalledWith(2, "appearance");
 	});
 
 	it("projects available sibling entries in declared order and excludes the caller", () => {

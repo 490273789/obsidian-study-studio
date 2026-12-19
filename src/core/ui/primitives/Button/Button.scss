@@ -188,9 +188,9 @@
 			--fc-button-bg-press: color-mix(in srgb, var(--fc-danger) 78%, var(--fc-text));
 			--fc-button-border: color-mix(in srgb, var(--fc-danger) 82%, var(--fc-text));
 			--fc-button-border-hover: color-mix(in srgb, var(--fc-danger) 72%, var(--fc-text));
-			--fc-button-text: var(--fc-surface-card);
-			--fc-button-text-hover: var(--fc-surface-card);
-			--fc-button-text-active: var(--fc-surface-card);
+			--fc-button-text: var(--fc-surface-card-solid);
+			--fc-button-text-hover: var(--fc-surface-card-solid);
+			--fc-button-text-active: var(--fc-surface-card-solid);
 		}
 	}
 }

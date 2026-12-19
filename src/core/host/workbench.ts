@@ -519,7 +519,8 @@ export function createWorkbench(options: WorkbenchOptions): Workbench {
 				JSON.stringify(next.featureOpenShortcuts);
 			if (
 				previous.themePalette !== next.themePalette ||
-				previous.themeMode !== next.themeMode
+				previous.themeMode !== next.themeMode ||
+				previous.frostedGlass !== next.frostedGlass
 			) {
 				settingsTab?.refresh(APPEARANCE_SETTINGS_SECTION_ID);
 			}

@@ -9,7 +9,9 @@
 	max-height: var(--fc-selection-max-height, 70dvh);
 	display: flex;
 	flex-direction: column;
-	background: var(--fc-surface-card, var(--background-primary));
+	background: var(--fc-surface-raised, var(--background-primary));
+	backdrop-filter: var(--fc-glass-backdrop-raised);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop-raised);
 	color: inherit;
 	border: 1px solid var(--fc-border-color, var(--fc-line));
 	border-radius: var(--fc-radius-lg);

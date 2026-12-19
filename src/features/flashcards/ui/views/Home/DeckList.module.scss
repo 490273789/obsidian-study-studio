@@ -122,6 +122,8 @@
 	flex: none;
 	min-width: 0;
 	background: var(--fc-surface-card);
+	backdrop-filter: var(--fc-glass-backdrop);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop);
 	border-radius: var(--fc-radius-lg);
 	border: 1px solid var(--fc-line-soft);
 }
@@ -137,6 +139,16 @@
 		color-mix(in srgb, var(--fc-tertiary-fill) 10%, var(--fc-surface-card)) 100%
 	);
 	border-radius: var(--fc-radius-lg) var(--fc-radius-lg) 0 0;
+}
+
+@include fc-glass-supported {
+	:global(body[data-ss-glass="on"]) .hero {
+		background: linear-gradient(
+			125deg,
+			color-mix(in srgb, var(--fc-primary-fill) 14%, transparent) 0%,
+			color-mix(in srgb, var(--fc-tertiary-fill) 9%, transparent) 100%
+		);
+	}
 }
 
 .planStack {
@@ -703,6 +715,8 @@
 	border: 1px solid color-mix(in srgb, var(--fc-primary) 24%, transparent);
 	border-radius: var(--fc-radius-md);
 	background: var(--fc-primary-bg);
+	backdrop-filter: var(--fc-glass-backdrop);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop);
 	color: var(--fc-primary);
 	font-size: var(--fc-font-xs);
 	font-weight: var(--fc-weight-medium);
@@ -720,6 +734,8 @@
 	border: 1px solid color-mix(in srgb, var(--fc-danger) 36%, transparent);
 	border-radius: var(--fc-radius-md);
 	background: color-mix(in srgb, var(--fc-danger) 8%, var(--fc-surface-card));
+	backdrop-filter: var(--fc-glass-backdrop);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop);
 	color: var(--fc-text);
 	font-size: var(--fc-font-xs);
 }
@@ -755,6 +771,8 @@
 	border: 1px solid color-mix(in srgb, var(--fc-primary) 28%, transparent);
 	border-radius: var(--fc-radius-md);
 	background: color-mix(in srgb, var(--fc-primary) 8%, var(--fc-surface-card));
+	backdrop-filter: var(--fc-glass-backdrop);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop);
 }
 
 .migrationCopy {
@@ -827,6 +845,8 @@
 	border-radius: var(--fc-radius-md);
 	border: 1px solid var(--fc-line-soft);
 	background: var(--fc-surface-card);
+	backdrop-filter: var(--fc-glass-backdrop);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop);
 	overflow: hidden;
 }
 
@@ -934,6 +954,8 @@ button.searchClear {
 	border: 1px solid var(--fc-line-soft);
 	border-radius: var(--fc-radius-lg);
 	background: var(--fc-surface-card);
+	backdrop-filter: var(--fc-glass-backdrop);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop);
 	text-align: center;
 
 	p {
@@ -1254,6 +1276,8 @@ button.searchClear {
 	border: 1px solid var(--fc-line-soft);
 	border-radius: var(--fc-radius-lg);
 	background: var(--fc-surface-card);
+	backdrop-filter: var(--fc-glass-backdrop);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop);
 
 	> h3 {
 		margin: 0;
@@ -1274,6 +1298,7 @@ button.searchClear {
 	.freshRows,
 	.completedGroup {
 		border: 0;
+		background: transparent;
 	}
 
 	.completedGroup {

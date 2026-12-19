@@ -9,7 +9,9 @@
 	position: relative;
 	width: min(480px, 100%);
 	border-color: rgba(var(--fc-confirm-rgb), 0.34);
-	background: var(--fc-surface-card);
+	background: var(--fc-surface-raised);
+	backdrop-filter: var(--fc-glass-backdrop-raised);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop-raised);
 	box-shadow:
 		var(--fc-shadow-overlay),
 		0 0 0 1px rgba(var(--fc-confirm-rgb), 0.08),

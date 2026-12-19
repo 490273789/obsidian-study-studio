@@ -88,6 +88,21 @@ export function createAppearanceSettingsSection(
 							},
 						},
 					);
+					group.toggle(
+						"frostedGlass",
+						{
+							name: t("settings.appearance.frostedGlass"),
+							description: t("settings.appearance.frostedGlassDescription"),
+						},
+						{
+							value: appearance.frostedGlass,
+							disabled: saving,
+							onChange: async (frostedGlass) => {
+								if (frostedGlass !== options.read().frostedGlass)
+									await save({ frostedGlass });
+							},
+						},
+					);
 					if (saveFailed) {
 						group.row("save-error", { name: t("settings.saveFailed"), tone: "danger" });
 					}

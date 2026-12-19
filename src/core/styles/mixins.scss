@@ -52,7 +52,7 @@
 }
 
 @mixin fc-list-row {
-	background: var(--fc-list-bg);
+	background: transparent;
 	border-top: 1px solid var(--fc-list-divider);
 
 	&:first-child {
@@ -83,5 +83,13 @@
 	@media (pointer: coarse) {
 		min-width: var(--fc-touch-target);
 		min-height: var(--fc-touch-target);
+	}
+}
+
+@mixin fc-glass-supported {
+	@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+		@media not (prefers-reduced-transparency: reduce) {
+			@content;
+		}
 	}
 }

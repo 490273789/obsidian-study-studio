@@ -44,6 +44,8 @@
 	background:
 		radial-gradient(120% 180% at 0% 0%, rgba(var(--fc-cyan-rgb), 0.1), transparent 62%),
 		var(--fc-surface-card);
+	backdrop-filter: var(--fc-glass-backdrop);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop);
 }
 
 .fc-hero__label {
@@ -170,6 +172,8 @@
 	border: 1px solid var(--fc-line-soft);
 	border-radius: var(--fc-radius-md);
 	background: var(--fc-surface-card);
+	backdrop-filter: var(--fc-glass-backdrop);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop);
 	transition: var(--fc-transition-lift);
 
 	&::before {

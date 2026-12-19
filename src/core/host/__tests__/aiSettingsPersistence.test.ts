@@ -304,15 +304,24 @@ it("keeps a durable commit when workbench notification fails", async () => {
 	consoleError.mockRestore();
 });
 
-it("restores both appearance choices after a restart and applies external changes", async () => {
+it("restores all appearance choices after a restart and applies external changes", async () => {
 	const { commit, host } = await createPlugin();
 	await commit({ themePalette: "lilac" });
 	await commit({ themeMode: "dark" });
+	await commit({ frostedGlass: true });
 	const restarted = await createPlugin(host.saveData.mock.lastCall?.[0]);
-	expect(restarted.plugin.settings).toMatchObject({ themePalette: "lilac", themeMode: "dark" });
+	expect(restarted.plugin.settings).toMatchObject({
+		themePalette: "lilac",
+		themeMode: "dark",
+		frostedGlass: true,
+	});
 	restarted.host.loadData.mockResolvedValueOnce({
-		settings: { themePalette: "lime", themeMode: "light" },
+		settings: { themePalette: "lime", themeMode: "light", frostedGlass: false },
 	});
 	await restarted.plugin.onExternalSettingsChange();
-	expect(restarted.plugin.settings).toMatchObject({ themePalette: "lime", themeMode: "light" });
+	expect(restarted.plugin.settings).toMatchObject({
+		themePalette: "lime",
+		themeMode: "light",
+		frostedGlass: false,
+	});
 });

@@ -45,6 +45,8 @@
 	flex: none;
 	min-width: 0;
 	background: var(--fc-surface-card);
+	backdrop-filter: var(--fc-glass-backdrop);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop);
 	border: 1px solid var(--fc-line-soft);
 	border-radius: var(--fc-radius-lg);
 }
@@ -59,6 +61,12 @@
 
 	&.heroWithSummary {
 		border-radius: var(--fc-radius-lg) var(--fc-radius-lg) 0 0;
+	}
+}
+
+@include fc-glass-supported {
+	:global(body[data-ss-glass="on"]) .hero {
+		background: color-mix(in srgb, var(--fc-primary-fill) 13%, transparent);
 	}
 }
 
@@ -209,6 +217,8 @@
 
 .setupCard {
 	@include fc-list-group;
+	backdrop-filter: var(--fc-glass-backdrop);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop);
 	flex: none;
 }
 

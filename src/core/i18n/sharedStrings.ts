@@ -15,6 +15,9 @@ export const sharedTranslations = {
 		"settings.appearance.paletteDescription": "切换 Study Studio 的界面配色。",
 		"settings.appearance.mode": "明暗模式",
 		"settings.appearance.modeDescription": "选择浅色、暗色，或随 Obsidian 切换明暗。",
+		"settings.appearance.frostedGlass": "毛玻璃效果",
+		"settings.appearance.frostedGlassDescription":
+			"使界面背景与卡片呈半透明磨砂质感，以适配 Obsidian 的毛玻璃或透明窗口主题。",
 		"settings.appearance.auto": "跟随 Obsidian 明暗",
 		"settings.appearance.light": "始终浅色",
 		"settings.appearance.dark": "始终暗色",
@@ -110,6 +113,9 @@ export const sharedTranslations = {
 		"settings.appearance.mode": "Light or dark",
 		"settings.appearance.modeDescription":
 			"Choose light or dark mode, or match Obsidian’s light or dark setting.",
+		"settings.appearance.frostedGlass": "Frosted glass effect",
+		"settings.appearance.frostedGlassDescription":
+			"Use translucent, blurred surfaces so Study Studio blends with Obsidian frosted-glass or translucent themes.",
 		"settings.appearance.auto": "Follow Obsidian",
 		"settings.appearance.light": "Always light",
 		"settings.appearance.dark": "Always dark",

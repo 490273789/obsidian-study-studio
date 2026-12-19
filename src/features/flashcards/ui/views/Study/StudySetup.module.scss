@@ -31,6 +31,8 @@
 .dayList,
 .planCollapseGroup {
 	@include fc-list-group;
+	backdrop-filter: var(--fc-glass-backdrop);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop);
 }
 
 .dayRow {
@@ -49,6 +51,12 @@
 
 	&[data-state="active"] {
 		background: color-mix(in srgb, var(--fc-primary-fill) 7%, var(--fc-list-bg));
+	}
+
+	@include fc-glass-supported {
+		:global(body[data-ss-glass="on"]) &[data-state="active"] {
+			background: color-mix(in srgb, var(--fc-primary-fill) 10%, transparent);
+		}
 	}
 
 	&[data-state="fresh"] {

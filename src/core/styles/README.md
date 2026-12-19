@@ -91,7 +91,7 @@
 ### Token 唯一来源
 
 - `--fc-*` 语义变量由 `base.scss` 在视图、设置、原生弹窗、选区助手和浮层根节点上统一定义。
-- `palettes.scss` 定义六套浅色和暗色原色，同源生成设置色卡。由 `appearance.ts` 将 `data-ss-palette` 和 `data-ss-mode` 写入各窗口的 body，配色变量及 Obsidian 控件别名仅在插件根节点内生效。
+- `palettes.scss` 定义六套浅色和暗色原色，同源生成设置色卡。由 `appearance.ts` 将 `data-ss-palette`、`data-ss-mode` 和 `data-ss-glass` 写入各窗口的 body，配色变量及 Obsidian 控件别名仅在插件根节点内生效。开启毛玻璃后，原生透明窗口直接透出主题背景，卡片保留半透明底色；普通窗口使用 12px 模糊。系统要求减少透明度时沿用实色表面。
 - 组件作用域内的临时变量（如 `--fc-rating-color`、`--fc-confirm-rgb`）允许就地定义，但不得以 `--fc-` 前缀模仿全局设计 token 的命名体系。
 
 ## 布局模块 (`layout.scss`)

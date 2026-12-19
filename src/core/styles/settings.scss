@@ -15,6 +15,8 @@
 	border: 1px dashed rgba(var(--fc-cyan-rgb), 0.32);
 	border-radius: var(--fc-radius-md);
 	background: var(--fc-surface-card);
+	backdrop-filter: var(--fc-glass-backdrop);
+	-webkit-backdrop-filter: var(--fc-glass-backdrop);
 	color: var(--fc-muted);
 	text-align: center;
 
@@ -63,6 +65,8 @@
 		border: 1px solid var(--fc-line-soft);
 		border-radius: var(--fc-radius-md);
 		background: color-mix(in srgb, var(--fc-surface-section) 68%, transparent);
+		backdrop-filter: var(--fc-glass-backdrop);
+		-webkit-backdrop-filter: var(--fc-glass-backdrop);
 	}
 
 	.fc-settings-nav-category {
@@ -137,6 +141,8 @@
 		border: 1px solid var(--fc-line-soft);
 		border-radius: var(--fc-radius-md);
 		background: var(--fc-surface-section);
+		backdrop-filter: var(--fc-glass-backdrop);
+		-webkit-backdrop-filter: var(--fc-glass-backdrop);
 		font-size: var(--fc-font-sm);
 		font-weight: var(--fc-weight-medium);
 		color: var(--fc-muted);
@@ -184,6 +190,8 @@
 		border: 1px solid var(--fc-line-soft);
 		border-radius: var(--fc-radius-md);
 		background: var(--fc-surface-card);
+		backdrop-filter: var(--fc-glass-backdrop);
+		-webkit-backdrop-filter: var(--fc-glass-backdrop);
 		overflow: hidden;
 
 		&:last-child {
@@ -1118,7 +1126,9 @@
 		padding: var(--fc-space-3);
 		border-radius: var(--fc-radius-md);
 		box-shadow: var(--fc-shadow-popover);
-		background: var(--fc-surface-card);
+		background: var(--fc-surface-raised);
+		backdrop-filter: var(--fc-glass-backdrop-raised);
+		-webkit-backdrop-filter: var(--fc-glass-backdrop-raised);
 		color: var(--fc-primary);
 		overflow-wrap: anywhere;
 	}
