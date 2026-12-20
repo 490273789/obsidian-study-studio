@@ -99,6 +99,15 @@
 	--fc-orange-rgb: 240, 160, 68;
 	--fc-black-rgb: 0, 0, 0;
 	--fc-white-rgb: 255, 255, 255;
+	/* Theme-independent immersive dark console (video player, dark speed picker). */
+	--fc-console-popover: #1a1c20;
+	--fc-console-text: #f3f5f8;
+	--fc-console-text-soft: #d7dae0;
+	--fc-console-muted: #9aa3b0;
+	--fc-console-hover: rgba(var(--fc-white-rgb), 0.08);
+	--fc-console-border: rgba(var(--fc-white-rgb), 0.09);
+	--fc-console-border-strong: rgba(var(--fc-white-rgb), 0.18);
+	--fc-console-track: rgba(var(--fc-white-rgb), 0.16);
 
 	body#{palettes.$dark} & {
 		color-scheme: dark;

@@ -7,8 +7,8 @@
 	&.is-sorting {
 		z-index: 12;
 		opacity: 0.9;
-		border-color: var(--interactive-accent);
-		background: var(--background-primary);
+		border-color: var(--fc-primary-fill);
+		background: var(--fc-surface-card);
 		box-shadow: var(--shadow-s);
 		scale: 0.98;
 	}
@@ -26,19 +26,19 @@ button.fc-sortable-handle {
 	border-radius: var(--fc-radius-sm);
 	background: transparent;
 	box-shadow: none;
-	color: var(--text-muted);
+	color: var(--fc-muted);
 	cursor: grab;
 	touch-action: none;
 
 	&:hover {
-		background: var(--background-modifier-hover);
-		color: var(--text-normal);
+		background: var(--fc-surface-hover);
+		color: var(--fc-text);
 	}
 
 	&:focus-visible {
 		@include fc-focus-ring;
-		background: var(--background-modifier-hover);
-		color: var(--text-normal);
+		background: var(--fc-surface-hover);
+		color: var(--fc-text);
 	}
 
 	&:active,

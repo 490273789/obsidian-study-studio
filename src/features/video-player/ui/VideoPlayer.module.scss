@@ -110,12 +110,12 @@
 :is(.surface, .floatingPlayer) {
 	--vp-console-bg: color-mix(in srgb, var(--fc-primary-fill) 5%, #111418);
 	--vp-console-surface: color-mix(in srgb, var(--fc-primary-fill) 7%, #171b21);
-	--vp-console-hover: rgba(255, 255, 255, 0.08);
-	--vp-console-border: rgba(255, 255, 255, 0.09);
-	--vp-console-border-strong: rgba(255, 255, 255, 0.18);
-	--vp-console-text: #f3f5f8;
-	--vp-console-muted: #9aa3b0;
-	--vp-console-track: rgba(255, 255, 255, 0.16);
+	--vp-console-hover: var(--fc-console-hover);
+	--vp-console-border: var(--fc-console-border);
+	--vp-console-border-strong: var(--fc-console-border-strong);
+	--vp-console-text: var(--fc-console-text);
+	--vp-console-muted: var(--fc-console-muted);
+	--vp-console-track: var(--fc-console-track);
 }
 
 .surface {
