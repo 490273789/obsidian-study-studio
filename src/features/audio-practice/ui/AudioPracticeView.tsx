@@ -11,8 +11,6 @@ import {
 	LoaderCircle,
 	Minus,
 	NotebookPen,
-	PanelRightClose,
-	PanelRightOpen,
 	Pause,
 	Pencil,
 	Play,
@@ -136,6 +134,7 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 	const [removalTarget, setRemovalTarget] = useState<AudioMaterial | null>(null);
 	const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
 	const libraryId = useId();
+	const libraryAnchorRef = useRef<HTMLDivElement>(null);
 	const materialActionsId = useId();
 	const playerOptionsId = useId();
 	const operation = snapshot.materialOperation;
@@ -164,6 +163,22 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 	useEffect(() => {
 		interaction.syncCueScroll(snapshot.currentCueId, practiceRef.current);
 	}, [snapshot.currentCueId, snapshot.playing, completed, interaction]);
+	useEffect(() => {
+		if (libraryCollapsed) return;
+		const handlePointerDown = (event: PointerEvent) => {
+			if (libraryAnchorRef.current?.contains(event.target as Node | null)) return;
+			setLibraryCollapsed(true);
+		};
+		const handleKeyDown = (event: KeyboardEvent) => {
+			if (event.key === "Escape") setLibraryCollapsed(true);
+		};
+		document.addEventListener("pointerdown", handlePointerDown, true);
+		document.addEventListener("keydown", handleKeyDown);
+		return () => {
+			document.removeEventListener("pointerdown", handlePointerDown, true);
+			document.removeEventListener("keydown", handleKeyDown);
+		};
+	}, [libraryCollapsed]);
 	useEffect(() => {
 		if (!playerOptionsOpen) return;
 		const handlePointerDown = (event: PointerEvent) => {
@@ -200,11 +215,7 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 
 			{/* oxlint-disable-next-line jsx-a11y/media-has-caption -- Captions are rendered by the synchronized PracticeSurface below. */}
 			<audio ref={media} preload="metadata" />
-			<div
-				className={cls("fc-page__content", styles.workspace)}
-
-				data-library-collapsed={libraryCollapsed && !!material}
-			>
+			<div className={cls("fc-page__content", styles.workspace)}>
 				<main className={styles.stage}>
 					{!material &&
 						(snapshot.loading ? (
@@ -269,19 +280,140 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 											{pendingCues > 0 && ` · ${pendingCues}`}
 										</Button>
 									)}
-									<Button
-										size="sm"
-										variant="ghost"
-										icon={libraryCollapsed ? PanelRightOpen : PanelRightClose}
-										aria-label={
-											libraryCollapsed ? t.expandLibrary : t.collapseLibrary
-										}
-										aria-expanded={!libraryCollapsed}
-										aria-controls={libraryId}
-										onClick={() => setLibraryCollapsed(!libraryCollapsed)}
-									>
-										{t.library}
-									</Button>
+									<div className={styles.libraryAnchor} ref={libraryAnchorRef}>
+										<Button
+											size="sm"
+											variant="ghost"
+											icon={ListMusic}
+											aria-label={
+												libraryCollapsed
+													? t.expandLibrary
+													: t.collapseLibrary
+											}
+											aria-expanded={!libraryCollapsed}
+											aria-controls={libraryId}
+											onClick={() => setLibraryCollapsed(!libraryCollapsed)}
+										>
+											{t.library}
+										</Button>
+										<aside
+											id={libraryId}
+											className={cls("fc-panel", styles.library)}
+											hidden={libraryCollapsed}
+											aria-label={t.library}
+										>
+											<header className={styles.libraryHeader}>
+												<h2 className={styles.libraryTitle}>
+													{t.library}
+													<span className={styles.libraryCount}>
+														{snapshot.materials.length}
+													</span>
+												</h2>
+												<div className={styles.libraryActions}>
+													<Button
+														preset="icon"
+														icon={Plus}
+														aria-label={t.add}
+														title={t.add}
+														disabled={materialBusy}
+														onClick={() => openMaterialDialog("add")}
+													/>
+												</div>
+											</header>
+											<div className={styles.materialList}>
+												{snapshot.materials.length === 0 && (
+													<p className={styles.libraryEmpty}>
+														{t.libraryEmpty}
+													</p>
+												)}
+												{snapshot.materials.map((item) => {
+													const active = item.id === material?.id;
+													const markedCount =
+														snapshot.progress[item.id]?.difficultCueIds
+															.length ?? 0;
+													return (
+														<div
+															key={item.id}
+															className={cls(
+																styles.materialRow,
+																active && styles.materialRowActive,
+															)}
+														>
+															<Button
+																variant="ghost"
+																className={styles.materialSelect}
+																disabled={materialBusy}
+																aria-current={
+																	active ? "true" : undefined
+																}
+																aria-label={
+																	markedCount > 0
+																		? `${item.title} · ${t.summaryMarks(markedCount)}`
+																		: undefined
+																}
+																onClick={() =>
+																	void runtime
+																		.selectMaterial(item.id)
+																		.then(
+																			() => {
+																				if (
+																					runtime.getSnapshot()
+																						.currentMaterialId ===
+																					item.id
+																				)
+																					setMaterialToolsOpen(
+																						false,
+																					);
+																			},
+																			() => {},
+																		)
+																}
+															>
+																<span
+																	className={styles.materialName}
+																>
+																	{item.title}
+																</span>
+																<span
+																	className={styles.materialPath}
+																>
+																	{fileName(item.audioPath)}
+																</span>
+															</Button>
+															{markedCount > 0 && (
+																<span
+																	className={styles.materialMark}
+																	aria-hidden="true"
+																	title={t.summaryMarks(
+																		markedCount,
+																	)}
+																>
+																	<Star
+																		size={11}
+																		aria-hidden="true"
+																	/>
+																	{markedCount}
+																</span>
+															)}
+															<Button
+																preset="icon"
+																size="sm"
+																icon={Trash2}
+																className={styles.materialRemove}
+																aria-label={`${t.remove}: ${item.title}`}
+																title={t.remove}
+																disabled={materialBusy}
+																onClick={() => {
+																	setRemovalTarget(item);
+																}}
+															/>
+														</div>
+													);
+												})}
+											</div>
+											<p className={styles.libraryHint}>{t.removeHint}</p>
+										</aside>
+									</div>
 									<Button
 										size="sm"
 										variant="ghost"
@@ -477,99 +609,6 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 						</p>
 					)}
 				</main>
-				<aside
-					id={libraryId}
-					className={cls("fc-panel", styles.library)}
-					aria-label={t.library}
-				>
-					<header className={styles.libraryHeader}>
-						<h2 className={styles.libraryTitle}>
-							{t.library}
-							<span className={styles.libraryCount}>{snapshot.materials.length}</span>
-						</h2>
-						<div className={styles.libraryActions}>
-							<Button
-								preset="icon"
-								icon={Plus}
-								aria-label={t.add}
-								title={t.add}
-								disabled={materialBusy}
-								onClick={() => openMaterialDialog("add")}
-							/>
-						</div>
-					</header>
-					<div className={styles.materialList}>
-						{snapshot.materials.length === 0 && (
-							<p className={styles.libraryEmpty}>{t.libraryEmpty}</p>
-						)}
-						{snapshot.materials.map((item) => {
-							const active = item.id === material?.id;
-							const markedCount =
-								snapshot.progress[item.id]?.difficultCueIds.length ?? 0;
-							return (
-								<div
-									key={item.id}
-									className={cls(
-										styles.materialRow,
-										active && styles.materialRowActive,
-									)}
-								>
-									<Button
-										variant="ghost"
-										className={styles.materialSelect}
-										disabled={materialBusy}
-										aria-current={active ? "true" : undefined}
-										aria-label={
-											markedCount > 0
-												? `${item.title} · ${t.summaryMarks(markedCount)}`
-												: undefined
-										}
-										onClick={() =>
-											void runtime.selectMaterial(item.id).then(
-												() => {
-													if (
-														runtime.getSnapshot().currentMaterialId ===
-														item.id
-													)
-														setMaterialToolsOpen(false);
-												},
-												() => {},
-											)
-										}
-									>
-										<span className={styles.materialName}>{item.title}</span>
-										<span className={styles.materialPath}>
-											{fileName(item.audioPath)}
-										</span>
-									</Button>
-									{markedCount > 0 && (
-										<span
-											className={styles.materialMark}
-											aria-hidden="true"
-											title={t.summaryMarks(markedCount)}
-										>
-											<Star size={11} aria-hidden="true" />
-											{markedCount}
-										</span>
-									)}
-									<Button
-										preset="icon"
-										size="sm"
-										icon={Trash2}
-										className={styles.materialRemove}
-										aria-label={`${t.remove}: ${item.title}`}
-										title={t.remove}
-										disabled={materialBusy}
-										onClick={() => {
-											setRemovalTarget(item);
-										}}
-									/>
-								</div>
-							);
-						})}
-					</div>
-					<p className={styles.libraryHint}>{t.removeHint}</p>
-				</aside>
 			</div>
 			{edit.open && (
 				<MaterialDialog

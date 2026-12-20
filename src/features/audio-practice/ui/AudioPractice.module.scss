@@ -20,27 +20,37 @@
 	gap: 0;
 }
 
-/* Layout: practice stage + right library rail, both filling the leaf above the docked player. */
+/* Layout: practice stage fills the leaf; the material library is a dropdown popover. */
 .workspace {
+	--page-content-width: 1100px;
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(196px, 244px);
+	grid-template-columns: minmax(0, 1fr);
 	gap: var(--fc-space-4);
 	flex: 1 1 auto;
 	min-height: 0;
 	padding: var(--fc-space-3) var(--fc-space-4) var(--fc-space-4);
 }
 
-.library:focus-within {
-	border-color: var(--fc-line);
+.libraryAnchor {
+	position: relative;
+	display: inline-flex;
 }
 
-.workspace[data-library-collapsed="true"] {
-	--page-content-width: 1100px;
-	grid-template-columns: minmax(0, 1fr);
+.library {
+	position: absolute;
+	z-index: 30;
+	inset-block-start: calc(100% + var(--fc-space-1));
+	inset-inline-end: 0;
+	display: flex;
+	flex-direction: column;
+	width: min(320px, calc(100vw - 32px));
+	max-height: min(420px, 60vh);
+	box-shadow: var(--fc-shadow-popover, 0 8px 24px rgb(0 0 0 / 0.18));
+	background: var(--fc-surface-section, var(--fc-surface));
+}
 
-	.library {
-		display: none;
-	}
+.library[hidden] {
+	display: none;
 }
 
 .libraryHeader {
@@ -1361,56 +1371,16 @@
 @mixin narrow-workspace {
 	.workspace {
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-rows: auto minmax(0, 1fr);
 		gap: var(--fc-space-2);
 		padding: var(--fc-space-2) var(--fc-space-3) var(--fc-space-3);
 	}
 
-	.library {
-		grid-row: 1;
-		max-height: 128px;
-	}
-
-	.workspace[data-library-collapsed="true"] {
-		grid-template-rows: minmax(0, 1fr);
-		.stage {
-			grid-row: 1;
-		}
-	}
-
 	.stage {
-		grid-row: 2;
+		grid-row: 1;
 	}
 
 	.libraryTitle {
 		letter-spacing: 0;
-	}
-
-	.materialList {
-		flex-direction: row;
-		overflow-x: auto;
-		overflow-y: hidden;
-		padding: var(--fc-space-1);
-	}
-
-	.materialRow {
-		flex: 0 0 auto;
-		max-width: 220px;
-	}
-
-	.materialSelect {
-		flex-direction: row;
-		align-items: baseline;
-		gap: var(--fc-space-1);
-	}
-
-	.materialRowActive .materialPath,
-	.materialRow:hover .materialPath {
-		display: none;
-	}
-
-	.libraryHint {
-		display: none;
 	}
 
 	.materialBar {
@@ -1427,10 +1397,6 @@
 @mixin phone-controls {
 	.workspace {
 		padding: var(--fc-space-2);
-	}
-
-	.library {
-		max-height: 96px;
 	}
 
 	.materialTitle {

@@ -71,7 +71,7 @@ interface ElementProps {
 	"aria-label"?: string;
 	"aria-current"?: string;
 	"aria-expanded"?: boolean;
-	"data-library-collapsed"?: boolean;
+	hidden?: boolean;
 	onClick?: () => void;
 	onCancel?: () => void;
 	onSubmit?: () => void;
@@ -292,24 +292,18 @@ describe("listening material operations view", () => {
 		h.update({ progress: { material: { ...progress, offset: 0.5 } } });
 		expect(read()).not.toBe(initial);
 	});
-	it("places the library after practice and toggles its collapsed state", () => {
+	it("shows the library as a dropdown anchored to its toggle", () => {
 		const h = harness();
-		const workspace = () =>
-			elements(h.view()).find(
-				(element) => element.props["data-library-collapsed"] !== undefined,
-			)!;
-		const children = React.Children.toArray(workspace().props.children).filter(
-			React.isValidElement,
-		);
-		expect(children.map((child) => child.type)).toEqual(["main", "aside"]);
+		const library = () => elements(h.view()).find((element) => element.type === "aside")!;
 		const toggle = (label: string) =>
 			elements(h.view()).find((element) => element.props["aria-label"] === label)!;
+		expect(library().props.hidden).toBe(true);
 		expect(toggle("Expand materials").props["aria-expanded"]).toBe(false);
 		toggle("Expand materials").props.onClick!();
-		expect(workspace().props["data-library-collapsed"]).toBe(false);
+		expect(library().props.hidden).toBe(false);
 		expect(toggle("Collapse materials").props["aria-expanded"]).toBe(true);
 		toggle("Collapse materials").props.onClick!();
-		expect(workspace().props["data-library-collapsed"]).toBe(true);
+		expect(library().props.hidden).toBe(true);
 	});
 
 	it("submits one edit, locks all views and closes only after success", async () => {
