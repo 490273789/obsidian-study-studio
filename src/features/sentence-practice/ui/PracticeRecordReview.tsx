@@ -12,6 +12,7 @@ interface PracticeRecordReviewProps {
 	readonly record: SentencePracticeRecord;
 	readonly strings: SentencePracticeStrings;
 	readonly onAnotherRound?: () => void;
+	readonly saving?: boolean;
 	readonly children?: ReactNode;
 }
 
@@ -19,6 +20,7 @@ export function PracticeRecordReview({
 	record,
 	strings,
 	onAnotherRound,
+	saving,
 	children,
 }: PracticeRecordReviewProps) {
 	const isHistory = !onAnotherRound;
@@ -93,6 +95,7 @@ export function PracticeRecordReview({
 							variant="primary"
 							size="lg"
 							icon={RotateCcw}
+							disabled={saving}
 							onClick={onAnotherRound}
 						>
 							{strings.result.anotherRound}

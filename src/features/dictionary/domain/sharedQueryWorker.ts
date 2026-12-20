@@ -5,12 +5,12 @@ import { dictionaryText } from "./messages";
 import type { CompiledPackageQueryPlan } from "./compiled-package/types";
 import type { CompiledResource } from "./compiled-resources";
 
-export interface QueryResult {
+interface QueryResult {
 	readonly definitions: readonly { definition: string; keyText: string }[];
 	readonly suggestions: readonly string[];
 }
 
-export interface OpenDictionaryWorkerSessionOptions {
+interface OpenDictionaryWorkerSessionOptions {
 	readonly dictionaryId: string;
 	readonly queryPlan: CompiledPackageQueryPlan;
 	readonly cacheBytes: number;

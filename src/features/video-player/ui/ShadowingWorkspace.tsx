@@ -20,7 +20,7 @@ export type {
 	ShadowingWorkspaceViewAction,
 };
 
-export interface ShadowingWorkspaceProps {
+interface ShadowingWorkspaceProps {
 	language: Language;
 	currentCueId: string | null;
 	duration: number | null;

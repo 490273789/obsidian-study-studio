@@ -18,7 +18,7 @@ import * as routes from "./routes";
 type ActiveReference = Extract<LifecycleReference, { kind: "active" }>;
 type ResultReference = Extract<LifecycleReference, { kind: "result" }>;
 
-export interface FlashcardConfirmation {
+interface FlashcardConfirmation {
 	readonly title: string;
 	readonly message: string;
 	readonly confirmText: string;
@@ -44,7 +44,7 @@ interface CardEditorSnapshotBase {
 	readonly error: string | null;
 }
 
-export type CardEditorSnapshot = CardEditorSnapshotBase &
+type CardEditorSnapshot = CardEditorSnapshotBase &
 	({ readonly mode: "create" } | { readonly mode: "edit"; readonly cardId: string });
 
 export interface PageIdentity {
@@ -52,15 +52,15 @@ export interface PageIdentity {
 	readonly depth: number;
 }
 
-export type PageTransitionDirection = "forward" | "backward" | "replace";
+type PageTransitionDirection = "forward" | "backward" | "replace";
 
-export interface PageTransition {
+interface PageTransition {
 	readonly key: string;
 	readonly depth: number;
 	readonly direction: PageTransitionDirection;
 }
 
-export interface FlashcardShellSnapshot {
+interface FlashcardShellSnapshot {
 	readonly view: Readonly<routes.ViewState>;
 	readonly routeDeck: Deck | null;
 	readonly busy: boolean;
@@ -69,7 +69,7 @@ export interface FlashcardShellSnapshot {
 	readonly preparing: boolean;
 }
 
-export interface FlashcardShellOptions {
+interface FlashcardShellOptions {
 	readonly lifecycle: SessionLifecycle;
 	readonly home: Pick<DeckHome, "act" | "getDeck" | "subscribe" | "getSnapshot">;
 	readonly continuity: Pick<CardIdentityContinuity, "prepareEdit" | "change">;

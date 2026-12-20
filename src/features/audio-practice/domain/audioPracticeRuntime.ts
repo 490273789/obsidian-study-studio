@@ -22,7 +22,7 @@ import {
 
 export type { AudioPracticeMaterialObserver };
 
-export interface AudioPracticeRuntimeOptions {
+interface AudioPracticeRuntimeOptions {
 	readonly repository: AudioPracticeRepository;
 	readonly files: AudioPracticeFiles;
 }

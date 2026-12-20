@@ -12,7 +12,7 @@ import {
 	isShortcutSurfaceBlocked,
 } from "./shortcutSurface";
 
-export interface TransitionShortcutCallbacks {
+interface TransitionShortcutCallbacks {
 	readonly onClose: () => void;
 	readonly onStudyComplete?: () => void;
 	readonly onStudyRated?: (rating: StudyRating) => void;

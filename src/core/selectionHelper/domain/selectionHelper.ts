@@ -9,7 +9,7 @@ import type {
 	SelectionTarget,
 } from "./types";
 
-export interface SelectionHelperOptions {
+interface SelectionHelperOptions {
 	settings(): SelectionHelperSettings;
 	actions?: readonly SelectionAction[];
 	slotAcceptors?: Readonly<Record<string, (text: string) => boolean>>;

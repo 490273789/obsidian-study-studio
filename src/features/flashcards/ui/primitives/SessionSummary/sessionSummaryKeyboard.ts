@@ -1,4 +1,4 @@
-export interface SessionSummaryKeyboardOptions {
+interface SessionSummaryKeyboardOptions {
 	readonly actions: readonly {
 		label: string;
 		onClick: () => void;

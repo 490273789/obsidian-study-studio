@@ -93,7 +93,7 @@ export const sharedTranslations = {
 		"common.explanation": "解释",
 		"common.explanationOptional": "解释（可选）",
 		"common.showAnswer": "显示答案",
-		"common.undo": "上一题",
+		"common.undo": "撤回上一评",
 		"common.loading": "加载中...",
 		"time.minute": "{count}分钟",
 		"time.hour": "{count}小时",

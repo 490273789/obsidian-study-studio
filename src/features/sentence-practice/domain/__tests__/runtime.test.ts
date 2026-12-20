@@ -227,9 +227,32 @@ describe("SentencePracticeRuntime", () => {
 			reason: "write-failed",
 		});
 
+		const result = runtime.getSnapshot().result;
+		runtime.startAnotherRound();
+		expect(runtime.getSnapshot().result).toBe(result);
 		await runtime.retrySave();
 		expect(runtime.getSnapshot().saveState).toBe("saved");
 		expect(runtime.getSnapshot().saveError).toBeNull();
+	});
+
+	it("protects a pending write and allows an explicit discard only after failure", async () => {
+		let rejectWrite!: (error: Error) => void;
+		const write = new Promise<void>((_, reject) => {
+			rejectWrite = reject;
+		});
+		const { runtime } = createHarness({ logStore: { append: () => write } });
+		await runtime.generate();
+		runtime.setAnswer(runtime.getSnapshot().activeSet!.questions[0]!.id, "Hello.");
+		const grading = runtime.submitForGrading();
+		await vi.waitFor(() => expect(runtime.getSnapshot().saveState).toBe("saving"));
+		runtime.startAnotherRound({ discardUnsaved: true });
+		expect(runtime.getSnapshot().phase).toBe("result");
+		rejectWrite(new SentencePracticeLogError("write-failed"));
+		await grading;
+		expect(runtime.getSnapshot().saveState).toBe("failed");
+		runtime.startAnotherRound({ discardUnsaved: true });
+		expect(runtime.getSnapshot().phase).toBe("setup");
+		expect(runtime.getSnapshot().result).toBeNull();
 	});
 
 	it("blocks >10 vocabulary items before calling AI, tracks fileExists, and deletes records", async () => {

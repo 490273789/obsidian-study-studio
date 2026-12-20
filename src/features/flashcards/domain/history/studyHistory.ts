@@ -91,9 +91,9 @@ export function appendStudyHistory(
 	return pruneStudyHistory(nextHistory, maxDays);
 }
 
-export type StudyHistoryRelativeDay = "today" | "yesterday" | null;
+type StudyHistoryRelativeDay = "today" | "yesterday" | null;
 
-export interface StudyHistoryDaySummary {
+interface StudyHistoryDaySummary {
 	readonly date: string;
 	readonly month: string;
 	readonly day: string;
@@ -103,7 +103,7 @@ export interface StudyHistoryDaySummary {
 	readonly totalCards: number;
 }
 
-export interface StudyHistorySummary {
+interface StudyHistorySummary {
 	readonly dayGroups: ReadonlyArray<StudyHistoryDaySummary>;
 	readonly totals: {
 		readonly duration: number;

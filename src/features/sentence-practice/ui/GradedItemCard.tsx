@@ -6,7 +6,7 @@ import type { GradedSentenceItem } from "../domain/types";
 import type { SentencePracticeStrings } from "../strings/sentencePractice";
 import styles from "./SentencePractice.module.scss";
 
-export interface GradedItemCardProps {
+interface GradedItemCardProps {
 	readonly item: GradedSentenceItem;
 	readonly strings: SentencePracticeStrings;
 }

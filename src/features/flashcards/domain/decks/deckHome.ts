@@ -141,7 +141,7 @@ export interface DeckHomeCategory {
 	readonly decks: readonly DeckHomeDeckSnapshot[];
 }
 
-export type DeckHomeError =
+type DeckHomeError =
 	| { readonly operation: "refresh"; readonly message: string }
 	| {
 			readonly operation: "reorder";

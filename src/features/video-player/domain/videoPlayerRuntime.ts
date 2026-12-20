@@ -19,7 +19,7 @@ import {
 	type CandidateVideoSource,
 } from "./videoSourceIdentity";
 
-export interface VideoPlayerRuntimeOptions {
+interface VideoPlayerRuntimeOptions {
 	readonly store: VideoPlayerDocumentStore;
 	readonly toMediaUrl: (path: string) => string;
 	readonly identityStore?: VideoSourceIdentityPort;

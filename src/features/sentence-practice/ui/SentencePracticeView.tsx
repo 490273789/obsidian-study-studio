@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, ExternalLink, History, PenLine, Settings, Trash2 } from "lucide-react";
 import { cls } from "../../../core/shared/classNames";
 import type { Language } from "../../../core/shared/types";
@@ -19,7 +19,7 @@ import { PracticeResultPanel } from "./PracticeResultPanel";
 import { PracticeSetupPanel } from "./PracticeSetupPanel";
 import styles from "./SentencePractice.module.scss";
 
-export interface SentencePracticeViewProps {
+interface SentencePracticeViewProps {
 	readonly runtime: SentencePracticeRuntime;
 	readonly language: Language;
 	readonly onOpenLogFile: () => void;
@@ -46,6 +46,9 @@ export const SentencePracticeView: React.FC<SentencePracticeViewProps> = ({
 	const snapshot = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot);
 	const t = sentencePracticeStrings(language);
 	const [confirmAbandonOpen, setConfirmAbandonOpen] = useState(false);
+	const rootRef = useRef<HTMLDivElement>(null);
+	const returnRecordId = useRef<string | null>(null);
+	const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
 	const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
 	useEffect(() => {
@@ -76,6 +79,48 @@ export const SentencePracticeView: React.FC<SentencePracticeViewProps> = ({
 			: snapshot.phase === "result" && snapshot.result
 				? "result"
 				: "workspace";
+
+	const previousPage = useRef(pageKey);
+	useEffect(() => {
+		const root = rootRef.current;
+		if (!root || previousPage.current === pageKey) return;
+		previousPage.current = pageKey;
+		const heading = root.querySelector("h1");
+		let destination: HTMLElement | null = heading;
+		if (pageKey === "answering") {
+			destination = root.querySelector("textarea") ?? heading;
+		} else if (pageKey === "workspace") {
+			const row = Array.from(
+				root.querySelectorAll<HTMLButtonElement>("[data-record-id]"),
+			).find((button) => button.dataset.recordId === returnRecordId.current);
+			destination =
+				row ?? root.querySelector<HTMLButtonElement>("[data-generate]:enabled") ?? heading;
+			returnRecordId.current = null;
+		}
+		if (destination === heading && heading) heading.tabIndex = -1;
+		destination?.focus();
+	}, [pageKey]);
+
+	const leaveResult = () => {
+		if (snapshot.saveState === "failed") setConfirmDiscardOpen(true);
+		else runtime.startAnotherRound();
+	};
+
+	const statusText =
+		snapshot.phase === "generating"
+			? t.setup.generating
+			: snapshot.phase === "grading"
+				? t.answering.grading
+				: snapshot.phase === "answering" && snapshot.activeSet
+					? t.answering.progress(
+							snapshot.answeredCount,
+							snapshot.activeSet.questions.length,
+						)
+					: snapshot.saveState === "saving"
+						? t.result.saving
+						: snapshot.saveState === "saved"
+							? t.result.savedTo(snapshot.history.path)
+							: "";
 
 	const [navTransition, setNavTransition] = useState<{
 		readonly page: ViewPageKey;
@@ -123,7 +168,8 @@ export const SentencePracticeView: React.FC<SentencePracticeViewProps> = ({
 	);
 
 	return (
-		<div className={cls("fc-page", "fc-page--fill", styles.root)}>
+		<div ref={rootRef} className={cls("fc-page", "fc-page--fill", styles.root)}>
+			<output className={styles.srOnly}>{statusText}</output>
 			{pageKey === "detail" && selectedRecord ? (
 				<FlashcardHeader
 					left={
@@ -166,7 +212,8 @@ export const SentencePracticeView: React.FC<SentencePracticeViewProps> = ({
 							variant="ghost"
 							size="sm"
 							icon={ArrowLeft}
-							onClick={() => runtime.startAnotherRound()}
+							disabled={snapshot.saveState === "saving"}
+							onClick={leaveResult}
 						>
 							{t.history.back}
 						</FlashcardButton>
@@ -179,14 +226,6 @@ export const SentencePracticeView: React.FC<SentencePracticeViewProps> = ({
 				<FlashcardHeader
 					icon={PenLine}
 					title={t.title}
-					badge={
-						pageKey === "answering" && snapshot.activeSet
-							? t.answering.progress(
-									snapshot.answeredCount,
-									snapshot.activeSet.questions.length,
-								)
-							: undefined
-					}
 					right={<div className={styles.headerRight}>{renderUtilityButtons()}</div>}
 				/>
 			)}
@@ -210,7 +249,7 @@ export const SentencePracticeView: React.FC<SentencePracticeViewProps> = ({
 					key="answering"
 					className={cls(
 						"fc-page__body",
-						styles.body,
+						styles.answerBody,
 						direction && styles.pageTransition,
 					)}
 					data-direction={direction ?? undefined}
@@ -254,7 +293,7 @@ export const SentencePracticeView: React.FC<SentencePracticeViewProps> = ({
 						strings={t}
 						formatFailure={formatFailure}
 						onRetrySave={() => void runtime.retrySave()}
-						onAnotherRound={() => runtime.startAnotherRound()}
+						onAnotherRound={leaveResult}
 						onOpenLogFile={onOpenLogFile}
 						onOpenSettings={onOpenSettings}
 					/>
@@ -292,11 +331,29 @@ export const SentencePracticeView: React.FC<SentencePracticeViewProps> = ({
 							onRefresh={() => void runtime.refreshHistory()}
 							onOpenLogFile={onOpenLogFile}
 							onChangeFilter={(filter) => runtime.setHistoryFilter(filter)}
-							onSelectRecord={(id) => runtime.openHistoryDetail(id)}
-							onRequestDelete={(id) => setPendingDeleteId(id)}
+							onSelectRecord={(id) => {
+								returnRecordId.current = id;
+								runtime.openHistoryDetail(id);
+							}}
 						/>
 					</div>
 				</div>
+			)}
+
+			{confirmDiscardOpen && (
+				<ConfirmDialog
+					kicker={t.result.pageTitle}
+					title={t.result.discardTitle}
+					message={t.result.discardMessage}
+					confirmText={t.result.discardAction}
+					cancelText={t.result.stay}
+					tone="danger"
+					onCancel={() => setConfirmDiscardOpen(false)}
+					onConfirm={() => {
+						setConfirmDiscardOpen(false);
+						runtime.startAnotherRound({ discardUnsaved: true });
+					}}
+				/>
 			)}
 
 			{confirmAbandonOpen && (

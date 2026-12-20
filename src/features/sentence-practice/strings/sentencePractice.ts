@@ -7,7 +7,7 @@ import type {
 	SentenceVerdict,
 } from "../domain/types";
 
-export interface DifficultyStrings {
+interface DifficultyStrings {
 	readonly title: string;
 	readonly badge: string;
 	readonly description: string;
@@ -73,12 +73,14 @@ const zh = {
 		clearWords: "清空词汇",
 		hideTargetWords: "作答时隐藏目标词提示（盲练）",
 		generate: "生成题目",
+		generateCount: (count: number) => `生成 ${count} 道中译英题`,
 		generating: "正在由 AI 生成中文造句题…",
 		cancelGenerate: "取消生成",
 		openAiSettings: "前往 AI 引擎设置",
 	},
 	answering: {
 		progress: (answered: number, total: number) => `已作答 ${answered} / ${total}`,
+		jumpUnanswered: "跳到未答题",
 		abandon: "放弃本次",
 		hideTargetWords: "隐藏目标词",
 		targetWordBadge: (word: string) => `目标词：${word}`,
@@ -107,6 +109,10 @@ const zh = {
 		saveFailed: "自动保存到记录文档失败，本次批改结果仍已保留。",
 		retrySave: "重试保存",
 		changePath: "修改记录路径",
+		discardTitle: "放弃未保存的批改结果？",
+		discardMessage: "这组批改尚未写入记录文档。你可以留下重试保存，或放弃这组结果。",
+		discardAction: "放弃结果",
+		stay: "留下重试",
 		yourAnswer: "我的作答",
 		unansweredText: "（未作答）",
 		feedback: "逐点点评",
@@ -248,12 +254,15 @@ const en: typeof zh = {
 		clearWords: "Clear words",
 		hideTargetWords: "Hide target words while answering",
 		generate: "Generate prompts",
+		generateCount: (count: number) =>
+			`Generate ${count} Chinese-to-English ${count === 1 ? "prompt" : "prompts"}`,
 		generating: "Generating Chinese sentence prompts…",
 		cancelGenerate: "Cancel",
 		openAiSettings: "Open AI engine settings",
 	},
 	answering: {
 		progress: (answered: number, total: number) => `Answered ${answered} / ${total}`,
+		jumpUnanswered: "Go to unanswered",
 		abandon: "Abandon",
 		hideTargetWords: "Hide target words",
 		targetWordBadge: (word: string) => `Target: ${word}`,
@@ -283,6 +292,11 @@ const en: typeof zh = {
 		saveFailed: "Failed to save to Markdown log; your graded results remain visible.",
 		retrySave: "Retry save",
 		changePath: "Change log path",
+		discardTitle: "Discard unsaved feedback?",
+		discardMessage:
+			"This round has not been saved to your log. Stay to retry saving, or discard this result.",
+		discardAction: "Discard result",
+		stay: "Stay here",
 		yourAnswer: "Your answer",
 		unansweredText: "(Unanswered)",
 		feedback: "Feedback",

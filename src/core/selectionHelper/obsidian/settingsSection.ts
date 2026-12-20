@@ -12,7 +12,7 @@ export const SELECTION_HELPER_SECTION_ID = "selectionPopup";
 
 type SelectionHelperWorkbenchHost = WorkbenchHost<"selectionHelper">;
 
-export interface SelectionHelperSettingsSectionDeps {
+interface SelectionHelperSettingsSectionDeps {
 	readonly host: SelectionHelperWorkbenchHost;
 	readonly slots?: Readonly<Record<string, SelectionSlotDefinition>>;
 	readonly getWebStatus: () => "mobile" | WebviewSelectionStatus;

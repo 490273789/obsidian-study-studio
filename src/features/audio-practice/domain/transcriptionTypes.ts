@@ -42,7 +42,7 @@ export interface GenerationDraftStore {
 }
 
 /** Size and modification time of an audio source, read through a vault adapter. */
-export interface AudioSourceStat {
+interface AudioSourceStat {
 	readonly size: number;
 	readonly mtime: number;
 }

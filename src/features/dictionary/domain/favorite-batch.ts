@@ -18,7 +18,7 @@ import type { DictionarySettingsStore, FavoriteCategory } from "./types";
 
 export { FavoriteBatchError, type FavoriteBatchErrorReason };
 
-export interface FavoriteBatchLine {
+interface FavoriteBatchLine {
 	readonly line: number;
 	readonly word: string;
 	readonly key: string;
@@ -45,7 +45,7 @@ export function parseFavoriteBatchLines(content: string): FavoriteBatchLine[] {
 	return lines;
 }
 
-export type FavoriteBatchStatus =
+type FavoriteBatchStatus =
 	| "idle"
 	| "running"
 	| "stopping"
@@ -71,7 +71,7 @@ function batchFailureReason(error: unknown): FavoriteBatchReason {
 	return "target-failed";
 }
 
-export interface FavoriteBatchFailure {
+interface FavoriteBatchFailure {
 	readonly line: number;
 	readonly word: string;
 	readonly reason: FavoriteBatchReason;
@@ -90,7 +90,7 @@ export interface FavoriteBatchSnapshot {
 	readonly failures: readonly FavoriteBatchFailure[];
 }
 
-export interface FavoriteBatchOptions {
+interface FavoriteBatchOptions {
 	readonly categories: FavoriteCategoryManager;
 	readonly settings: DictionarySettingsStore;
 	readonly store: Pick<

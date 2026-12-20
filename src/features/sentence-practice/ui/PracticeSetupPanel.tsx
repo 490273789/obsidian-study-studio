@@ -1,7 +1,8 @@
 import React from "react";
-import { AlertCircle, LoaderCircle, Minus, Plus, Sparkles, X } from "lucide-react";
+import { AlertCircle, LoaderCircle, Sparkles, X } from "lucide-react";
 import { cls } from "../../../core/shared/classNames";
 import { FlashcardButton } from "../../../core/ui/primitives/Button";
+import { FlashcardSelect } from "../../../core/ui/primitives/Select";
 import { FlashcardCheckbox } from "../../../core/ui/primitives/Checkbox";
 import { FlashcardInput, FlashcardTextarea } from "../../../core/ui/primitives/Input";
 import type {
@@ -14,13 +15,14 @@ import {
 	MAX_QUESTION_COUNT,
 	MAX_TARGET_WORDS,
 	MIN_QUESTION_COUNT,
+	type SentenceDifficulty,
 	type SentencePracticeFailure,
 } from "../domain/types";
 import type { SentencePracticeStrings } from "../strings/sentencePractice";
 import { AiErrorBanner } from "./AiErrorBanner";
 import styles from "./SentencePractice.module.scss";
 
-export interface PracticeSetupPanelProps {
+interface PracticeSetupPanelProps {
 	readonly config: SentencePracticeDraftConfig;
 	readonly phase: SentencePracticePhase;
 	readonly error: SentencePracticeFailure | null;
@@ -90,9 +92,14 @@ export const PracticeSetupPanel: React.FC<PracticeSetupPanelProps> = ({
 				icon={Sparkles}
 				disabled={!canGenerate}
 				onClick={onGenerate}
+				data-generate
 				className={styles.generateBtn}
 			>
-				{strings.setup.generate}
+				{config.mode === "free" || parsedCount > 0
+					? strings.setup.generateCount(
+							config.mode === "free" ? config.questionCount : parsedCount,
+						)
+					: strings.setup.generate}
 			</FlashcardButton>
 		);
 
@@ -123,59 +130,7 @@ export const PracticeSetupPanel: React.FC<PracticeSetupPanelProps> = ({
 						</button>
 					</div>
 
-					{config.mode === "free" ? (
-						<div
-							className={styles.countControl}
-							aria-label={strings.setup.questionCountLabel}
-						>
-							<span className={styles.countLabel}>
-								{strings.setup.questionCountShort}
-							</span>
-							<div className={styles.stepperRow}>
-								<FlashcardButton
-									preset="icon"
-									size="sm"
-									icon={Minus}
-									disabled={
-										isGenerating || config.questionCount <= MIN_QUESTION_COUNT
-									}
-									onClick={() =>
-										onUpdateConfig({ questionCount: config.questionCount - 1 })
-									}
-									aria-label="-"
-								/>
-								<span className={styles.stepperValue}>{config.questionCount}</span>
-								<FlashcardButton
-									preset="icon"
-									size="sm"
-									icon={Plus}
-									disabled={
-										isGenerating || config.questionCount >= MAX_QUESTION_COUNT
-									}
-									onClick={() =>
-										onUpdateConfig({ questionCount: config.questionCount + 1 })
-									}
-									aria-label="+"
-								/>
-								<div className={styles.quickCounts}>
-									{[3, 5, 8, 10].map((preset) => (
-										<button
-											key={preset}
-											type="button"
-											disabled={isGenerating}
-											className={styles.quickCountChip}
-											data-active={config.questionCount === preset}
-											onClick={() =>
-												onUpdateConfig({ questionCount: preset })
-											}
-										>
-											{preset}
-										</button>
-									))}
-								</div>
-							</div>
-						</div>
-					) : (
+					{config.mode === "words" && (
 						<div className={styles.fieldHeaderMeta}>
 							<span
 								className={styles.wordCounter}
@@ -197,36 +152,47 @@ export const PracticeSetupPanel: React.FC<PracticeSetupPanelProps> = ({
 					)}
 				</div>
 
-				<div className={styles.fieldGroup}>
-					<div className={styles.fieldHeaderRow}>
-						<span className={styles.fieldLabel}>{strings.setup.difficultyHeading}</span>
-						<span className={styles.fieldMetaHint}>{strings.setup.difficultyHint}</span>
-					</div>
-					<div
-						className={styles.difficultyGrid}
-						aria-label={strings.setup.difficultyLabel}
-					>
-						{DIFFICULTY_LEVEL_VALUES.map((level) => {
-							const copy = strings.difficulties[level];
-							const active = config.difficulty === level;
-							return (
-								<button
-									key={level}
-									type="button"
-									aria-pressed={active}
-									disabled={isGenerating}
-									className={styles.difficultyCard}
-									data-active={active}
-									onClick={() => onUpdateConfig({ difficulty: level })}
-								>
-									<span className={styles.difficultyTitle}>{copy.title}</span>
-									<span className={styles.difficultyDesc}>
-										{copy.description}
-									</span>
-								</button>
-							);
-						})}
-					</div>
+				<div className={styles.setupOptions}>
+					<label className={styles.setupOption}>
+						<span>{strings.setup.difficultyHeading}</span>
+						<FlashcardSelect
+							disabled={isGenerating}
+							value={config.difficulty}
+							onChange={(event) =>
+								onUpdateConfig({
+									difficulty: Number(event.target.value) as SentenceDifficulty,
+								})
+							}
+						>
+							{DIFFICULTY_LEVEL_VALUES.map((level) => (
+								<option key={level} value={level}>
+									{strings.difficulties[level].title} ·{" "}
+									{strings.difficulties[level].description}
+								</option>
+							))}
+						</FlashcardSelect>
+					</label>
+					{config.mode === "free" && (
+						<label className={styles.setupOption}>
+							<span>{strings.setup.questionCountShort}</span>
+							<FlashcardSelect
+								disabled={isGenerating}
+								value={config.questionCount}
+								onChange={(event) =>
+									onUpdateConfig({ questionCount: Number(event.target.value) })
+								}
+							>
+								{Array.from(
+									{ length: MAX_QUESTION_COUNT - MIN_QUESTION_COUNT + 1 },
+									(_, index) => index + MIN_QUESTION_COUNT,
+								).map((count) => (
+									<option key={count} value={count}>
+										{count}
+									</option>
+								))}
+							</FlashcardSelect>
+						</label>
+					)}
 				</div>
 
 				{config.mode === "free" ? (
@@ -234,18 +200,16 @@ export const PracticeSetupPanel: React.FC<PracticeSetupPanelProps> = ({
 						<label className={styles.fieldLabel} htmlFor="sp-topic-input">
 							{strings.setup.topicLabel}
 						</label>
-						<div className={styles.topicActionRow}>
-							<FlashcardInput
-								id="sp-topic-input"
-								fullWidth
-								disabled={isGenerating}
-								value={config.topic}
-								placeholder={strings.setup.topicPlaceholder}
-								onChange={(e) => onUpdateConfig({ topic: e.target.value })}
-								onKeyDown={handleTopicKeyDown}
-							/>
-							{renderGenerateControl()}
-						</div>
+
+						<FlashcardInput
+							id="sp-topic-input"
+							fullWidth
+							disabled={isGenerating}
+							value={config.topic}
+							placeholder={strings.setup.topicPlaceholder}
+							onChange={(e) => onUpdateConfig({ topic: e.target.value })}
+							onKeyDown={handleTopicKeyDown}
+						/>
 					</div>
 				) : (
 					<div className={styles.fieldGroup}>
@@ -283,19 +247,15 @@ export const PracticeSetupPanel: React.FC<PracticeSetupPanelProps> = ({
 							</div>
 						)}
 
-						<div className={styles.wordsActionRow}>
-							<FlashcardCheckbox
-								checked={config.hideTargetWords}
-								disabled={isGenerating}
-								label={strings.setup.hideTargetWords}
-								onChange={(e) =>
-									onUpdateConfig({ hideTargetWords: e.target.checked })
-								}
-							/>
-							{renderGenerateControl()}
-						</div>
+						<FlashcardCheckbox
+							checked={config.hideTargetWords}
+							disabled={isGenerating}
+							label={strings.setup.hideTargetWords}
+							onChange={(e) => onUpdateConfig({ hideTargetWords: e.target.checked })}
+						/>
 					</div>
 				)}
+				<div className={styles.generateRow}>{renderGenerateControl()}</div>
 			</div>
 
 			{error && (

@@ -1,4 +1,4 @@
-export interface FloatingMenuRect {
+interface FloatingMenuRect {
 	top: number;
 	bottom: number;
 	left: number;
@@ -7,12 +7,12 @@ export interface FloatingMenuRect {
 	height: number;
 }
 
-export interface FloatingMenuSize {
+interface FloatingMenuSize {
 	width: number;
 	height: number;
 }
 
-export interface FloatingMenuPositionInput {
+interface FloatingMenuPositionInput {
 	anchor: FloatingMenuRect;
 	menu: FloatingMenuSize;
 	viewport: FloatingMenuSize;
@@ -21,7 +21,7 @@ export interface FloatingMenuPositionInput {
 	dir?: "ltr" | "rtl";
 }
 
-export interface FloatingMenuPosition {
+interface FloatingMenuPosition {
 	top: number;
 	left: number;
 	side: "top" | "bottom";

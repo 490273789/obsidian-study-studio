@@ -19,7 +19,7 @@ const END_EPSILON_SECONDS = 0.25;
  */
 export const CUE_ROW_ATTRIBUTE = "data-cue-row";
 
-export function blocksPracticeShortcut(target: Element | null): boolean {
+function blocksPracticeShortcut(target: Element | null): boolean {
 	if (!target?.closest) return false;
 	if (target.closest(EDITABLE_SELECTOR)) return true;
 	const control = target.closest(CONTROL_SELECTOR);
@@ -67,7 +67,7 @@ export type PracticeViewInteractionRuntime = Pick<
 	| "setDifficultOnly"
 >;
 
-export interface PracticeViewInteractionOptions {
+interface PracticeViewInteractionOptions {
 	readonly runtime: PracticeViewInteractionRuntime;
 	readonly getContainer?: () => HTMLElement | null;
 	readonly containerRef?: { readonly current: HTMLElement | null };

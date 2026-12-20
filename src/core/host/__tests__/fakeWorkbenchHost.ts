@@ -15,7 +15,7 @@ import type {
 	WorkbenchSettingsSection,
 } from "../workbench";
 
-export interface FakeWorkbenchHost<TOwner extends FeatureSettingsOwner> {
+interface FakeWorkbenchHost<TOwner extends FeatureSettingsOwner> {
 	host: WorkbenchHost<TOwner>;
 	views: Map<string, unknown>;
 	sections: Map<string, WorkbenchSettingsSection>;

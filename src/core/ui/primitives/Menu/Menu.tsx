@@ -35,6 +35,7 @@ export interface MenuProps {
 	menuClassName?: string;
 	align?: "start" | "end";
 	open?: boolean;
+	disabled?: boolean;
 	presentation?: "dropdown" | "floating" | "inline";
 	onOpenChange?: (open: boolean) => void;
 	stopPropagation?: boolean;
@@ -56,12 +57,13 @@ export const Menu: React.FC<MenuProps> = ({
 	menuClassName = "",
 	align = "end",
 	open,
+	disabled = false,
 	presentation = "dropdown",
 	onOpenChange,
 	stopPropagation = true,
 }) => {
 	const [localOpen, setLocalOpen] = useState(false);
-	const isOpen = open ?? localOpen;
+	const isOpen = !disabled && (open ?? localOpen);
 	const floating = presentation === "floating";
 	const inline = presentation === "inline" && isOpen;
 	const openStateIsLocal = open === undefined;
@@ -345,6 +347,7 @@ export const Menu: React.FC<MenuProps> = ({
 					}
 				}}
 				active={isOpen}
+				disabled={disabled}
 				title={
 					hasTextTrigger && activeTriggerTitle === triggerLabel
 						? undefined

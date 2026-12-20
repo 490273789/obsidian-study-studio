@@ -5,7 +5,7 @@ import type { SentencePracticeFailure } from "../domain/types";
 import { isAiConfigFailure } from "../strings/sentencePractice";
 import styles from "./SentencePractice.module.scss";
 
-export interface AiErrorBannerProps {
+interface AiErrorBannerProps {
 	readonly error: SentencePracticeFailure;
 	readonly message: string;
 	readonly openAiSettingsLabel: string;

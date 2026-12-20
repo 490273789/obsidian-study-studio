@@ -10,14 +10,14 @@ import { normalizeTranslationSettings, renderTranslationPrompt } from "./configu
 import type { TranslationOutput, TranslationSettings } from "./types";
 import { translateYoudao } from "./youdao";
 
-export interface TranslationExecutionDependencies {
+interface TranslationExecutionDependencies {
 	readonly ai: Pick<AiService, "getSnapshot" | "generate">;
 	readSettings(): TranslationSettings;
 	readonly net: Pick<OutboundPort, "request" | "readSecret">;
 	readonly defaultDirection?: TranslationSettings["direction"];
 }
 
-export interface TranslationExecutionOptions {
+interface TranslationExecutionOptions {
 	readonly profileId?: string;
 	readonly direction?: TranslationSettings["direction"];
 	readonly expectedSignature?: string;

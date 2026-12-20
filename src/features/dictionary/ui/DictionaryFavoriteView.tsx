@@ -9,7 +9,7 @@ import { FlashcardSelect } from "../../../core/ui/primitives/Select";
 import { cls } from "../../../core/shared/classNames";
 import styles from "./Dictionary.module.scss";
 
-export interface DictionaryFavoriteViewProps {
+interface DictionaryFavoriteViewProps {
 	session?: DictionaryFavoriteSession;
 	controller?: DictionaryFavoriteSession;
 	language: Language;

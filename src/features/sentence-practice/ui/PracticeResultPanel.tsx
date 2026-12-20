@@ -7,7 +7,7 @@ import type { SentencePracticeStrings } from "../strings/sentencePractice";
 import { PracticeRecordReview } from "./PracticeRecordReview";
 import styles from "./SentencePractice.module.scss";
 
-export interface PracticeResultPanelProps {
+interface PracticeResultPanelProps {
 	readonly record: SentencePracticeRecord;
 	readonly logFilePath: string;
 	readonly saveState: SentencePracticeSaveState;
@@ -33,7 +33,12 @@ export const PracticeResultPanel: React.FC<PracticeResultPanelProps> = ({
 	onOpenSettings,
 }) => {
 	return (
-		<PracticeRecordReview record={record} strings={strings} onAnotherRound={onAnotherRound}>
+		<PracticeRecordReview
+			record={record}
+			strings={strings}
+			onAnotherRound={onAnotherRound}
+			saving={saveState === "saving"}
+		>
 			{saveState === "saving" && (
 				<div className={styles.saveNotice}>
 					<LoaderCircle size={15} className={styles.spin} aria-hidden="true" />

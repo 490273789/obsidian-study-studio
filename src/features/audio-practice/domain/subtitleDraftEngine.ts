@@ -131,12 +131,12 @@ export type SubtitleDraftAction =
 	| { readonly type: "remove-cue"; readonly id: string }
 	| { readonly type: "confirm-all-cues" };
 
-export interface SubtitleDraftCue extends DraftCue {
+interface SubtitleDraftCue extends DraftCue {
 	/** Precomputed word-level timestamp alignment and readiness. */
 	readonly highlightable: boolean;
 }
 
-export type SubtitleDraftStatus =
+type SubtitleDraftStatus =
 	| "idle"
 	| "preparing"
 	| "transcribing"
@@ -166,7 +166,7 @@ export interface SubtitleDraftSnapshot {
 	readonly hasReviewWordTimings: boolean;
 }
 
-export type SubtitleDraftCommitHandler = (
+type SubtitleDraftCommitHandler = (
 	materialId: string,
 	cues: readonly SubtitleCue[],
 	wordTimings: ReadonlyMap<string, readonly TimedTextWord[]>,
@@ -177,7 +177,7 @@ export type SubtitleTranscriptionEngine = Pick<
 	"getSignature" | "transcribe"
 >;
 
-export interface SubtitleDraftEngineOptions {
+interface SubtitleDraftEngineOptions {
 	readonly prepare: PrepareAudio;
 	readonly transcription: SubtitleTranscriptionEngine;
 	readonly drafts?: GenerationDraftStore;

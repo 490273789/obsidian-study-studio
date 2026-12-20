@@ -43,9 +43,6 @@ export class MediaFailureError<T extends { readonly kind: string } = MediaFailur
 export function mediaFailure(failure: MediaFailure): MediaFailureError {
 	return new MediaFailureError(failure);
 }
-export function toMediaFailure(error: unknown): MediaFailure {
-	return error instanceof MediaFailureError ? error.failure : { kind: "unknown" };
-}
 
 /**
  * Maps a transport failure into the shared media failure vocabulary.

@@ -25,7 +25,7 @@ Read this guide before changing study, practice, spelling, challenge, FSRS sched
 
 `src/features/flashcards/domain/sessions/scheduler.ts` and `src/features/flashcards/domain/sessions/studySessionEngine.ts` own study semantics:
 
-- Ratings 1–4 map to FSRS Again, Hard, Good, Easy; rating 5 is the custom “熟练” path (`ratings.trash`, `scheduler.rateAsGarbage`) scheduling 21 days later. Keep labels, intervals, and shortcuts aligned.
+- Ratings 1–5 currently use fixed review intervals in `FIXED_INTERVAL_DAYS` (`0 / 1 / 3 / 12 / 36` days: Again / Hard / Good / Easy / Effortless). Rating 1 (`不会`) re-queues the card in `repeatQueue` for the end of the session; ratings 1–4 are presented as the primary 4-button memory rating grid, while rating 5 (`轻松` / `Effortless`, internal legacy identifiers `ratings.trash`, `scheduler.rateAsGarbage`) is presented as a separate lightweight secondary action scheduling 36 days later. Keep labels, intervals, and shortcuts (`1–4`, `Space` = 3, `5` = 36 days) aligned.
 - Undo restores the affected card's scheduling state prior to its last answer event (never queue-only navigation). Preserve `ts-fsrs` serialized field/due-date integrity.
 
 ## Practice, spelling, and challenge

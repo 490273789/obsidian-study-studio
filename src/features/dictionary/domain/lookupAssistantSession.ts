@@ -53,7 +53,7 @@ export interface LookupAssistantSnapshot {
 	readonly activeSource: DictionarySourceState | null;
 }
 
-export interface LookupAssistantSessionDeps {
+interface LookupAssistantSessionDeps {
 	readonly initialWord: string;
 	readonly availableSources: readonly { readonly id: string }[];
 	readonly selectedDictionaries?: readonly string[];

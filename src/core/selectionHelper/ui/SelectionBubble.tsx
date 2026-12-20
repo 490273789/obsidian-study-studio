@@ -13,7 +13,7 @@ export interface SelectionBubbleActionItem {
 	onTrigger: () => void;
 }
 
-export interface SelectionBubbleProps {
+interface SelectionBubbleProps {
 	actions: readonly SelectionBubbleActionItem[];
 	strings: SelectionHelperStrings;
 	onClose: () => void;

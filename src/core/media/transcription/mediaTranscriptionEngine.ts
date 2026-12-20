@@ -52,7 +52,7 @@ const PROVIDER_CODECS: {
 	},
 };
 
-export interface MediaTranscriptionEngineDeps {
+interface MediaTranscriptionEngineDeps {
 	/** The committed AI engine registry; ASR engines are selected from it. */
 	readonly readRegistry: () => AiSettings;
 	/** The use-site selection; an empty id means the default ASR engine. */
@@ -60,7 +60,7 @@ export interface MediaTranscriptionEngineDeps {
 	readonly outbound: Pick<OutboundPort, "request" | "readSecret">;
 }
 
-export interface TranscribeMediaInput {
+interface TranscribeMediaInput {
 	readonly audio: ArrayBuffer | AudioChunk;
 	/** Explicit ASR engine override; omitted uses this engine instance's selection. */
 	readonly engineId?: string;
@@ -68,7 +68,7 @@ export interface TranscribeMediaInput {
 	readonly signal?: AbortSignal;
 }
 
-export interface MediaTranscriptionResult {
+interface MediaTranscriptionResult {
 	readonly cues: readonly DraftCue[];
 	readonly words: readonly TimedWord[];
 	readonly duration: number;

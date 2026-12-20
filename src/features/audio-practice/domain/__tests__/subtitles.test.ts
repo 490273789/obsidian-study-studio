@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { MediaFailureError, toMediaFailure } from "../../../../core/media/failures";
+import { MediaFailureError } from "../../../../core/media/failures";
 import { parseSubtitles, serializeSrt, validateCues } from "../../../../core/media/subtitles";
 import { AudioFailureError, type AudioFailure } from "../failures";
 
@@ -21,12 +21,15 @@ describe("audio subtitles", () => {
 		} catch (error) {
 			expect(error).toBeInstanceOf(MediaFailureError);
 			expect(error).toBeInstanceOf(AudioFailureError);
-			expect(toMediaFailure(error)).toEqual({ kind: "subtitle-parse", reason: "empty" });
+			expect((error as MediaFailureError).failure).toEqual({
+				kind: "subtitle-parse",
+				reason: "empty",
+			});
 			expect(
 				failureOf(() => {
 					throw error;
 				}),
-			).toEqual(toMediaFailure(error));
+			).toEqual((error as MediaFailureError).failure);
 		}
 	});
 	it("refuses blank lines that cannot survive SRT roundtrip without losing text", () => {

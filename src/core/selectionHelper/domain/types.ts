@@ -57,7 +57,7 @@ export interface SelectionActionContext {
 	readonly y: number;
 }
 
-export interface SelectionActionBase {
+interface SelectionActionBase {
 	readonly id: string;
 	readonly label: (language: Language) => string;
 	readonly icon?: React.ReactNode;
@@ -87,7 +87,7 @@ export interface SelectionSlotProps {
 	readonly onHeaderPointerDown?: React.PointerEventHandler<HTMLElement>;
 }
 
-export type SelectionSlotRenderer = (props: SelectionSlotProps) => React.ReactNode;
+type SelectionSlotRenderer = (props: SelectionSlotProps) => React.ReactNode;
 
 export interface SelectionSlotSettingsContext {
 	readonly language: Language;

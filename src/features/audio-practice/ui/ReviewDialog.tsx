@@ -19,7 +19,7 @@ export function timeLabel(seconds: number): string {
 	return `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(1).padStart(4, "0")}`;
 }
 
-export interface DraftReviewBodyProps {
+interface DraftReviewBodyProps {
 	readonly draft: SubtitleDraftSnapshot;
 	readonly material: AudioMaterial;
 	readonly engine: Pick<SubtitleDraftEngine, "act">;
@@ -254,7 +254,7 @@ export function DraftReviewBody(props: DraftReviewBodyProps): React.ReactNode {
 	);
 }
 
-export interface ReviewDialogProps {
+interface ReviewDialogProps {
 	readonly draft: SubtitleDraftSnapshot;
 	readonly material: AudioMaterial;
 	readonly engine: Pick<SubtitleDraftEngine, "act" | "commitForMaterial">;

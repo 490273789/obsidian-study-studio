@@ -21,7 +21,7 @@ const FFMPEG_PATH_KEY = "study-studio.shadowing.ffmpeg-path.v1";
 
 export type { VideoShadowingCue, VideoShadowingServices, VideoShadowingSignatureOptions };
 
-export interface VideoShadowingDesktopAdapterOptions {
+interface VideoShadowingDesktopAdapterOptions {
 	readonly app: App;
 	readonly readSettings: () => VideoPlayerSettings;
 	readonly runtime: VideoPlayerRuntime;

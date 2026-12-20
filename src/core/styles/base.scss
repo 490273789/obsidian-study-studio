@@ -92,6 +92,7 @@
 	--fc-amber: #875600;
 	--fc-red: #b33645;
 	--fc-orange: #a04e10;
+	--fc-rating-mastered: #5e43b8;
 	--fc-danger: var(--fc-red);
 	--fc-lime-rgb: 86, 197, 123;
 	--fc-red-rgb: 238, 115, 119;
@@ -108,6 +109,7 @@
 		--fc-amber: #ffda86;
 		--fc-red: #ff9999;
 		--fc-orange: #ffc074;
+		--fc-rating-mastered: #c4b5fd;
 		--fc-lime-rgb: 137, 222, 158;
 		--fc-red-rgb: 255, 153, 153;
 		--fc-orange-rgb: 255, 192, 116;
@@ -337,6 +339,10 @@ body[data-ss-glass="on"] .mod-flashcard {
 	padding: 0 0 var(--fc-space-4);
 	border-radius: 0;
 	scrollbar-gutter: auto;
+
+	&:has(.flashcard-study) {
+		padding-bottom: 0;
+	}
 }
 
 .flashcard-root > * {

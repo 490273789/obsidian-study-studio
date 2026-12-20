@@ -12,18 +12,18 @@ import type { SessionWriteSet } from "./sessionCommitFormat";
 
 export const LEARNING_PLACEHOLDER_DECK_ID = "__markdown-rebuild__";
 
-export interface CardIndexLocation {
+interface CardIndexLocation {
 	readonly deckId: string;
 	readonly cardIndex: number;
 }
 
-export interface DeckDueTimeChange {
+interface DeckDueTimeChange {
 	readonly deckId: string;
 	readonly previous: Card;
 	readonly next: Card;
 }
 
-export interface DeckSourceIndexOptions {
+interface DeckSourceIndexOptions {
 	readonly deckIndexCache?: DeckIndexCacheStore<SerializedDeck> | null;
 }
 

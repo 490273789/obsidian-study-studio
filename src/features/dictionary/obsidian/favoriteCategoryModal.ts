@@ -4,7 +4,7 @@ import type { FavoriteCategory } from "../domain/types";
 import type { DictionaryStrings } from "../strings/dictionary";
 import { PathInputSuggest } from "./pathInputSuggest";
 
-export interface DictionaryFavoriteCategoryOperator {
+interface DictionaryFavoriteCategoryOperator {
 	readonly categories?: readonly FavoriteCategory[];
 	pathSuggestions(query: string): string[];
 	create(rawName: string, rawPath: string, select: boolean): Promise<FavoriteCategory>;

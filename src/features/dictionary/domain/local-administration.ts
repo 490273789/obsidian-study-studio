@@ -77,7 +77,7 @@ interface LocalDictionaryAdministrationFailure {
 	readonly recovery: "complete" | "incomplete";
 }
 
-export interface LocalDictionaryImportProgress {
+interface LocalDictionaryImportProgress {
 	readonly completedBytes: number;
 	readonly fileName: string;
 	readonly phase: CompiledPackageProgressPhase;

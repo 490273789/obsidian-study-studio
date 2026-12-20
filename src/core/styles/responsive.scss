@@ -61,11 +61,11 @@
 }
 
 @media (pointer: coarse) and (max-width: #{breakpoints.$tablet}) {
-	.flashcard-root {
+	.flashcard-root:not(:has(.flashcard-study)) {
 		padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--fc-mobile-bottom-padding));
 	}
 }
 
-:is(.is-mobile, .is-phone) .flashcard-root {
+:is(.is-mobile, .is-phone) .flashcard-root:not(:has(.flashcard-study)) {
 	padding-bottom: calc(env(safe-area-inset-bottom, 0px) + var(--fc-mobile-bottom-padding));
 }

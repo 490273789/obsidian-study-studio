@@ -8,8 +8,8 @@ const QUICK_QUESTION_COUNTS = [20, 50, 100] as const;
 const QUICK_SPELLING_COUNTS = [10, 20, 50] as const;
 
 export type PracticeKind = "flip" | "spelling";
-export type PracticeSelectionMode = "random" | "range";
-export type SpellingSelectionMode = "smart" | "range";
+type PracticeSelectionMode = "random" | "range";
+type SpellingSelectionMode = "smart" | "range";
 
 export interface PracticePreferenceStore {
 	getPreference(deckId: string): PracticeKind | null;
@@ -36,23 +36,21 @@ function estimateMinutes(count: number, isSpelling: boolean): number {
 	return Math.max(1, Math.round((count * secondsPerCard) / 60));
 }
 
-export interface PracticeSetupSource {
+interface PracticeSetupSource {
 	deck: Deck;
 	plan: PracticeSetupPlan;
 	spellingPlan?: SpellingSetupPlan | null;
 	spellingSnapshot?: DeckSpellingSnapshot;
 }
 
-export interface PracticeSetupOptions extends PracticeSetupSource {
+interface PracticeSetupOptions extends PracticeSetupSource {
 	defaultDirection?: CardDirection;
 	initialDirection?: CardDirection;
 	initialKind?: PracticeKind;
 	preferenceStore?: PracticePreferenceStore;
 }
 
-export type SpellingUnavailableReason =
-	| { kind: "disabled" }
-	| { kind: "not-ready"; issueCount: number };
+type SpellingUnavailableReason = { kind: "disabled" } | { kind: "not-ready"; issueCount: number };
 
 export type PracticeCountValidationError = "empty" | "out-of-range";
 export type PracticeRangeValidationError = "empty" | "out-of-range" | "inverted";
@@ -69,7 +67,7 @@ export interface PracticeQuickCountOption {
 	readonly minutes: number;
 }
 
-export type PracticeSetupAction =
+type PracticeSetupAction =
 	| { type: "set-kind"; kind: PracticeKind }
 	| { type: "set-direction"; direction: CardDirection }
 	| { type: "set-selection-mode"; mode: PracticeSelectionMode | SpellingSelectionMode }
@@ -80,7 +78,7 @@ export type PracticeSetupAction =
 	| { type: "edit-range-end"; value: string }
 	| { type: "commit-range" };
 
-export interface PracticeSetupSnapshot {
+interface PracticeSetupSnapshot {
 	readonly deck: Deck;
 	readonly practiceKind: PracticeKind;
 	readonly showModeSelector: boolean;

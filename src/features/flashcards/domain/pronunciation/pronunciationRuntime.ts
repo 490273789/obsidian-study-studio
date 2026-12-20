@@ -13,7 +13,7 @@ interface ActivePlayback {
 	cancel(): void;
 }
 
-export interface PronunciationRuntimeDependencies {
+interface PronunciationRuntimeDependencies {
 	speechSynthesis?: SpeechSynthesis | null;
 	createUtterance?: ((text: string) => SpeechSynthesisUtterance) | null;
 	voiceLoadTimeoutMs?: number;

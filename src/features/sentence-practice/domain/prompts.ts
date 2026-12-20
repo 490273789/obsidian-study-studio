@@ -22,7 +22,7 @@ function stripCodeFence(text: string): string {
 }
 
 /** Parses a JSON object returned by an LLM, stripping a single optional code fence. */
-export function extractJsonObject(rawText: string): Record<string, unknown> {
+function extractJsonObject(rawText: string): Record<string, unknown> {
 	if (rawText.length > MAX_RESPONSE_TEXT_LENGTH) {
 		throw new Error("Response too large");
 	}

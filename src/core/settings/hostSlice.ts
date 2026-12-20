@@ -22,8 +22,8 @@ export const hostSettingsSlice: SettingsSlice<HostSettings> = {
 export const THEME_PALETTES = ["mint", "soda", "iris", "lime", "peach", "lilac"] as const;
 export const THEME_MODES = ["auto", "light", "dark"] as const;
 
-export type ThemePalette = (typeof THEME_PALETTES)[number];
-export type ThemeMode = (typeof THEME_MODES)[number];
+type ThemePalette = (typeof THEME_PALETTES)[number];
+type ThemeMode = (typeof THEME_MODES)[number];
 
 export interface AppearanceSettings {
 	themePalette: ThemePalette;

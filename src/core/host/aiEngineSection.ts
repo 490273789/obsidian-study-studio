@@ -127,7 +127,7 @@ function confirmAiEngineDeletion(
 	});
 }
 
-export interface AiEngineSectionOptions {
+interface AiEngineSectionOptions {
 	app?: App;
 	ai: AiService;
 	confirmDelete?: (name: string, isDefault: boolean) => Promise<boolean>;

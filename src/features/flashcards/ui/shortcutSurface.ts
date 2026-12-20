@@ -32,14 +32,14 @@ const EDITABLE_CONTROLS = [
 const HIDDEN = '[hidden], [inert], [aria-hidden="true"]';
 const MODALS = 'dialog[open], [aria-modal="true"]:not([aria-hidden="true"]), .modal-container';
 
-export function isEditableElement(target: Element | null, root: HTMLElement): boolean {
+function isEditableElement(target: Element | null, root: HTMLElement): boolean {
 	for (let el = target; el && el !== root; el = el.parentElement) {
 		if ((el as HTMLElement).isContentEditable || el.matches(EDITABLE_CONTROLS)) return true;
 	}
 	return false;
 }
 
-export function isEditableEvent(event: Event, root: HTMLElement): boolean {
+function isEditableEvent(event: Event, root: HTMLElement): boolean {
 	for (const target of event.composedPath()) {
 		if (target === root) break;
 		if ((target as Node).nodeType === 1 && isEditableElement(target as Element, root))

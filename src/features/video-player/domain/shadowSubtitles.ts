@@ -14,7 +14,7 @@ import {
 	type ShadowVideoSource,
 } from "./types";
 
-export type DraftAction = Extract<
+type DraftAction = Extract<
 	ShadowingWorkspaceViewAction,
 	{
 		type:
@@ -31,7 +31,7 @@ type DraftEditor = NonNullable<ShadowingWorkspaceState["editor"]>;
 type DeletedDraft = ShadowingWorkspaceState["deletedDrafts"][number];
 type DraftSnapshot = Pick<ShadowingWorkspaceState, "editor" | "deletedDrafts">;
 
-export interface ShadowSubtitlesViewState {
+interface ShadowSubtitlesViewState {
 	readonly status: ShadowingWorkspaceState["status"];
 	readonly processedSeconds: number;
 	readonly totalSeconds: number | null;

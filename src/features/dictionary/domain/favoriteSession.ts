@@ -14,7 +14,7 @@ import type { DictionaryFavoriteViewState, FavoriteCategory } from "./types";
 import { FavoriteCategoryError, type FavoriteCategoryManager } from "./favorite-categories";
 import { favoriteSaveMessages } from "../strings/dictionary";
 
-export interface FavoriteAiOptions {
+interface FavoriteAiOptions {
 	readonly ai: Pick<AiService, "getSnapshot" | "generate" | "subscribe">;
 	readonly configId: () => string | null;
 	readonly language: () => Language;

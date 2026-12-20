@@ -57,7 +57,7 @@ export interface SentencePracticeHistorySnapshot {
 	readonly error: SentencePracticeFailure | null;
 }
 
-export interface SentencePracticeSnapshot {
+interface SentencePracticeSnapshot {
 	readonly phase: SentencePracticePhase;
 	readonly config: SentencePracticeDraftConfig;
 	readonly activeSet: SentencePracticeSet | null;
@@ -70,7 +70,7 @@ export interface SentencePracticeSnapshot {
 	readonly history: SentencePracticeHistorySnapshot;
 }
 
-export interface SentencePracticeRuntimeDeps {
+interface SentencePracticeRuntimeDeps {
 	readonly ai: Pick<AiService, "generate">;
 	readonly logStore: SentencePracticeLogStore;
 	readonly initialSettings: SentencePracticeSettingsSnapshot;
@@ -541,8 +541,10 @@ export class SentencePracticeRuntime {
 		await this.saveCurrentResult(this.snapshot.result);
 	}
 
-	startAnotherRound(): void {
-		if (this.disposed) return;
+	startAnotherRound(options?: { discardUnsaved: boolean }): void {
+		if (this.disposed || this.snapshot.phase !== "result") return;
+		if (this.snapshot.saveState === "saving") return;
+		if (this.snapshot.saveState === "failed" && !options?.discardUnsaved) return;
 		this.saveToken++;
 		this.emit({
 			...this.snapshot,

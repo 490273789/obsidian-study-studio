@@ -73,7 +73,7 @@ export function isValidLogFilePath(raw: string): boolean {
 }
 
 /** Neutralizes HTML comment delimiters and newlines so block boundaries cannot be forged. */
-export function sanitizeMarkdownInline(text: string): string {
+function sanitizeMarkdownInline(text: string): string {
 	return text
 		.replace(/[\r\n]+/g, " ")
 		.replaceAll("<!--", "&lt;!--")

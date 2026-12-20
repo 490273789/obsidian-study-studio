@@ -36,7 +36,7 @@ export interface ContinuitySourceDocument {
 	discoveryOnly?: boolean;
 }
 
-export interface ContinuityDiscoverySummary {
+interface ContinuityDiscoverySummary {
 	readonly kind: "discovery-summary";
 	readonly path: string;
 	readonly syntax: DiscoverySyntax;

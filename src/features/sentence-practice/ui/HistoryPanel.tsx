@@ -7,7 +7,6 @@ import {
 	LoaderCircle,
 	RefreshCw,
 	RotateCcw,
-	Trash2,
 } from "lucide-react";
 import { cls } from "../../../core/shared/classNames";
 import { FlashcardButton } from "../../../core/ui/primitives/Button";
@@ -15,7 +14,6 @@ import { FlashcardSelect } from "../../../core/ui/primitives/Select";
 import { formatLocalDateTime } from "../domain/markdownLog";
 import type { SentencePracticeHistorySnapshot } from "../domain/runtime";
 import {
-	computeRecordScoreTotals,
 	DIFFICULTY_LEVEL_VALUES,
 	type SentenceDifficulty,
 	type SentencePracticeFailure,
@@ -24,7 +22,7 @@ import {
 import type { SentencePracticeStrings } from "../strings/sentencePractice";
 import styles from "./SentencePractice.module.scss";
 
-export interface HistoryPanelProps {
+interface HistoryPanelProps {
 	readonly history: SentencePracticeHistorySnapshot;
 	readonly strings: SentencePracticeStrings;
 	readonly formatFailure: (failure: SentencePracticeFailure) => string;
@@ -35,7 +33,6 @@ export interface HistoryPanelProps {
 		readonly difficulty?: "all" | SentenceDifficulty;
 	}) => void;
 	readonly onSelectRecord: (recordId: string) => void;
-	readonly onRequestDelete: (recordId: string) => void;
 }
 
 function scoreTone(score: number): "high" | "mid" | "low" {
@@ -52,7 +49,6 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
 	onOpenLogFile,
 	onChangeFilter,
 	onSelectRecord,
-	onRequestDelete,
 }) => {
 	const hasActiveFilters = history.filterMode !== "all" || history.filterDifficulty !== "all";
 
@@ -92,7 +88,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
 						title={`${strings.history.openNote}: ${history.path}`}
 					>
 						<FileText size={13} aria-hidden="true" />
-						<span className={styles.historyPathText}>{history.path}</span>
+						<span className={styles.historyPathText}>{strings.history.openNote}</span>
 					</button>
 				</div>
 
@@ -101,7 +97,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
 						<>
 							<FlashcardSelect
 								wrapperClassName={styles.filterSelect}
-								aria-label={strings.history.filterModeAll}
+								aria-label={strings.setup.modeLabel}
 								value={history.filterMode}
 								onChange={(e) =>
 									onChangeFilter({
@@ -116,7 +112,7 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
 
 							<FlashcardSelect
 								wrapperClassName={styles.filterSelect}
-								aria-label={strings.history.filterDifficultyAll}
+								aria-label={strings.setup.difficultyHeading}
 								value={String(history.filterDifficulty)}
 								onChange={(e) => {
 									const val = e.target.value;
@@ -218,116 +214,52 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
 					<div className={cls("fc-panel", styles.historyListSurface)}>
 						<ul className={styles.historyList}>
 							{filteredRecords.map((record) => {
-								const deleting = history.deletingRecordId === record.id;
-								const { totalScore, maxScore } = computeRecordScoreTotals(record);
-								const rowTitle =
+								const date = formatLocalDateTime(record.createdAt);
+								const level = strings.difficulties[record.difficulty].badge;
+								const name =
 									record.mode === "words"
 										? record.targetWords.join(", ")
-										: record.topic ||
-											record.items[0]?.promptZh ||
-											strings.history.untitledFree;
-								const tone = scoreTone(record.averageScore);
-								const ratioPercent = Math.max(
-									0,
-									Math.min(100, Math.round((record.averageScore / 10) * 100)),
-								);
-
+										: record.topic;
+								const rowTitle = name || `${date} · ${level}`;
+								const meta = [
+									name && date,
+									name && level,
+									strings.history.questionCount(record.items.length),
+								]
+									.filter(Boolean)
+									.join(" · ");
+								const preview = record.items[0]?.promptZh;
 								return (
 									<li key={record.id} className={styles.historyRow}>
 										<button
 											type="button"
 											className={styles.historyRowMain}
 											onClick={() => onSelectRecord(record.id)}
-											aria-label={`${rowTitle} (${record.averageScore.toFixed(1)}/10)`}
+											data-record-id={record.id}
 										>
 											<div className={styles.historyRowInfo}>
 												<span className={styles.historyRowTitle}>
 													{rowTitle}
 												</span>
-												<div
-													className={cls(
-														"fc-meta",
-														styles.historyRowMeta,
-													)}
-												>
-													<span className="fc-meta__text">
-														{formatLocalDateTime(record.createdAt)}
-													</span>
-													<span
-														className="fc-meta__dot"
-														aria-hidden="true"
-													/>
-													<span className="fc-meta__text">
-														{strings.modes[record.mode]}
-													</span>
-													<span
-														className="fc-meta__dot"
-														aria-hidden="true"
-													/>
-													<span className="fc-meta__text">
-														{
-															strings.difficulties[record.difficulty]
-																.badge
-														}
-													</span>
-													<span
-														className="fc-meta__dot"
-														aria-hidden="true"
-													/>
-													<span className="fc-meta__text">
-														{strings.history.questionCount(
-															record.items.length,
-														)}
-													</span>
-													<span
-														className="fc-meta__dot"
-														aria-hidden="true"
-													/>
-													<span className="fc-meta__text">
-														{strings.result.totalScore(
-															totalScore,
-															maxScore,
-														)}
-													</span>
-												</div>
-											</div>
-
-											<div className={styles.historyRowScore}>
-												<div
-													className={styles.historyScoreValue}
-													data-tone={tone}
-												>
-													<b>{record.averageScore.toFixed(1)}</b>
-													<span>/10</span>
-												</div>
-												<span
-													className={cls("fc-meter", styles.historyMeter)}
-													data-tone={tone === "high" ? "done" : undefined}
-													aria-hidden="true"
-												>
-													<i style={{ width: `${ratioPercent}%` }} />
+												<span className={styles.historyPreview}>
+													{meta}
+													{preview && ` · ${preview}`}
 												</span>
 											</div>
-
+											<div
+												className={styles.historyScoreValue}
+												data-tone={scoreTone(record.averageScore)}
+											>
+												<span>{strings.result.averageScoreLabel}</span>
+												<b>{record.averageScore.toFixed(1)}</b>
+												<span>/10</span>
+											</div>
 											<ChevronRight
 												size={16}
 												className={styles.historyRowChevron}
 												aria-hidden="true"
 											/>
 										</button>
-
-										<div className={styles.historyRowActions}>
-											<FlashcardButton
-												preset="icon"
-												size="sm"
-												icon={deleting ? LoaderCircle : Trash2}
-												iconClassName={deleting ? styles.spin : undefined}
-												disabled={Boolean(history.deletingRecordId)}
-												onClick={() => onRequestDelete(record.id)}
-												title={strings.history.deleteRecord}
-												aria-label={strings.history.deleteRecord}
-											/>
-										</div>
 									</li>
 								);
 							})}

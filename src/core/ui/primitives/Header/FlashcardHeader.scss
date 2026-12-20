@@ -25,7 +25,12 @@
 	-webkit-backdrop-filter: var(--fc-glass-backdrop-raised);
 	box-shadow: none;
 	min-height: calc(var(--fc-header-height) + var(--fc-space-3));
+	/* Chrome spans the leaf; its content aligns with the page content width. */
 	padding: var(--fc-space-3) var(--fc-space-5);
+	padding-inline: max(
+		calc(var(--page-viewport-gutter, var(--fc-space-4)) + var(--fc-space-4)),
+		calc((100% - var(--page-content-width, var(--fc-layout-max-width))) / 2 + var(--fc-space-4))
+	);
 
 	&.has-left {
 		grid-template-columns: auto minmax(0, 1fr) auto;

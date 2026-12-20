@@ -35,7 +35,7 @@ import { formatTranslationString, translationStrings } from "../strings/translat
 import type { TranslatorFocusController } from "./translatorFocusController";
 import styles from "./Translator.module.scss";
 
-export interface TranslatorViewProps {
+interface TranslatorViewProps {
 	runtime: TranslationRuntime;
 	language: Language;
 	focusController?: TranslatorFocusController;

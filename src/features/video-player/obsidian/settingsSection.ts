@@ -22,7 +22,7 @@ export const VIDEO_PLAYER_SECTION_ID = "video-player";
 
 type VideoPlayerWorkbenchHost = WorkbenchHost<"videoPlayer">;
 
-export interface VideoPlayerSettingsSectionDeps {
+interface VideoPlayerSettingsSectionDeps {
 	readonly host: VideoPlayerWorkbenchHost;
 	readonly runtime: Pick<VideoPlayerRuntime, "clearLocalData">;
 	readonly desktopAdapter: Pick<VideoShadowingDesktopAdapter, "getFfmpegPath" | "setFfmpegPath">;

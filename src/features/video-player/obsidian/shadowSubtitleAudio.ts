@@ -2,7 +2,7 @@ import type { ShadowAudioChunk, ShadowVideoSource } from "../domain/types";
 import type { ChildProcess, SpawnOptions } from "node:child_process";
 import type * as FileSystem from "node:fs/promises";
 
-export interface ShadowAudioExtractorOptions {
+interface ShadowAudioExtractorOptions {
 	ffmpegPath?: string;
 	ffprobePath?: string;
 	requireModule: (id: string) => unknown;

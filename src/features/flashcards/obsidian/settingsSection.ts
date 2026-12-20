@@ -25,7 +25,7 @@ import { createTranslator } from "../strings/index";
 /** Settings section id contributed by the flashcards feature. */
 export const FLASHCARD_SECTION_ID = "flashcards";
 
-export interface FlashcardSettingsSectionDeps {
+interface FlashcardSettingsSectionDeps {
 	readonly host: WorkbenchHost<"flashcards">;
 	readonly tags: FlashcardPersistence["tags"];
 	readonly continuity: Pick<CardIdentityContinuity, "synchronize" | "inspect">;

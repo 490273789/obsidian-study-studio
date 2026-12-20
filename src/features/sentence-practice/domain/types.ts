@@ -15,13 +15,13 @@ export const MAX_TARGET_WORDS = 10;
 export const DEFAULT_DIFFICULTY: SentenceDifficulty = 2;
 export const DEFAULT_LOG_FILE_PATH = "Study Studio/造句练习记录.md";
 
-export interface DifficultyLevelDescriptor {
+interface DifficultyLevelDescriptor {
 	readonly level: SentenceDifficulty;
 	readonly cefr: "A1" | "A2" | "B1" | "B2" | "C1";
 	readonly promptGuidance: string;
 }
 
-export const DIFFICULTY_LEVELS: readonly DifficultyLevelDescriptor[] = [
+const DIFFICULTY_LEVELS: readonly DifficultyLevelDescriptor[] = [
 	{
 		level: 1,
 		cefr: "A1",
@@ -115,7 +115,7 @@ export interface GradeSetRequest {
 	readonly engineId: string;
 }
 
-export type SentencePracticeLogErrorReason =
+type SentencePracticeLogErrorReason =
 	| "invalid-path"
 	| "path-is-folder"
 	| "read-failed"

@@ -16,7 +16,7 @@ import { LogPathPickerModal } from "./logPathPickerModal";
 
 export const SENTENCE_PRACTICE_SECTION_ID = "sentence-practice";
 
-export interface SentencePracticeSettingsSectionDeps {
+interface SentencePracticeSettingsSectionDeps {
 	readonly host: WorkbenchHost<"sentencePractice">;
 	readonly ai: AiService;
 	readonly openAiSettings: () => void;

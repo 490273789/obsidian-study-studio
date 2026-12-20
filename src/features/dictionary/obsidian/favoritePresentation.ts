@@ -7,7 +7,7 @@ interface DictionaryFavoriteModalHandle {
 	updateSettings(): void;
 }
 
-export interface DictionaryFavoritePresentationOptions {
+interface DictionaryFavoritePresentationOptions {
 	session?: DictionaryFavoriteSession;
 	controller?: DictionaryFavoriteSession;
 	mode(): DictionaryFavoriteOpenMode;

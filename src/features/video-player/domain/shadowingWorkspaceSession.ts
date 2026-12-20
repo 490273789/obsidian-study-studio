@@ -16,7 +16,7 @@ import type {
 	VideoPlaybackRate,
 } from "./types";
 
-export interface ShadowingWorkspaceSessionOptions {
+interface ShadowingWorkspaceSessionOptions {
 	readonly runtime: VideoPlayerRuntime;
 	readonly subtitles: ShadowSubtitlePorts;
 	readonly records: ShadowPracticeRecordsPort;
