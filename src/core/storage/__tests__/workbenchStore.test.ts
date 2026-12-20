@@ -117,22 +117,37 @@ describe("WorkbenchStore", () => {
 		expect((backend.data as any).settings.language).toBe("en");
 	});
 
-	it.each([true, "unfinished", 42, []].map((invalid) => ({ invalid })))(
-		"preserves committed learning data after a malformed external reload ($invalid)",
+	it.each([null, {}, true, "unfinished", 42, []].map((invalid) => ({ invalid })))(
+		"preserves the committed document after an invalid external reload ($invalid)",
 		async ({ invalid }) => {
 			const learning = { cards: { known: true } };
-			const backend = createMockBackend({ settings: { language: "en" }, learning });
+			const audioPractice = {
+				materials: [{ id: "lesson" }],
+				progress: { lesson: { offset: 8 } },
+			};
+			const backend = createMockBackend({
+				settings: { language: "en" },
+				learning,
+				audioPractice,
+			});
 			const store = new WorkbenchStore(backend);
 			await store.loadSettings();
 			const listener = vi.fn();
 			store.subscribe(listener);
 			backend.data = invalid;
 			await expect(store.reloadExternalSettings()).rejects.toThrow();
+			expect(backend.saveCalls).toBe(0);
 			expect(store.getRevision()).toBe(0);
 			expect(listener).not.toHaveBeenCalled();
 			expect(store.getSettings().language).toBe("en");
-			await store.saveSettings({ ...store.getSettings(), language: "zh" });
-			expect(backend.data).toMatchObject({ learning });
+			expect(store.getPartition("learning")).toEqual(learning);
+			expect(store.getPartition("audioPractice")).toEqual(audioPractice);
+			await store.saveSettings({ ...store.getSettings(), dailyNewCards: 37 });
+			expect(backend.data).toMatchObject({
+				settings: { language: "en", dailyNewCards: 37 },
+				learning,
+				audioPractice,
+			});
 		},
 	);
 

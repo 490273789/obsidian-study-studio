@@ -192,7 +192,7 @@ export class WorkbenchStore {
 	async reloadExternalSettings(): Promise<void> {
 		await this.enqueueWrite(async () => {
 			const data = await this.backend.loadData();
-			if (data != null && !isRecord(data)) {
+			if (!isRecord(data) || Object.keys(data).length === 0) {
 				throw new Error("Invalid synchronized Study Studio document");
 			}
 			this.restoreDocument(data);
