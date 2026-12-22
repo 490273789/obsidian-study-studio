@@ -1,5 +1,5 @@
 /* Form focus */
-:is(.flashcard-root, .flashcard-settings-tab) {
+:is(.flashcard-root, .flashcard-settings-tab, .flashcard-modal-backdrop) {
 	:is(
 		input:not(.flashcard-input--unstyled),
 		textarea:not(.flashcard-textarea--unstyled),

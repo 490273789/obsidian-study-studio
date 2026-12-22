@@ -7,19 +7,26 @@ import { ModalSurface } from "../../../../../core/ui/primitives/Modal";
 
 import type { ReadingWord } from "../../../domain/reading/words";
 import type { ReadingSession } from "../../../domain/reading/readingSession";
-import type { ReadingPhase } from "../../../domain/reading/reading";
+import { group } from "../../../domain/reading/group";
 import { ReadingError } from "../../../domain/reading/article";
 import { topics, nextTopic } from "../../../domain/reading/preferences";
 
 import { useFlashcardI18n } from "../../../strings/context";
-import { readingStrings } from "../../../strings/reading";
+import { readingStrings, type ReadingStrings } from "../../../strings/reading";
 import type { Source, ReadingHost } from "./ReadingEntry";
 import { ReadingSetup, type ReadingDraft } from "./ReadingSetup";
 import { Passage } from "./Passage";
 import { NoteAction } from "./NoteAction";
 import styles from "./Reading.module.scss";
 
-const PHASES: readonly ReadingPhase[] = ["writing", "checking", "repairing"];
+function validationMessage(error: ReadingError, t: ReadingStrings): string {
+	const reason = error.message.toLowerCase();
+	if (reason.includes("90-120") || reason.includes("paragraph")) return t.failedLength;
+	if (reason.includes("form") || reason.includes("phrase")) return t.failedForm;
+	if (reason.includes("sense") || reason.includes("usage")) return t.failedSense;
+	if (reason.includes("translation")) return t.failedTranslation;
+	return t.failed;
+}
 
 interface Props {
 	session: ReadingSession;
@@ -47,9 +54,23 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 		session.subscribe,
 		session.getSnapshot,
 	);
+
+	// Re-check default AI engine whenever user returns from Settings tab.
+	const hasEngineChecker = typeof host.defaultEngineName === "function";
+	const [engineName, setEngineName] = useState<string | null>(
+		() => host.defaultEngineName?.() ?? null,
+	);
+	useEffect(() => {
+		if (!hasEngineChecker) return;
+		const refresh = () => setEngineName(host.defaultEngineName?.() ?? null);
+		refresh();
+		window.addEventListener("focus", refresh);
+		return () => window.removeEventListener("focus", refresh);
+	}, [hasEngineChecker, host]);
+
 	const isValidationError = error instanceof ReadingError;
 	const message = isValidationError
-		? t.failed
+		? validationMessage(error, t)
 		: retry
 			? aiErrorText(language, aiFailureCode(error))
 			: "";
@@ -60,16 +81,53 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 	const article = page?.article;
 	const body = useRef<HTMLDivElement>(null);
 	const selected = session.available(draft.selected);
+	const distinctCount = group(selected, manual).words.length;
+	const engineMissing = hasEngineChecker && !engineName;
+	const allEmptyDaily = dailySetup && draft.choices.length === 0 && !draft.deck;
 	const [practicing, setPracticing] = useState(false);
+
 	useEffect(() => {
 		if (body.current) body.current.scrollTop = 0;
 	}, [article, setup]);
+
+	useEffect(() => {
+		if (!setup || busy || proposal || retry || !selected.length || engineMissing) return;
+		const onKeyDown = (e: KeyboardEvent) => {
+			if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+				e.preventDefault();
+				void session.generate(
+					selected,
+					level,
+					topic || nextTopic(article?.topic ?? host.prefs.topic),
+					manual,
+					distinctCount < 5,
+				);
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [
+		setup,
+		busy,
+		proposal,
+		retry,
+		selected,
+		engineMissing,
+		session,
+		level,
+		topic,
+		article?.topic,
+		host.prefs.topic,
+		manual,
+		distinctCount,
+	]);
 
 	function update(patch: Partial<ReadingDraft>) {
 		setDraft((prev) => ({ ...prev, ...patch }));
 		session.reset(true);
 	}
 	function generate(pool: ReadingWord[], confirmed = false) {
+		if (engineMissing) return;
 		void session.generate(
 			pool,
 			level,
@@ -103,12 +161,15 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 			: phase === "repairing"
 				? t.phaseRepairing
 				: t.phaseWriting;
-	const phaseIndex = phase ? PHASES.indexOf(phase) : 0;
+	const visiblePhases = phase === "repairing" ? 3 : 2;
+	const phaseStep = phase === "checking" ? 1 : phase === "repairing" ? 2 : 0;
+	const proposalDistinctCount = proposal ? group(proposal.pool, manual).words.length : 0;
 
 	return (
 		<ModalSurface
 			labelledBy={id}
 			describedBy={dailySetup ? id + "-summary" : undefined}
+			isDismissible={!busy}
 			className={`${styles.modal} ${setup ? styles.modalSetup : styles.modalReading}`}
 			onRequestClose={onClose}
 		>
@@ -126,7 +187,7 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 							</h2>
 							{dailySetup && (
 								<span className="flashcard-modal-subtitle" id={id + "-summary"}>
-									{selected.length > 0 ? t.entryHint : t.summaryEmpty}
+									{selected.length > 0 ? t.subtitleDaily : t.summaryEmpty}
 								</span>
 							)}
 							{article && !setup && (
@@ -135,7 +196,7 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 									{article.wordCount} {t.words} · {article.targets.length}{" "}
 									{t.targets}
 									{page?.rest.length
-										? " · " + page.rest.length + " " + t.remaining
+										? " · " + t.remainingCount(page.rest.length)
 										: ""}
 								</span>
 							)}
@@ -145,6 +206,7 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 							preset="icon"
 							className="flashcard-modal-close"
 							aria-label={t.close}
+							disabled={busy}
 							onClick={requestClose}
 							{...(!setup && !article ? initialFocusProps : undefined)}
 						/>
@@ -157,9 +219,9 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 							</div>
 						)}
 						{proposal && (
-							<output className={styles.proposalCard}>
+							<div className={styles.proposalCard}>
 								<p className={styles.previewSummary}>
-									{proposal.pool.length < 5 ? t.fewer : t.split}
+									{proposalDistinctCount < 5 ? t.fewer : t.split}
 								</p>
 								<div className={styles.previewChips}>
 									{proposal.request.words.map((w) => (
@@ -168,7 +230,7 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 										</span>
 									))}
 								</div>
-							</output>
+							</div>
 						)}
 						{setup && (
 							<ReadingSetup
@@ -182,6 +244,8 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 								host={host}
 								fallback={initial.fallback}
 								busy={busy}
+								engineName={engineName}
+								hasEngineChecker={hasEngineChecker}
 								initialFocusProps={setup ? initialFocusProps : undefined}
 								onClose={requestClose}
 								onChange={update}
@@ -233,17 +297,9 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 								{done && (
 									<output>
 										<strong>
-											{t.done} · {marked.length} {t.weak}
+											{t.done} · {t.weakCount(marked.length)}
 										</strong>
 									</output>
-								)}
-								{marked.length > 0 && (
-									<Button
-										disabled={busy || practicing}
-										onClick={() => void practice()}
-									>
-										{t.practice} ({marked.length})
-									</Button>
 								)}
 							</div>
 						)}
@@ -258,12 +314,13 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 										aria-hidden="true"
 									/>
 									<output>{phaseLabel}</output>
+									<span className={styles.phaseEta}>{t.phaseEta}</span>
 									<div className={styles.phaseRail} aria-hidden="true">
-										{PHASES.map((step, i) => (
+										{Array.from({ length: visiblePhases }, (_, i) => (
 											<span
-												key={step}
+												key={i}
 												className={
-													i <= phaseIndex
+													i <= phaseStep
 														? styles.phaseDotActive
 														: styles.phaseDot
 												}
@@ -293,11 +350,20 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 											{t.close}
 										</Button>
 									)}
-									{setup && !selected.length && !retry && (
+									{setup && !retry && engineMissing && (
 										<small className={styles.footerHint}>
-											{t.disabledHint}
+											{t.aiMissingShort}
 										</small>
 									)}
+									{setup &&
+										!retry &&
+										!engineMissing &&
+										!selected.length &&
+										!allEmptyDaily && (
+											<small className={styles.footerHint}>
+												{t.disabledHint}
+											</small>
+										)}
 								</div>
 								<div className={styles.footerActions}>
 									{message && !isValidationError && (
@@ -332,30 +398,33 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 										</>
 									) : setup ? (
 										<Button
-											variant={selected.length ? "primary" : "neutral"}
-											disabled={!selected.length}
-											onClick={() => generate(selected, selected.length < 5)}
+											variant={
+												selected.length && !engineMissing
+													? "primary"
+													: "neutral"
+											}
+											disabled={!selected.length || engineMissing}
+											onClick={() => generate(selected, distinctCount < 5)}
 										>
-											{selected.length > 0 && selected.length < 5
-												? t.use
-												: t.generate}
+											{t.generate}
 										</Button>
 									) : (
 										<>
 											{done && (
 												<Button onClick={requestClose}>{t.close}</Button>
 											)}
+											{marked.length > 0 && (done || !page?.rest.length) && (
+												<Button
+													variant={done ? "primary" : "secondary"}
+													disabled={busy || practicing}
+													onClick={() => void practice()}
+												>
+													{t.practice} ({marked.length})
+												</Button>
+											)}
 											{done &&
 												(!page || !page.rest.length) &&
-												(marked.length > 0 ? (
-													<Button
-														variant="primary"
-														disabled={busy || practicing}
-														onClick={() => void practice()}
-													>
-														{t.practice} ({marked.length})
-													</Button>
-												) : (
+												marked.length === 0 && (
 													<Button
 														variant="primary"
 														onClick={() => {
@@ -367,10 +436,14 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 													>
 														{t.restart}
 													</Button>
-												))}
+												)}
 											{page && page.rest.length > 0 && (
 												<Button
-													variant={done ? "primary" : "secondary"}
+													variant={
+														done && marked.length === 0
+															? "primary"
+															: "secondary"
+													}
 													onClick={() => {
 														setDraft((prev) => ({
 															...prev,

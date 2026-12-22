@@ -1,4 +1,5 @@
-import { useState, useId, Fragment } from "react";
+import { useState, useId, useEffect, Fragment } from "react";
+import { Check, X } from "lucide-react";
 import { FlashcardButton as Button } from "../../../../../core/ui/primitives/Button";
 import type { Article, Target } from "../../../domain/reading/article";
 import type { ReadingStrings } from "../../../strings/reading";
@@ -10,6 +11,7 @@ function pieces(
 	inspect: (target: Target) => void,
 	active: Target | undefined,
 	buttonId: string,
+	usageId: string,
 ) {
 	let cursor = 0;
 	const output = [];
@@ -22,12 +24,14 @@ function pieces(
 		) : null;
 	}
 	for (const target of targets.sort((a, b) => a.start - b.start)) {
+		const isExpanded = active === target;
 		output.push(
 			fragment(text.slice(cursor, target.start), cursor),
 			<button
 				type="button"
 				key={target.start}
-				aria-expanded={active === target}
+				aria-expanded={isExpanded}
+				aria-controls={isExpanded ? usageId : undefined}
 				className={styles.target}
 				onClick={() => inspect(target)}
 			>
@@ -51,10 +55,48 @@ export function Passage({
 	toggle: (target: Target) => void;
 }) {
 	const prefix = useId();
+	const usageId = `${prefix}-usage`;
 	const [shown, setShown] = useState<number[]>([]);
 	const [highlight, setHighlight] = useState(true);
 	const [active, setActive] = useState<Target>();
 	const all = shown.length === article.sentences.length;
+
+	// Close the open usage card before Escape bubbles to dismiss the whole modal.
+	useEffect(() => {
+		if (!active) return;
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key === "Escape") {
+				e.preventDefault();
+				e.stopPropagation();
+				setActive(undefined);
+			}
+		};
+		window.addEventListener("keydown", onKeyDown, true);
+		return () => window.removeEventListener("keydown", onKeyDown, true);
+	}, [active]);
+
+	// Support T (translations) and H (highlights) shortcuts without stealing input keys.
+	useEffect(() => {
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.metaKey || e.ctrlKey || e.altKey) return;
+			const tag = (e.target as HTMLElement | null)?.tagName;
+			if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+			const key = e.key.toLowerCase();
+			if (key === "t") {
+				setShown((prev) =>
+					prev.length === article.sentences.length
+						? []
+						: article.sentences.map((_, i) => i),
+				);
+			} else if (key === "h") {
+				setHighlight((prev) => !prev);
+				setActive(undefined);
+			}
+		};
+		window.addEventListener("keydown", onKeyDown);
+		return () => window.removeEventListener("keydown", onKeyDown);
+	}, [article.sentences]);
+
 	return (
 		<>
 			<div className={styles.row}>
@@ -80,8 +122,10 @@ export function Passage({
 				{article.sentences.map(({ en, zh, paragraph }, i) => {
 					const buttonId = prefix + "-" + i;
 					const visible = shown.includes(i);
-					const reveal = () =>
+					const reveal = () => {
+						if (window.getSelection()?.toString().trim()) return;
 						setShown(visible ? shown.filter((n) => n !== i) : [...shown, i]);
+					};
 					return (
 						<Fragment key={i}>
 							{paragraph && i > 0 ? (
@@ -106,6 +150,7 @@ export function Passage({
 									(target) => setActive(target === active ? undefined : target),
 									active,
 									buttonId,
+									usageId,
 								)}
 							</span>
 							{visible && (
@@ -114,23 +159,33 @@ export function Passage({
 								</span>
 							)}
 							{active?.sentence === i && (
-								<div className={styles.usage}>
-									<div className={styles.row}>
-										<strong>{active.card.word}</strong>
-										{active.meaning}
+								<div id={usageId} className={styles.usage}>
+									<div className={styles.usageHeader}>
+										<div className={styles.row}>
+											<strong>{active.card.word}</strong>
+											<span>{active.meaning}</span>
+											<Button
+												size="sm"
+												icon={marked.includes(active) ? Check : undefined}
+												pressed={marked.includes(active)}
+												onClick={() => toggle(active)}
+											>
+												{marked.includes(active) ? t.weakMarked : t.weak}
+											</Button>
+										</div>
 										<Button
+											icon={X}
+											preset="icon"
 											size="sm"
-											pressed={marked.includes(active)}
-											onClick={() => toggle(active)}
-										>
-											{t.weak}
-										</Button>
+											aria-label={t.close}
+											onClick={() => setActive(undefined)}
+										/>
 									</div>
 									<div>
 										{active.phrase} · {active.usage}
 									</div>
 									{(active.card.sourceMeaning ?? active.card.meaning) && (
-										<details>
+										<details className={styles.usageOriginal}>
 											<summary>{t.original}</summary>
 											{active.card.sourceMeaning ?? active.card.meaning}
 										</details>

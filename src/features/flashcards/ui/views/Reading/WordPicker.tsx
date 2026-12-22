@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { FlashcardButton as Button } from "../../../../../core/ui/primitives/Button";
+import { FlashcardCheckbox } from "../../../../../core/ui/primitives/Checkbox";
 import { FlashcardInput } from "../../../../../core/ui/primitives/Input";
 
 import type { ReadingWord } from "../../../domain/reading/words";
@@ -24,6 +25,7 @@ export function WordPicker({
 		(w.word + " " + w.meaning).toLowerCase().includes(trimmed),
 	);
 	const remaining = filtered.length - limit;
+	const hasBlankMeaning = selected.some((w) => !w.meaning.trim());
 
 	return (
 		<div className={styles.stack}>
@@ -64,6 +66,7 @@ export function WordPicker({
 					{t.clear}
 				</Button>
 			</div>
+			{hasBlankMeaning && <small>{t.commonNote}</small>}
 			<div className={styles.list}>
 				{filtered.length > 0 && (
 					<div className={styles.listHeader} aria-hidden="true">
@@ -72,55 +75,59 @@ export function WordPicker({
 					</div>
 				)}
 				{filtered.length === 0 ? (
-					<output className={styles.emptySearch}>
-						<span>{t.noMatches(query.trim())}</span>
+					<div className={styles.emptySearch}>
+						<output>{t.noMatches(query.trim())}</output>
 						<Button size="sm" variant="ghost" onClick={() => setQuery("")}>
 							{t.clearSearch}
 						</Button>
-					</output>
+					</div>
 				) : (
 					filtered.slice(0, limit).map((w) => {
 						const active = selected.find((s) => s.id === w.id);
 						return (
 							<div className={styles.item} key={w.id}>
-								<label>
-									<input
-										type="checkbox"
-										checked={!!active}
-										onChange={() =>
-											onChange(
-												active
-													? selected.filter((s) => s !== active)
-													: [...selected, w],
-											)
-										}
-									/>
-									<span>{w.word}</span>
-								</label>
+								<FlashcardCheckbox
+									wrapperClassName={styles.itemWord}
+									checked={!!active}
+									label={w.word}
+									onChange={() =>
+										onChange(
+											active
+												? selected.filter((s) => s !== active)
+												: [...selected, w],
+										)
+									}
+								/>
 								{active ? (
-									<FlashcardInput
-										inputSize="sm"
-										fullWidth
-										aria-label={t.sense + " · " + w.word}
-										title={t.senseColumn}
-										maxLength={100}
-										value={active.meaning}
-										placeholder={t.common}
-										onChange={(e) =>
-											onChange(
-												selected.map((s) =>
-													s === active
-														? {
-																...s,
-																sourceMeaning:
-																	s.sourceMeaning ?? s.meaning,
-																meaning: e.target.value,
-															}
-														: s,
-												),
-											)
-										}
-									/>
+									<div className={styles.senseField}>
+										<span className={styles.senseMobileLabel}>
+											{t.senseShort}
+										</span>
+										<FlashcardInput
+											inputSize="sm"
+											fullWidth
+											aria-label={t.sense + " · " + w.word}
+											title={t.senseColumn}
+											maxLength={100}
+											value={active.meaning}
+											placeholder={t.common}
+											onChange={(e) =>
+												onChange(
+													selected.map((s) =>
+														s === active
+															? {
+																	...s,
+																	sourceMeaning:
+																		s.sourceMeaning ??
+																		s.meaning,
+																	meaning: e.target.value,
+																}
+															: s,
+													),
+												)
+											}
+										/>
+									</div>
 								) : (
 									<span className={styles.itemMeaning}>
 										{w.meaning || t.common}

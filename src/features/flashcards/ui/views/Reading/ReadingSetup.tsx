@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState, useSyncExternalStore } from "react";
 import {
 	ArrowRight,
 	BookOpenText,
@@ -6,8 +6,8 @@ import {
 	Layers,
 	ListFilter,
 	Plus,
+	RefreshCw,
 	Settings,
-	Sparkles,
 	TriangleAlert,
 } from "lucide-react";
 import { FlashcardButton as Button } from "../../../../../core/ui/primitives/Button";
@@ -41,6 +41,8 @@ interface Props {
 	home: DeckHome;
 	host: ReadingHost;
 	busy: boolean;
+	engineName: string | null;
+	hasEngineChecker: boolean;
 	initialFocusProps?: Record<string, unknown>;
 	onClose: () => void;
 	onChange: (patch: Partial<ReadingDraft>) => void;
@@ -54,6 +56,8 @@ export function ReadingSetup({
 	home,
 	host,
 	busy,
+	engineName,
+	hasEngineChecker,
 	initialFocusProps,
 	onClose,
 	onChange,
@@ -62,35 +66,23 @@ export function ReadingSetup({
 	const { deck, choices, selected, level, topic } = draft;
 	const daily = source === "daily";
 	const legendId = useId();
-	const [engineName] = useState<string | null>(() => host.defaultEngineName?.() ?? null);
-	const hasEngineChecker = typeof host.defaultEngineName === "function";
+	const subscribeHome = useCallback((listener: () => void) => home.subscribe(listener), [home]);
+	const readHome = useCallback(() => home.getSnapshot(), [home]);
+	const homeSnapshot = useSyncExternalStore(subscribeHome, readHome, readHome);
+	const snapshotDecks = homeSnapshot.decks;
 
-	const snapshotDecks = home.getSnapshot().decks;
-	const allDiagnostics = useMemo(
-		() => deckWordDiagnostics(home, "", daily),
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[home, daily, snapshotDecks],
-	);
-	const currentDiagnostics = useMemo(
-		() => (deck ? deckWordDiagnostics(home, deck, daily) : allDiagnostics),
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[home, deck, daily, allDiagnostics, snapshotDecks],
-	);
-	const eligibleCounts = useMemo(
-		() => (daily ? deckEligibleCounts(home, true) : {}),
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-		[home, daily, snapshotDecks],
-	);
+	const allDiagnostics = deckWordDiagnostics(home, "", daily);
+	const currentDiagnostics = deck ? deckWordDiagnostics(home, deck, daily) : allDiagnostics;
+	const eligibleCounts = daily ? deckEligibleCounts(home, true) : {};
 
 	const noDecks = allDiagnostics.deckCount === 0;
 	const allEmpty = daily && allDiagnostics.eligibleWords === 0;
 	const currentEmpty = choices.length === 0;
-	const distinctCount = useMemo(() => group(selected, false).words.length, [selected]);
-
-	const levelIndex = levels.indexOf(level);
-	const topicIndex = topic ? topics.indexOf(topic) : -1;
-	const topicLabel = topicIndex >= 0 ? t.topics[topicIndex] : t.rotate;
-	const levelLabel = `${level} · ${t.levelNames[levelIndex] ?? ""}`;
+	const distinctWords = useMemo(
+		() => group(selected, source === "manual").words,
+		[selected, source],
+	);
+	const distinctCount = distinctWords.length;
 
 	// Pick best target decks for actionable empty-state buttons.
 	const targetWordListDeckId = deck || snapshotDecks[0]?.id || "";
@@ -108,8 +100,10 @@ export function ReadingSetup({
 					? t.empty
 					: t.none;
 
-	const firstActionFocus = currentEmpty ? initialFocusProps : undefined;
+	const firstActionFocus = daily && currentEmpty ? initialFocusProps : undefined;
 	const firstSelectFocus = !currentEmpty ? initialFocusProps : undefined;
+	const emptyNonDailyFocus = !daily && currentEmpty ? initialFocusProps : undefined;
+	const showShuffle = daily && currentDiagnostics.eligibleWords > 30;
 
 	return (
 		<div className={styles.stack}>
@@ -122,7 +116,7 @@ export function ReadingSetup({
 						aria-hidden="true"
 					>
 						<div className={styles.previewFace}>
-							<span className={styles.previewNumber}>{selected.length}</span>
+							<span className={styles.previewNumber}>{distinctCount}</span>
 							<span className={styles.previewUnit}>{t.targets}</span>
 						</div>
 					</div>
@@ -135,11 +129,13 @@ export function ReadingSetup({
 								? emptyReason
 								: t.dailySummary(selected.length, distinctCount)}
 						</p>
-						{!currentEmpty && (
+						{!currentEmpty && distinctCount > 0 && distinctCount <= 6 && (
 							<div className={styles.previewChips}>
-								<span className={styles.metaChip}>{levelLabel}</span>
-								<span className={styles.metaChip}>{topicLabel}</span>
-								<span className={styles.metaChip}>{t.approxWords}</span>
+								{distinctWords.map((w) => (
+									<span key={w.id} className={styles.wordChip}>
+										{w.word}
+									</span>
+								))}
 							</div>
 						)}
 						{currentEmpty && (
@@ -270,9 +266,7 @@ export function ReadingSetup({
 				</label>
 			</div>
 
-			{daily && switchedNotice && (
-				<output className={styles.statusNote}>{switchedNotice}</output>
-			)}
+			{daily && <output className={styles.visuallyHidden}>{switchedNotice}</output>}
 
 			{!daily && (
 				<div className={styles.hintRow}>
@@ -280,20 +274,17 @@ export function ReadingSetup({
 					<span>{t.hint}</span>
 				</div>
 			)}
-			{choices.length > 0 && selected.some((w) => !w.meaning.trim()) && (
-				<small>{t.common}</small>
-			)}
 			{fallback && (
-				<output className={styles.noticeLine}>
+				<div className={styles.noticeLine}>
 					<Layers size={14} aria-hidden="true" />
 					<span>{t.fallback}</span>
-				</output>
+				</div>
 			)}
 
 			{!daily && currentEmpty ? (
-				<output className={styles.emptyCard}>
+				<div className={styles.emptyCard} tabIndex={-1} {...emptyNonDailyFocus}>
 					<p className={styles.previewSummary}>{emptyReason}</p>
-				</output>
+				</div>
 			) : choices.length > 0 ? (
 				<details className={styles.disclosureBox} open={source === "manual" || undefined}>
 					<summary className={styles.disclosureSummary}>
@@ -304,15 +295,37 @@ export function ReadingSetup({
 								: `${t.choose} · ${t.selected} ${selected.length} / ${choices.length}`}
 						</span>
 					</summary>
+					{showShuffle && (
+						<div className={styles.candidateHeader}>
+							<Button
+								size="sm"
+								variant="ghost"
+								icon={RefreshCw}
+								disabled={busy}
+								onClick={() => {
+									const nextChoices = deckWords(home, deck, true);
+									setSwitchedNotice(
+										`${t.shuffle} · ${nextChoices.length} ${t.targets}`,
+									);
+									onChange({ choices: nextChoices, selected: nextChoices });
+								}}
+							>
+								{t.shuffle}
+							</Button>
+						</div>
+					)}
 					<fieldset className={styles.field} disabled={busy} aria-labelledby={legendId}>
 						<legend id={legendId} className={styles.visuallyHidden}>
 							{t.candidateLegend}
 						</legend>
 						<WordPicker
-							key={deck}
+							key={`${deck}:${choices.length}`}
 							words={choices}
 							selected={selected}
-							onChange={(nextSelected) => onChange({ selected: nextSelected })}
+							onChange={(nextSelected) => {
+								setSwitchedNotice("");
+								onChange({ selected: nextSelected });
+							}}
 							t={t}
 						/>
 					</fieldset>
@@ -320,40 +333,27 @@ export function ReadingSetup({
 			) : null}
 
 			{!daily && selected.length > 0 && selected.length < 5 && (
-				<output className={styles.statusNote}>{t.fewer}</output>
+				<span className={styles.statusNote}>{t.fewer}</span>
 			)}
-			{!daily && selected.length > 10 && (
-				<output className={styles.statusNote}>{t.many}</output>
-			)}
+			{!daily && selected.length > 10 && <span className={styles.statusNote}>{t.many}</span>}
 
 			{daily ? (
 				<div className={styles.disclosure}>
-					{hasEngineChecker && (
-						<output
-							className={`${styles.engineRow} ${engineName ? styles.engineReady : styles.engineMissing}`}
-						>
-							{engineName ? (
-								<>
-									<Sparkles size={13} aria-hidden="true" />
-									<span>{t.aiEngine(engineName)}</span>
-								</>
-							) : (
-								<>
-									<TriangleAlert size={13} aria-hidden="true" />
-									<span>{t.aiMissing}</span>
-									<Button
-										variant="ghost"
-										size="sm"
-										icon={Settings}
-										onClick={host.openSettings}
-									>
-										{t.settings}
-									</Button>
-								</>
-							)}
-						</output>
+					{hasEngineChecker && !engineName && (
+						<div className={styles.engineWarning}>
+							<TriangleAlert size={13} aria-hidden="true" />
+							<span>{t.aiMissing}</span>
+							<Button
+								variant="ghost"
+								size="sm"
+								icon={Settings}
+								onClick={host.openSettings}
+							>
+								{t.settings}
+							</Button>
+						</div>
 					)}
-					<small>{t.sends}</small>
+					<small>{engineName ? t.sendsWithEngine(engineName) : t.sends}</small>
 					<details className={styles.disclosureBox}>
 						<summary className={styles.disclosureSummary}>
 							<ChevronRight size={14} className={styles.chevron} aria-hidden="true" />
@@ -363,7 +363,7 @@ export function ReadingSetup({
 					</details>
 				</div>
 			) : (
-				<small>{t.privacy}</small>
+				<small>{engineName ? t.sendsWithEngine(engineName) : t.privacy}</small>
 			)}
 		</div>
 	);

@@ -4,7 +4,6 @@
 .modal:global(.flashcard-modal) {
 	max-width: 100%;
 	overflow-wrap: break-word;
-	transition: width var(--fc-motion-page) var(--fc-ease-out);
 
 	select,
 	input {
@@ -105,9 +104,15 @@
 .phaseStatus {
 	display: flex;
 	align-items: center;
+	flex-wrap: wrap;
 	gap: var(--fc-space-2);
 	color: var(--fc-text);
 	font-size: var(--fc-font-sm);
+}
+
+.phaseEta {
+	color: var(--fc-muted);
+	font-size: var(--fc-font-xs);
 }
 
 .phaseRail {
@@ -140,16 +145,16 @@
 	gap: var(--fc-space-5);
 	padding: var(--fc-space-5);
 	border-radius: var(--fc-radius-lg);
-	border: 1px solid var(--fc-line-soft);
+	border: 1px solid var(--fc-line);
 	background: linear-gradient(
 		135deg,
-		color-mix(in srgb, var(--fc-primary-fill) 11%, var(--fc-surface-card)) 0%,
-		color-mix(in srgb, var(--fc-secondary-fill) 7%, var(--fc-surface-card)) 100%
+		color-mix(in srgb, var(--fc-primary-fill) 12%, var(--fc-surface-card-solid)) 0%,
+		color-mix(in srgb, var(--fc-secondary-fill) 7%, var(--fc-surface-card-solid)) 100%
 	);
 }
 
 .previewCardEmpty {
-	background: color-mix(in srgb, var(--fc-surface-card) 85%, var(--fc-surface-section));
+	background: var(--fc-surface-section);
 	border-color: var(--fc-line);
 }
 
@@ -172,27 +177,28 @@
 
 	&::before {
 		background: var(--fc-secondary-fill);
-		transform: rotate(-9deg);
+		transform: rotate(-6deg);
 	}
 
 	&::after {
 		background: var(--fc-primary-fill);
-		transform: rotate(-4.5deg);
+		transform: rotate(-3deg);
 	}
 }
 
 .previewStackEmpty {
 	&::before {
-		background: color-mix(in srgb, var(--fc-secondary-fill) 45%, var(--fc-surface-card));
-		transform: rotate(-7deg);
+		background: color-mix(in srgb, var(--fc-secondary-fill) 45%, var(--fc-surface-card-solid));
+		transform: rotate(-5deg);
 	}
 
 	&::after {
-		background: color-mix(in srgb, var(--fc-primary-fill) 45%, var(--fc-surface-card));
-		transform: rotate(-3.5deg);
+		background: color-mix(in srgb, var(--fc-primary-fill) 45%, var(--fc-surface-card-solid));
+		transform: rotate(-2.5deg);
 	}
 }
 
+/* Solid card background stops rotated accent layers from bleeding through in glass mode. */
 .previewFace {
 	display: flex;
 	flex-direction: column;
@@ -202,13 +208,13 @@
 	min-height: 68px;
 	padding: var(--fc-space-2) var(--fc-space-3);
 	border-radius: var(--fc-radius-lg);
-	background: var(--fc-surface-card);
-	border: 1px solid var(--fc-line-soft);
+	background: var(--fc-surface-card-solid);
+	box-shadow: var(--fc-shadow-card);
 	gap: var(--fc-space-half);
 }
 
 .previewNumber {
-	color: var(--fc-text);
+	color: var(--fc-primary);
 	font-family: var(--fc-font-data);
 	font-size: var(--fc-font-2xl);
 	font-weight: var(--fc-weight-bold);
@@ -219,7 +225,7 @@
 .previewUnit {
 	color: var(--fc-muted);
 	font-size: var(--fc-font-xs);
-	line-height: 1.2;
+	line-height: var(--fc-line-tight);
 }
 
 .previewMeta {
@@ -250,23 +256,14 @@
 	gap: var(--fc-space-2);
 }
 
-.metaChip,
 .wordChip {
 	display: inline-flex;
 	align-items: center;
-	padding: 2px var(--fc-space-3);
+	padding: var(--fc-space-half) var(--fc-space-3);
 	border-radius: var(--fc-radius-pill);
 	font-size: var(--fc-font-xs);
 	line-height: var(--fc-line-body);
-}
-
-.metaChip {
-	background: color-mix(in srgb, var(--fc-primary-fill) 16%, var(--fc-surface-card));
-	color: var(--fc-text);
-}
-
-.wordChip {
-	background: color-mix(in srgb, var(--fc-tertiary-fill) 18%, var(--fc-surface-card));
+	background: color-mix(in srgb, var(--fc-tertiary-fill) 18%, var(--fc-surface-card-solid));
 	color: var(--fc-text);
 	font-weight: var(--fc-weight-medium);
 }
@@ -284,6 +281,10 @@
 	border-radius: var(--fc-radius-md);
 	border: 1px solid var(--fc-line);
 	background: var(--fc-surface-section);
+
+	&:focus-visible {
+		@include fc-focus-ring;
+	}
 }
 
 .errorBanner,
@@ -300,14 +301,14 @@
 	flex-direction: row;
 	align-items: flex-start;
 	color: var(--fc-red);
-	border: 1px solid rgba(var(--fc-red-rgb), 0.36);
-	background: rgba(var(--fc-red-rgb), 0.1);
+	border: 1px solid color-mix(in srgb, var(--fc-red) 38%, transparent);
+	background: color-mix(in srgb, var(--fc-red) 11%, transparent);
 	font-size: var(--fc-font-sm);
 	line-height: var(--fc-line-body);
 
 	svg {
 		flex: none;
-		margin-top: 2px;
+		margin-top: var(--fc-space-half);
 	}
 }
 
@@ -337,6 +338,14 @@
 	}
 }
 
+.candidateHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--fc-space-2);
+	flex-wrap: wrap;
+}
+
 .hintRow,
 .noticeLine {
 	display: flex;
@@ -361,21 +370,14 @@
 	color: var(--fc-muted);
 }
 
-.engineRow {
+.engineWarning {
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
 	gap: var(--fc-space-2);
+	color: var(--fc-orange);
 	font-size: var(--fc-font-xs);
 	line-height: var(--fc-line-body);
-}
-
-.engineReady {
-	color: var(--fc-lime);
-}
-
-.engineMissing {
-	color: var(--fc-orange);
 }
 
 .disclosureBox {
@@ -462,17 +464,26 @@
 	border-bottom: 1px solid var(--fc-line-soft);
 	min-height: var(--fc-touch-target);
 	padding-block: var(--fc-space-1);
+}
 
-	label {
-		display: flex;
-		align-items: center;
-		gap: var(--fc-space-2);
-		cursor: pointer;
-		min-height: var(--fc-touch-target);
-		color: var(--fc-text);
-		font-size: var(--fc-font-sm);
-		font-weight: var(--fc-weight-medium);
-	}
+.itemWord {
+	min-width: 0;
+	color: var(--fc-text);
+	font-size: var(--fc-font-sm);
+	font-weight: var(--fc-weight-medium);
+}
+
+.senseField {
+	display: flex;
+	flex-direction: column;
+	gap: var(--fc-space-half);
+	min-width: 0;
+}
+
+.senseMobileLabel {
+	display: none;
+	color: var(--fc-muted);
+	font-size: var(--fc-font-xs);
 }
 
 .itemMeaning {
@@ -491,6 +502,19 @@
 }
 
 /* ── NoteAction folder field ───────────────────────────────────────────────── */
+.noteAction {
+	display: flex;
+	flex-direction: column;
+	gap: var(--fc-space-2);
+	width: 100%;
+}
+
+.noteActionInline {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--fc-space-2);
+}
+
 .folderField {
 	display: inline-flex;
 	align-items: center;
@@ -513,8 +537,11 @@
 }
 
 .sentence {
+	position: relative;
 	cursor: pointer;
 	border-radius: var(--fc-radius-sm);
+	box-decoration-break: clone;
+	-webkit-box-decoration-break: clone;
 
 	&:hover,
 	&:has(.sentenceKey:focus-visible) {
@@ -565,6 +592,27 @@
 	gap: var(--fc-space-2);
 }
 
+.usageHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--fc-space-2);
+	flex-wrap: wrap;
+}
+
+.usageOriginal {
+	summary {
+		cursor: pointer;
+		color: var(--fc-muted);
+		font-size: var(--fc-font-xs);
+		padding-block: var(--fc-space-1);
+
+		&:focus-visible {
+			@include fc-focus-ring;
+		}
+	}
+}
+
 .stack[hidden] {
 	display: none;
 }
@@ -606,7 +654,8 @@
 	height: 30px;
 	flex: none;
 	border-radius: var(--fc-radius-md);
-	background: var(--fc-primary-bg);
+	border: 1px solid color-mix(in srgb, var(--fc-primary-fill) 32%, transparent);
+	background: color-mix(in srgb, var(--fc-primary-fill) 22%, var(--fc-surface-card-solid));
 	color: var(--fc-primary);
 }
 
@@ -618,9 +667,12 @@
 	.modal select,
 	.modal input:not([type="checkbox"]),
 	.modal summary {
-		display: flex;
-		align-items: center;
 		min-height: var(--fc-touch-target);
+	}
+
+	.disclosureSummary {
+		display: inline-flex;
+		align-items: center;
 	}
 }
 
@@ -643,6 +695,10 @@
 	.item {
 		grid-template-columns: minmax(0, 1fr);
 	}
+
+	.senseMobileLabel {
+		display: block;
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -650,8 +706,7 @@
 	.previewStack::after,
 	.chevron,
 	.phaseDot,
-	.phaseDotActive,
-	.modal:global(.flashcard-modal) {
+	.phaseDotActive {
 		transition: none;
 	}
 }

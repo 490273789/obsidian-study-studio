@@ -45,34 +45,53 @@ export function NoteAction({
 			void host.remember({ folder }).catch(() => host.notify(t.preferencesFailed));
 		} catch {
 			host.notify(t.saveFailed);
-			setFolders(host.notes.folders());
+			const refreshed = host.notes.folders();
+			setFolders(refreshed);
+			if (!saved && (!host.prefs.folder || !refreshed.includes(folder))) {
+				setNeedsConfirm(true);
+			}
 		} finally {
 			lock.current = false;
 			setBusy(false);
 		}
 	}
 	return (
-		<div className={styles.row}>
-			{!saved && folders.length > 0 && (
-				<label className={styles.folderField}>
-					<span>{t.folder}</span>
-					<FlashcardSelect value={folder} onChange={(e) => setFolder(e.target.value)}>
-						{folders.map((path) => (
-							<option key={path} value={path}>
-								{path}
-							</option>
-						))}
-					</FlashcardSelect>
-				</label>
-			)}
-			<Button
-				size="sm"
-				variant={needsConfirm && !saved ? "secondary" : "neutral"}
-				loading={busy}
-				onClick={() => void save()}
-			>
-				{saved ? t.saved : needsConfirm ? t.saveConfirm : t.save}
-			</Button>
+		<div className={needsConfirm && !saved ? styles.noteAction : styles.noteActionInline}>
+			<div className={styles.row}>
+				{!saved && folders.length > 0 && (
+					<label className={styles.folderField}>
+						<span>{t.folder}</span>
+						<FlashcardSelect value={folder} onChange={(e) => setFolder(e.target.value)}>
+							{folders.map((path) => (
+								<option key={path} value={path}>
+									{path}
+								</option>
+							))}
+						</FlashcardSelect>
+					</label>
+				)}
+				<Button
+					size="sm"
+					variant={needsConfirm && !saved ? "secondary" : "neutral"}
+					loading={busy}
+					onClick={() => void save()}
+				>
+					{saved ? t.saved : needsConfirm ? t.saveConfirm : t.save}
+				</Button>
+				{needsConfirm && !saved && (
+					<Button
+						size="sm"
+						variant="ghost"
+						disabled={busy}
+						onClick={() => {
+							setNeedsConfirm(false);
+							setFolders([]);
+						}}
+					>
+						{t.cancel}
+					</Button>
+				)}
+			</div>
 			{needsConfirm && !saved && (
 				<output className={styles.statusNote}>{t.chooseFolder}</output>
 			)}
