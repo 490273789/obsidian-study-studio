@@ -92,7 +92,12 @@ export const FlashcardApp: React.FC<FlashcardAppProps> = ({
 		busy: shellBusy,
 		editor: cardEditor,
 	} = useSyncExternalStore(shell.subscribe, shell.getSnapshot);
-	const homeSnapshot = useSyncExternalStore(deckHome.subscribe, deckHome.getSnapshot);
+	const subscribeDeckHome = useCallback(
+		(listener: () => void) => deckHome.subscribe(listener),
+		[deckHome],
+	);
+	const readDeckHome = useCallback(() => deckHome.getSnapshot(), [deckHome]);
+	const homeSnapshot = useSyncExternalStore(subscribeDeckHome, readDeckHome, readDeckHome);
 	const activeDeckSettingsDraft =
 		viewState.type !== "home" && homeSnapshot.settingsDraft?.ownerId === deckHomeOwnerId
 			? homeSnapshot.settingsDraft
