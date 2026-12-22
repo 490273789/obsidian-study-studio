@@ -6,7 +6,7 @@
 		select
 	) {
 		&:hover:not(:disabled):not([readonly]),
-		&:focus {
+		&:focus:not(:focus-visible) {
 			outline: none;
 			border-color: var(--fc-input-border-focus);
 			box-shadow: none;
@@ -85,7 +85,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	:is(.flashcard-root, .flashcard-settings-tab, .fc-overlay) :is(*, *::before, *::after) {
+	:is(.flashcard-root, .flashcard-settings-tab, .flashcard-modal-backdrop, .fc-overlay)
+		:is(*, *::before, *::after) {
 		animation-iteration-count: 1 !important;
 		scroll-behavior: auto !important;
 	}
@@ -95,7 +96,7 @@
 		transition-duration: 0.01ms !important;
 	}
 
-	:is(.flashcard-root, .fc-overlay) :is(*, *::before, *::after) {
+	:is(.flashcard-root, .flashcard-modal-backdrop, .fc-overlay) :is(*, *::before, *::after) {
 		animation-duration: 1ms !important;
 		transition-duration: 1ms !important;
 	}

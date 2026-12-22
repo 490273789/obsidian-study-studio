@@ -137,6 +137,14 @@
 	--fc-line-soft: color-mix(in srgb, var(--fc-surface-card) 90%, var(--fc-text));
 	--fc-line: color-mix(in srgb, var(--fc-surface-card) 85%, var(--fc-text));
 	--fc-line-strong: color-mix(in srgb, var(--fc-surface-card) 74%, var(--fc-text));
+
+	body#{palettes.$dark} & {
+		--fc-surface-raised: color-mix(in srgb, var(--fc-surface-card) 94%, var(--fc-text));
+		--fc-line-faint: color-mix(in srgb, var(--fc-surface-card) 89%, var(--fc-text));
+		--fc-line-soft: color-mix(in srgb, var(--fc-surface-card) 83%, var(--fc-text));
+		--fc-line: color-mix(in srgb, var(--fc-surface-card) 75%, var(--fc-text));
+		--fc-line-strong: color-mix(in srgb, var(--fc-surface-card) 60%, var(--fc-text));
+	}
 	--fc-list-bg: var(--fc-surface-card);
 	--fc-list-divider: var(--fc-line-soft);
 	--fc-list-hover: var(--fc-surface-hover);

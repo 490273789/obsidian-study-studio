@@ -22,12 +22,16 @@ export interface ReadingServices extends Pick<SessionPersistencePort, "getCard">
 	notes: ReadingNotes;
 	remember: (prefs: ReadingPreferences) => Promise<void>;
 	openSettings: () => void;
+	defaultEngineName?: () => string | null;
 	notify: (message: string) => void;
 }
 export interface ReadingHost extends ReadingServices {
 	prefs: ReadingPreferences;
 	home: DeckHome;
 	lifecycle: SessionLifecycle;
+	onOpenWordList?: (deckId: string) => void;
+	onOpenStudy?: (deckId: string) => void;
+	onCreateDeck?: () => void;
 }
 export type Source =
 	| { kind: "daily" }
@@ -136,6 +140,7 @@ export function ReadingEntry({ source }: { source: Source }) {
 							: "neutral"
 				}
 				icon={BookOpenText}
+				title={source.kind === "daily" ? t.entryHint : undefined}
 				onClick={() => reader.launch(source, true)}
 			>
 				{t[source.kind]}

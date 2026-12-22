@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
 import { FlashcardButton as Button } from "../../../../../core/ui/primitives/Button";
+import { FlashcardSelect } from "../../../../../core/ui/primitives/Select";
 import type { Article } from "../../../domain/reading/article";
 import type { ReadingStrings } from "../../../strings/reading";
 import type { ReadingHost } from "./ReadingEntry";
@@ -17,6 +18,7 @@ export function NoteAction({
 	const [saved, setSaved] = useState("");
 	const [folders, setFolders] = useState<string[]>([]);
 	const [folder, setFolder] = useState(host.prefs.folder ?? "/");
+	const [needsConfirm, setNeedsConfirm] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const lock = useRef(false);
 	async function save() {
@@ -33,11 +35,13 @@ export function NoteAction({
 				setFolders(options);
 				if (!host.prefs.folder || !options.includes(folder)) {
 					setFolder("/");
+					setNeedsConfirm(true);
 					return;
 				}
 			}
 			const path = await host.notes.save(folder, article);
 			setSaved(path);
+			setNeedsConfirm(false);
 			void host.remember({ folder }).catch(() => host.notify(t.preferencesFailed));
 		} catch {
 			host.notify(t.saveFailed);
@@ -50,18 +54,28 @@ export function NoteAction({
 	return (
 		<div className={styles.row}>
 			{!saved && folders.length > 0 && (
-				<label>
-					{t.folder}{" "}
-					<select value={folder} onChange={(e) => setFolder(e.target.value)}>
+				<label className={styles.folderField}>
+					<span>{t.folder}</span>
+					<FlashcardSelect value={folder} onChange={(e) => setFolder(e.target.value)}>
 						{folders.map((path) => (
-							<option key={path}>{path}</option>
+							<option key={path} value={path}>
+								{path}
+							</option>
 						))}
-					</select>
+					</FlashcardSelect>
 				</label>
 			)}
-			<Button size="sm" loading={busy} onClick={() => void save()}>
-				{saved ? t.saved : t.save}
+			<Button
+				size="sm"
+				variant={needsConfirm && !saved ? "secondary" : "neutral"}
+				loading={busy}
+				onClick={() => void save()}
+			>
+				{saved ? t.saved : needsConfirm ? t.saveConfirm : t.save}
 			</Button>
+			{needsConfirm && !saved && (
+				<output className={styles.statusNote}>{t.chooseFolder}</output>
+			)}
 		</div>
 	);
 }

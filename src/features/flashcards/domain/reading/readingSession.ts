@@ -1,6 +1,6 @@
 import type { AiService } from "../../../../core/ai";
 import { ReadingError, type Article, type Target } from "./article";
-import { generateReading, type ReadingRequest } from "./reading";
+import { generateReading, type ReadingPhase, type ReadingRequest } from "./reading";
 import type { ReadingWord } from "./words";
 import { group } from "./group";
 import { levels, nextTopic, type Level, type ReadingPreferences, type Topic } from "./preferences";
@@ -20,6 +20,7 @@ interface ReadingSnapshot {
 		sequence: number;
 	};
 	busy: boolean;
+	phase?: ReadingPhase;
 	proposal?: Plan;
 	retry?: Plan;
 	error?: unknown;
@@ -110,9 +111,16 @@ export class ReadingSession {
 		if (this.controller) return;
 		const operation = new AbortController();
 		this.controller = operation;
-		this.publish({ busy: true });
+		this.publish({ busy: true, phase: "writing" });
 		try {
-			const article = await generateReading(this.ai, plan.request, operation.signal);
+			const article = await generateReading(
+				this.ai,
+				plan.request,
+				operation.signal,
+				(phase) => {
+					if (this.controller === operation) this.publish({ busy: true, phase });
+				},
+			);
 			if (this.controller !== operation) return;
 			if (!plan.rewrite && this.snapshot.page?.rest.length === 0) this.covered.clear();
 			for (const target of article.targets) this.covered.add(target.card.id);

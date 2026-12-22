@@ -1,5 +1,5 @@
 import { useState, useEffect, useSyncExternalStore, useId, useRef } from "react";
-import { BookOpenText, X } from "lucide-react";
+import { BookOpenText, LoaderCircle, TriangleAlert, X } from "lucide-react";
 import { aiFailureCode } from "../../../../../core/ai/failures";
 import { aiErrorText } from "../../../../../core/i18n/ai";
 import { FlashcardButton as Button } from "../../../../../core/ui/primitives/Button";
@@ -7,8 +7,8 @@ import { ModalSurface } from "../../../../../core/ui/primitives/Modal";
 
 import type { ReadingWord } from "../../../domain/reading/words";
 import type { ReadingSession } from "../../../domain/reading/readingSession";
+import type { ReadingPhase } from "../../../domain/reading/reading";
 import { ReadingError } from "../../../domain/reading/article";
-import { group } from "../../../domain/reading/group";
 import { topics, nextTopic } from "../../../domain/reading/preferences";
 
 import { useFlashcardI18n } from "../../../strings/context";
@@ -18,6 +18,8 @@ import { ReadingSetup, type ReadingDraft } from "./ReadingSetup";
 import { Passage } from "./Passage";
 import { NoteAction } from "./NoteAction";
 import styles from "./Reading.module.scss";
+
+const PHASES: readonly ReadingPhase[] = ["writing", "checking", "repairing"];
 
 interface Props {
 	session: ReadingSession;
@@ -41,16 +43,16 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 		topic: "",
 	});
 	const { level, topic } = draft;
-	const { page, setup, busy, error, proposal, retry } = useSyncExternalStore(
+	const { page, setup, busy, phase, error, proposal, retry } = useSyncExternalStore(
 		session.subscribe,
 		session.getSnapshot,
 	);
-	const message =
-		error instanceof ReadingError
-			? t.failed
-			: retry
-				? aiErrorText(language, aiFailureCode(error))
-				: "";
+	const isValidationError = error instanceof ReadingError;
+	const message = isValidationError
+		? t.failed
+		: retry
+			? aiErrorText(language, aiFailureCode(error))
+			: "";
 	const marked = page?.marked ?? [];
 	const done = page?.done;
 	const dailySetup = setup && source.kind === "daily";
@@ -62,8 +64,9 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 	useEffect(() => {
 		if (body.current) body.current.scrollTop = 0;
 	}, [article, setup]);
+
 	function update(patch: Partial<ReadingDraft>) {
-		setDraft({ ...draft, ...patch });
+		setDraft((prev) => ({ ...prev, ...patch }));
 		session.reset(true);
 	}
 	function generate(pool: ReadingWord[], confirmed = false) {
@@ -93,39 +96,44 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 			setPracticing(false);
 		}
 	}
+
+	const phaseLabel =
+		phase === "checking"
+			? t.phaseChecking
+			: phase === "repairing"
+				? t.phaseRepairing
+				: t.phaseWriting;
+	const phaseIndex = phase ? PHASES.indexOf(phase) : 0;
+
 	return (
 		<ModalSurface
 			labelledBy={id}
 			describedBy={dailySetup ? id + "-summary" : undefined}
-			className={styles.modal}
+			className={`${styles.modal} ${setup ? styles.modalSetup : styles.modalReading}`}
 			onRequestClose={onClose}
 		>
 			{({ requestClose, initialFocusProps }) => (
 				<>
-					<div className="flashcard-modal-header">
+					<div
+						className={`flashcard-modal-header ${dailySetup ? styles.heroHeader : ""}`}
+					>
 						<div className="flashcard-modal-heading">
-							{!dailySetup && (
-								<div className="flashcard-modal-kicker fc-kicker">
-									<BookOpenText size={15} />
-									{t.title}
-								</div>
-							)}
-							<span className={styles.title} id={id}>
-								{setup ? t[source.kind] : article?.title}
-							</span>
+							<h2 className={"flashcard-modal-title " + styles.title} id={id}>
+								<span className={styles.titleIcon} aria-hidden="true">
+									<BookOpenText size={16} />
+								</span>
+								<span>{setup ? t[source.kind] : article?.title}</span>
+							</h2>
 							{dailySetup && (
 								<span className="flashcard-modal-subtitle" id={id + "-summary"}>
-									{t.dailySummary(
-										selected.length,
-										group(selected, false).words.length,
-									)}
+									{selected.length > 0 ? t.entryHint : t.summaryEmpty}
 								</span>
 							)}
 							{article && !setup && (
 								<span className="flashcard-modal-subtitle">
 									{article.level} · {t.topics[topics.indexOf(article.topic)]} ·{" "}
 									{article.wordCount} {t.words} · {article.targets.length}{" "}
-									{t.targets}{" "}
+									{t.targets}
 									{page?.rest.length
 										? " · " + page.rest.length + " " + t.remaining
 										: ""}
@@ -135,12 +143,33 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 						<Button
 							icon={X}
 							preset="icon"
+							className="flashcard-modal-close"
 							aria-label={t.close}
 							onClick={requestClose}
-							{...initialFocusProps}
+							{...(!setup && !article ? initialFocusProps : undefined)}
 						/>
 					</div>
 					<div ref={body} className="flashcard-modal-body">
+						{message && (
+							<div className={styles.errorBanner} role="alert">
+								<TriangleAlert size={15} aria-hidden="true" />
+								<span>{message}</span>
+							</div>
+						)}
+						{proposal && (
+							<output className={styles.proposalCard}>
+								<p className={styles.previewSummary}>
+									{proposal.pool.length < 5 ? t.fewer : t.split}
+								</p>
+								<div className={styles.previewChips}>
+									{proposal.request.words.map((w) => (
+										<span key={w.id} className={styles.wordChip}>
+											{w.word}
+										</span>
+									))}
+								</div>
+							</output>
+						)}
 						{setup && (
 							<ReadingSetup
 								draft={{
@@ -150,8 +179,11 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 								}}
 								source={source.kind}
 								home={host.home}
+								host={host}
 								fallback={initial.fallback}
 								busy={busy}
+								initialFocusProps={setup ? initialFocusProps : undefined}
+								onClose={requestClose}
 								onChange={update}
 								t={t}
 							/>
@@ -199,9 +231,11 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 								</div>
 								<small>{t.temporary}</small>
 								{done && (
-									<strong>
-										{t.done} · {marked.length} {t.weak}
-									</strong>
+									<output>
+										<strong>
+											{t.done} · {marked.length} {t.weak}
+										</strong>
+									</output>
 								)}
 								{marked.length > 0 && (
 									<Button
@@ -216,16 +250,31 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 					</div>
 					<div className={"flashcard-modal-footer " + styles.footer}>
 						{busy ? (
-							<>
-								<output>{t.loading}</output>
+							<div className={styles.busyFooter}>
+								<div className={styles.phaseStatus}>
+									<LoaderCircle
+										size={15}
+										className="spinning"
+										aria-hidden="true"
+									/>
+									<output>{phaseLabel}</output>
+									<div className={styles.phaseRail} aria-hidden="true">
+										{PHASES.map((step, i) => (
+											<span
+												key={step}
+												className={
+													i <= phaseIndex
+														? styles.phaseDotActive
+														: styles.phaseDot
+												}
+											/>
+										))}
+									</div>
+								</div>
 								<Button onClick={session.cancel}>{t.cancel}</Button>
-							</>
+							</div>
 						) : proposal ? (
 							<>
-								<span>
-									{proposal.pool.length < 5 ? t.fewer : t.split}{" "}
-									{proposal.request.words.map((w) => w.word).join(", ")}
-								</span>
 								<Button onClick={() => update({ selected: proposal.pool })}>
 									{t.reset}
 								</Button>
@@ -238,78 +287,117 @@ export function ReadingModal({ host, source, onClose, session, initial }: Props)
 							</>
 						) : (
 							<>
-								{message && (
-									<>
-										<span role="alert">{message}</span>
+								<div className={styles.footerLeading}>
+									{setup && !article && (
+										<Button variant="ghost" onClick={requestClose}>
+											{t.close}
+										</Button>
+									)}
+									{setup && !selected.length && !retry && (
+										<small className={styles.footerHint}>
+											{t.disabledHint}
+										</small>
+									)}
+								</div>
+								<div className={styles.footerActions}>
+									{message && !isValidationError && (
 										<Button onClick={host.openSettings}>{t.settings}</Button>
-									</>
-								)}
-								{setup && article && (
-									<Button
-										onClick={() => {
-											session.reset(false);
-										}}
-									>
-										{t.back}
-									</Button>
-								)}
-								{retry ? (
-									<>
+									)}
+									{setup && article && (
 										<Button
-											onClick={() =>
-												retry.rewrite
-													? session.reset()
-													: update({ selected: retry.pool })
-											}
+											onClick={() => {
+												session.reset(false);
+											}}
 										>
-											{retry.rewrite ? t.back : t.reset}
+											{t.back}
 										</Button>
-										<Button
-											variant="primary"
-											onClick={() => void session.run(retry)}
-										>
-											{t.retry}
-										</Button>
-									</>
-								) : setup ? (
-									<Button
-										variant="primary"
-										disabled={!selected.length}
-										onClick={() => generate(selected, selected.length < 5)}
-									>
-										{selected.length > 0 && selected.length < 5
-											? t.use
-											: t.generate}
-									</Button>
-								) : (
-									<>
-										{done && <Button onClick={requestClose}>{t.close}</Button>}
-										{page && page.rest.length > 0 && (
+									)}
+									{retry ? (
+										<>
 											<Button
-												variant={done ? "primary" : "secondary"}
-												onClick={() => {
-													setDraft({ ...draft, topic: "" });
-													void session.generate(
-														page.rest,
-														level,
-														nextTopic(page.article.topic),
-														manual,
-													);
-												}}
+												onClick={() =>
+													retry.rewrite
+														? session.reset()
+														: update({ selected: retry.pool })
+												}
 											>
-												{t.next}
+												{retry.rewrite ? t.back : t.reset}
 											</Button>
-										)}
-										{!done && (
 											<Button
 												variant="primary"
-												onClick={() => session.finish()}
+												onClick={() => void session.run(retry)}
 											>
-												{t.finish}
+												{t.retry}
 											</Button>
-										)}
-									</>
-								)}
+										</>
+									) : setup ? (
+										<Button
+											variant={selected.length ? "primary" : "neutral"}
+											disabled={!selected.length}
+											onClick={() => generate(selected, selected.length < 5)}
+										>
+											{selected.length > 0 && selected.length < 5
+												? t.use
+												: t.generate}
+										</Button>
+									) : (
+										<>
+											{done && (
+												<Button onClick={requestClose}>{t.close}</Button>
+											)}
+											{done &&
+												(!page || !page.rest.length) &&
+												(marked.length > 0 ? (
+													<Button
+														variant="primary"
+														disabled={busy || practicing}
+														onClick={() => void practice()}
+													>
+														{t.practice} ({marked.length})
+													</Button>
+												) : (
+													<Button
+														variant="primary"
+														onClick={() => {
+															update({
+																topic: "",
+																selected: draft.selected,
+															});
+														}}
+													>
+														{t.restart}
+													</Button>
+												))}
+											{page && page.rest.length > 0 && (
+												<Button
+													variant={done ? "primary" : "secondary"}
+													onClick={() => {
+														setDraft((prev) => ({
+															...prev,
+															topic: "",
+														}));
+														void session.generate(
+															page.rest,
+															level,
+															nextTopic(page.article.topic),
+															manual,
+														);
+													}}
+												>
+													{t.next}
+												</Button>
+											)}
+											{!done && (
+												<Button
+													variant="primary"
+													onClick={() => session.finish()}
+												>
+													{t.finish}
+												</Button>
+											)}
+										</>
+									)}
+								</div>
 							</>
 						)}
 					</div>

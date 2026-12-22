@@ -237,6 +237,15 @@ export const FlashcardApp: React.FC<FlashcardAppProps> = ({
 										home: deckHome,
 										lifecycle: sessionLifecycle,
 										prefs: settings.readingPreferences ?? {},
+										onOpenWordList: (deckId) => {
+											void shell.navigate("word-list", deckId);
+										},
+										onOpenStudy: (deckId) => {
+											void shell.navigate("study", deckId);
+										},
+										onCreateDeck: () => {
+											shell.openCreateCard();
+										},
 									}
 								: null
 						}

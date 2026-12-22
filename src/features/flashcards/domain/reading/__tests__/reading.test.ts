@@ -1,4 +1,4 @@
-import { studyWords } from "../group";
+import { deckEligibleCounts, deckWordDiagnostics, studyWords } from "../group";
 import type { StudyResultSnapshot } from "../../sessions/sessionLifecycle";
 import { FSRSScheduler, toFSRSRating } from "../../sessions/scheduler";
 import { matchesForm } from "../inflection";
@@ -374,4 +374,58 @@ it("allows a fresh selection once the previous pool has been covered", async () 
 	session.reset(true);
 	await session.generate([word], "B2", "Science", true, true);
 	expect(session.getSnapshot().page).toMatchObject({ sequence: 2, article: { level: "B2" } });
+});
+
+it("reports reading diagnostics for empty, unstudied, filtered and eligible decks", () => {
+	const mkCard = (id: string, front: string, state: State) => ({
+		id,
+		front,
+		back: "含义",
+		sourceFile: "a.md",
+		indexInFile: 0,
+		fsrsCard: { ...createEmptyCard(new Date(500)), state },
+	});
+	const decks = [
+		{ id: "new", cards: [mkCard("1", "apple", State.New)] },
+		{
+			id: "filtered",
+			cards: [mkCard("2", "![[img]]", State.Review)],
+		},
+		{
+			id: "ready",
+			cards: [mkCard("3", "take off", State.Review), mkCard("4", "banana", State.New)],
+		},
+	];
+	const home = {
+		getSnapshot: () => ({ decks: decks.map((d) => ({ id: d.id })) }),
+		getDeck: (id: string) => decks.find((d) => d.id === id) ?? null,
+	} as unknown as Parameters<typeof deckWordDiagnostics>[0];
+
+	expect(deckWordDiagnostics(home, "new", true)).toMatchObject({
+		deckCount: 1,
+		totalCards: 1,
+		newCards: 1,
+		eligibleWords: 0,
+	});
+	expect(deckWordDiagnostics(home, "filtered", true)).toMatchObject({
+		deckCount: 1,
+		totalCards: 1,
+		newCards: 0,
+		filteredCards: 1,
+		eligibleWords: 0,
+	});
+	expect(deckEligibleCounts(home, true)).toEqual({ new: 0, filtered: 0, ready: 1 });
+});
+
+it("emits writing, checking and repairing phases during generation", async () => {
+	const phases: string[] = [];
+	const generate = vi
+		.fn()
+		.mockResolvedValueOnce(reply({ ...example, uses: [] }))
+		.mockResolvedValueOnce(reply(example))
+		.mockResolvedValueOnce(approved());
+	await generateReading({ generate }, input, new AbortController().signal, (phase) =>
+		phases.push(phase),
+	);
+	expect(phases).toEqual(["writing", "repairing", "checking"]);
 });

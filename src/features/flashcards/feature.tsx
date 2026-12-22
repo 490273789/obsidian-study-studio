@@ -49,7 +49,7 @@ const MIGRATE_IDENTITIES_COMMAND_ID = "migrate-card-identities";
 const REPAIR_IDENTITIES_COMMAND_ID = "repair-card-identities";
 
 interface FlashcardFeatureDeps {
-	ai: Pick<AiService, "generate">;
+	ai: Pick<AiService, "generate"> & Partial<Pick<AiService, "getSnapshot">>;
 	store: WorkbenchStore;
 	net: OutboundPort;
 	plugin?: Plugin;
@@ -405,6 +405,19 @@ export function createFlashcardFeature(deps: FlashcardFeatureDeps) {
 								getCard: (deckId, id) => repo.sessions.getCard(deckId, id),
 								notes: createReadingNotes(app),
 								openSettings: () => host.settingsTab.open(AI_ENGINE_SECTION_ID),
+								defaultEngineName: () => {
+									const snapshot = deps.ai.getSnapshot?.();
+									if (!snapshot) return null;
+									const { engines, defaults } = snapshot.settings;
+									const llmEngines = engines.filter((e) => e.kind === "llm");
+									const preferred = defaults.llm
+										? llmEngines.find((e) => e.id === defaults.llm)
+										: undefined;
+									const engine = preferred ?? llmEngines[0];
+									if (!engine || engine.kind !== "llm") return null;
+									const label = engine.name || engine.model || engine.provider;
+									return label.trim() || null;
+								},
 								remember: async (patch) => {
 									await host.settings.update((current) => ({
 										readingPreferences: {

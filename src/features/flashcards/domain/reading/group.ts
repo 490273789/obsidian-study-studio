@@ -1,10 +1,54 @@
+import { State } from "ts-fsrs";
 import type { ReadingWord } from "./words";
+import { readingWord } from "./words";
 import { candidates } from "./reading";
 import type { DeckHome } from "../decks/deckHome";
 import { shuffleArray } from "../../../../core/shared/utils";
 import type { StudyResultSnapshot } from "../sessions/sessionLifecycle";
 
 import type { SessionPersistencePort } from "../sessions/sessionPersistence";
+
+export interface ReadingDiagnostics {
+	readonly deckCount: number;
+	readonly totalCards: number;
+	readonly newCards: number;
+	readonly filteredCards: number;
+	readonly eligibleWords: number;
+}
+
+export function deckWordDiagnostics(
+	home: DeckHome,
+	deckId: string,
+	daily: boolean,
+): ReadingDiagnostics {
+	const ids = deckId ? [deckId] : home.getSnapshot().decks.map((deck) => deck.id);
+	const decks = ids.flatMap((id) => home.getDeck(id) ?? []);
+	let totalCards = 0;
+	let newCards = 0;
+	let filteredCards = 0;
+	for (const deck of decks) {
+		for (const card of deck.cards) {
+			totalCards += 1;
+			if (card.fsrsCard.state === State.New) {
+				newCards += 1;
+				if (daily) continue;
+			}
+			if (!readingWord(card)) filteredCards += 1;
+		}
+	}
+	const eligibleWords = candidates(decks, daily, Date.now()).length;
+	return { deckCount: decks.length, totalCards, newCards, filteredCards, eligibleWords };
+}
+
+export function deckEligibleCounts(home: DeckHome, daily: boolean): Record<string, number> {
+	const counts: Record<string, number> = {};
+	const now = Date.now();
+	for (const summary of home.getSnapshot().decks) {
+		const deck = home.getDeck(summary.id);
+		counts[summary.id] = deck ? candidates([deck], daily, now).length : 0;
+	}
+	return counts;
+}
 
 export function studyWords(
 	source: Pick<SessionPersistencePort, "getCard">,

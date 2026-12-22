@@ -70,10 +70,13 @@ function reviewData(article: Article) {
 	});
 }
 
+export type ReadingPhase = "writing" | "checking" | "repairing";
+
 export async function generateReading(
 	ai: Pick<AiService, "generate">,
 	request: ReadingRequest,
 	signal: AbortSignal,
+	onPhase?: (phase: ReadingPhase) => void,
 ) {
 	const { words, ...options } = request;
 	const data = JSON.stringify({
@@ -100,9 +103,11 @@ export async function generateReading(
 	}
 	let repair = "";
 	for (;;) {
+		onPhase?.(repair ? "repairing" : "writing");
 		const raw = await ask(instructions + repair, data);
 		try {
 			const article = parseArticle(raw, request);
+			onPhase?.("checking");
 			const review = await ask(reviewInstructions, reviewData(article));
 			verifyReview(review, article);
 			return article;
