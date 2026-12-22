@@ -13,7 +13,7 @@
 		}
 	}
 
-	button:focus-visible {
+	button:not(.flashcard-source-anchor):focus-visible {
 		outline: none;
 		border-color: var(--fc-input-border-focus);
 		box-shadow: none;

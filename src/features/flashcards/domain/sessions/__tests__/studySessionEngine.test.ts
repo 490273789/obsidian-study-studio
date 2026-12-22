@@ -319,4 +319,15 @@ describe("study session selectors", () => {
 			label: "2/3",
 		});
 	});
+
+	it("includes queued repeat cards in total progress so the denominator never regresses", () => {
+		const session = makeSession({ currentIndex: 2, repeatQueue: ["card-1"] });
+
+		expect(getStudyProgress(session)).toEqual({
+			current: 3,
+			total: 4,
+			percent: 75,
+			label: "3/4",
+		});
+	});
 });

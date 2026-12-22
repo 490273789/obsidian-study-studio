@@ -23,6 +23,13 @@
 		--fc-button-bg: color-mix(in srgb, var(--fc-primary-fill) 22%, var(--fc-surface-card));
 		animation: flashcard-pronunciation-pulse 900ms ease-in-out infinite alternate;
 	}
+
+	&.is-unavailable {
+		--fc-button-border: var(--fc-line);
+		--fc-button-bg: transparent;
+		--fc-button-text: var(--fc-muted);
+		opacity: 0.6;
+	}
 }
 
 @keyframes flashcard-pronunciation-pulse {

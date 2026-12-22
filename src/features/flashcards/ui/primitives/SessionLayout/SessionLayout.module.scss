@@ -10,12 +10,12 @@
 	background:
 		radial-gradient(
 			900px 420px at 14% 0%,
-			color-mix(in srgb, var(--fc-primary-fill) 13%, transparent),
+			color-mix(in srgb, var(--fc-primary-fill) 16%, transparent),
 			transparent 65%
 		),
 		radial-gradient(
 			760px 380px at 88% 100%,
-			color-mix(in srgb, var(--fc-tertiary-fill) 11%, transparent),
+			color-mix(in srgb, var(--fc-tertiary-fill) 13%, transparent),
 			transparent 65%
 		),
 		var(--fc-surface-canvas);
@@ -25,12 +25,12 @@
 	background:
 		radial-gradient(
 			900px 420px at 14% 0%,
-			color-mix(in srgb, var(--fc-primary-fill) 9%, transparent),
+			color-mix(in srgb, var(--fc-primary-fill) 13%, transparent),
 			transparent 65%
 		),
 		radial-gradient(
 			760px 380px at 88% 100%,
-			color-mix(in srgb, var(--fc-tertiary-fill) 7%, transparent),
+			color-mix(in srgb, var(--fc-tertiary-fill) 10%, transparent),
 			transparent 65%
 		),
 		var(--fc-surface-canvas);
@@ -106,7 +106,7 @@
 		align-items: center;
 		justify-content: center;
 		min-width: 16px;
-		font-size: 11px;
+		font-size: var(--fc-font-xs);
 		font-family: var(--fc-font-ui);
 		font-weight: var(--fc-weight-medium);
 		padding: 1px 6px;
@@ -120,6 +120,9 @@
 
 @container session (max-width: #{breakpoints.$phone}) {
 	.content:global(.flashcard-content) {
+		--fc-control-sm: 36px;
+		--fc-control-md: 40px;
+		--fc-control-lg: 44px;
 		flex: 1 1 auto;
 		padding-block: var(--fc-space-3);
 
@@ -130,6 +133,9 @@
 	}
 
 	.footer:global(.flashcard-footer) {
+		--fc-control-sm: 36px;
+		--fc-control-md: 40px;
+		--fc-control-lg: 44px;
 		width: 100%;
 		min-height: 0;
 		margin: 0;

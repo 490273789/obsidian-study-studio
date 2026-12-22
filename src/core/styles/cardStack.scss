@@ -16,6 +16,19 @@
 		align-items: center;
 		justify-content: center;
 	}
+
+	.flashcard-complete-title {
+		margin: 0;
+		font-size: var(--fc-font-2xl);
+		font-weight: var(--fc-weight-semibold);
+		color: var(--fc-text);
+	}
+
+	.flashcard-complete-meta {
+		margin: 0;
+		font-size: var(--fc-font-sm);
+		color: var(--fc-muted);
+	}
 }
 .flashcard-content {
 	min-height: 0;
@@ -39,10 +52,16 @@
 	flex-direction: column;
 	flex-shrink: 0;
 	gap: var(--fc-space-5);
-	background: var(--fc-surface-card);
+	background:
+		linear-gradient(
+			180deg,
+			color-mix(in srgb, var(--fc-primary-fill) 7%, transparent) 0%,
+			transparent 88px
+		),
+		var(--fc-surface-card);
 	backdrop-filter: var(--fc-glass-backdrop);
 	-webkit-backdrop-filter: var(--fc-glass-backdrop);
-	border: 1px solid color-mix(in srgb, var(--fc-primary) 12%, var(--fc-line));
+	border: 1px solid color-mix(in srgb, var(--fc-primary) 20%, var(--fc-line));
 	border-radius: var(--fc-radius-lg);
 	padding: 32px 36px;
 	box-shadow: var(--fc-shadow-card);
@@ -75,10 +94,22 @@
 	overflow: visible;
 	margin-top: var(--fc-space-1);
 	padding: var(--fc-space-4) var(--fc-space-5);
-	background: color-mix(in srgb, var(--fc-surface-canvas) 62%, var(--fc-surface-card));
-	border: 1px solid var(--fc-line-soft);
+	background: color-mix(in srgb, var(--fc-surface-canvas) 70%, var(--fc-surface-card));
+	border: none;
 	border-radius: var(--fc-radius-md);
 	box-shadow: none;
+
+	> .flashcard-label {
+		position: static;
+		width: auto;
+		height: auto;
+		margin: 0 0 var(--fc-space-2);
+		overflow: visible;
+		clip: auto;
+		font-size: var(--fc-font-xs);
+		font-weight: var(--fc-weight-medium);
+		color: var(--fc-muted);
+	}
 
 	.flashcard-markdown {
 		font-size: var(--fc-font-md);
@@ -231,6 +262,12 @@ button.flashcard-source-anchor {
 	&:focus-visible {
 		outline: 2px solid var(--fc-focus-ring);
 		outline-offset: 2px;
+	}
+
+	@media (pointer: coarse) {
+		min-height: var(--fc-touch-target);
+		min-width: var(--fc-touch-target);
+		padding: var(--fc-space-2) var(--fc-space-3);
 	}
 }
 .fc-kbd {

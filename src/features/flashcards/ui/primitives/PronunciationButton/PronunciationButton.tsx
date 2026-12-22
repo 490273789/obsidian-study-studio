@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { Volume2 } from "lucide-react";
+import { Volume2, VolumeX } from "lucide-react";
 import { Notice } from "obsidian";
 import type {
 	PronunciationFailureReason,
@@ -73,10 +73,26 @@ export const PronunciationButton: React.FC<PronunciationButtonRuntimeProps> = ({
 		};
 	}, [normalizedText, availabilityKey, runtime]);
 
-	if (availability.text !== normalizedText || !availability.available) return null;
+	const isResolved = availability.text === normalizedText;
+	if (!isResolved) return null;
+
+	const label = t("pronunciation.play", { word: normalizedText });
+	if (!availability.available) {
+		const unavailableLabel = t("pronunciation.notConfigured");
+		return (
+			<FlashcardButton
+				preset="icon"
+				icon={VolumeX}
+				iconSize={15}
+				className="flashcard-pronunciation-button is-unavailable"
+				aria-label={unavailableLabel}
+				title={unavailableLabel}
+				disabled
+			/>
+		);
+	}
 
 	const isSpeaking = snapshot.speakingText === normalizedText;
-	const label = t("pronunciation.play", { word: normalizedText });
 
 	return (
 		<FlashcardButton
@@ -88,11 +104,9 @@ export const PronunciationButton: React.FC<PronunciationButtonRuntimeProps> = ({
 			title={shortcut ? `${label} (${shortcut})` : label}
 			aria-pressed={isSpeaking}
 			onClick={(event) => {
-				if (event.detail > 0) {
-					event.currentTarget
-						.closest<HTMLElement>(".flashcard-study")
-						?.focus({ preventScroll: true });
-				}
+				event.currentTarget
+					.closest<HTMLElement>(".flashcard-study")
+					?.focus({ preventScroll: true });
 				void runtime
 					.speak(normalizedText, "manual")
 					.then((outcome) => {

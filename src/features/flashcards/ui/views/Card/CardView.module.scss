@@ -56,6 +56,18 @@
 		color: color-mix(in srgb, var(--fc-red) 84%, var(--fc-text));
 	}
 
+	&[data-tone="hard"] {
+		color: color-mix(in srgb, var(--fc-orange) 84%, var(--fc-text));
+	}
+
+	&[data-tone="good"] {
+		color: color-mix(in srgb, var(--fc-primary) 88%, var(--fc-text));
+	}
+
+	&[data-tone="easy"] {
+		color: color-mix(in srgb, var(--fc-lime) 84%, var(--fc-text));
+	}
+
 	&[data-tone="mastered"] {
 		color: color-mix(in srgb, var(--fc-rating-mastered) 88%, var(--fc-text));
 	}
@@ -93,11 +105,8 @@
 	--fc-button-bg: transparent;
 	--fc-button-border: transparent;
 	--fc-button-border-hover: var(--fc-line);
-	padding-inline: 0 var(--fc-space-2);
-
-	&:hover:not(:disabled) {
-		padding-inline-start: var(--fc-space-2);
-	}
+	padding-inline: var(--fc-space-2);
+	margin-inline-start: calc(-1 * var(--fc-space-2));
 }
 
 .undoLabel {
@@ -124,10 +133,10 @@
 :global(button.flashcard-btn).ratingBtn {
 	--fc-rating-text: color-mix(in srgb, var(--fc-rating-color) 82%, var(--fc-text));
 	--fc-button-accent: var(--fc-rating-color);
-	--fc-button-bg: color-mix(in srgb, var(--fc-rating-color) 8%, var(--fc-surface-card));
-	--fc-button-bg-hover: color-mix(in srgb, var(--fc-rating-color) 16%, var(--fc-surface-card));
-	--fc-button-border: color-mix(in srgb, var(--fc-rating-color) 42%, var(--fc-line));
-	--fc-button-border-hover: color-mix(in srgb, var(--fc-rating-color) 76%, var(--fc-line));
+	--fc-button-bg: color-mix(in srgb, var(--fc-rating-color) 10%, var(--fc-surface-card));
+	--fc-button-bg-hover: color-mix(in srgb, var(--fc-rating-color) 18%, var(--fc-surface-card));
+	--fc-button-border: color-mix(in srgb, var(--fc-rating-color) 62%, var(--fc-line));
+	--fc-button-border-hover: color-mix(in srgb, var(--fc-rating-color) 86%, var(--fc-line));
 	--fc-button-text: var(--fc-text);
 	position: relative;
 	min-height: 70px;
@@ -217,12 +226,6 @@
 	transition:
 		color var(--fc-motion-quick) ease,
 		border-color var(--fc-motion-quick) ease;
-
-	&[data-has-cjk="true"] {
-		font-family: var(--fc-font-ui);
-		font-size: 11px;
-		line-height: 1.25;
-	}
 }
 
 .rating1 {
@@ -238,9 +241,9 @@
 :global(button.flashcard-btn).rating3 {
 	grid-area: r3;
 	--fc-rating-color: var(--fc-primary);
-	--fc-button-bg: color-mix(in srgb, var(--fc-primary-fill) 16%, var(--fc-surface-card));
-	--fc-button-bg-hover: color-mix(in srgb, var(--fc-primary-fill) 24%, var(--fc-surface-card));
-	--fc-button-border: color-mix(in srgb, var(--fc-primary) 44%, var(--fc-line));
+	--fc-button-bg: color-mix(in srgb, var(--fc-primary-fill) 18%, var(--fc-surface-card));
+	--fc-button-bg-hover: color-mix(in srgb, var(--fc-primary-fill) 28%, var(--fc-surface-card));
+	--fc-button-border: color-mix(in srgb, var(--fc-primary) 62%, var(--fc-line));
 	--fc-button-border-hover: var(--fc-primary);
 
 	.ratingKey {
@@ -313,6 +316,23 @@
 	flex-shrink: 0;
 }
 
+.shortcutModalKeyGrid {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--fc-space-2) var(--fc-space-3);
+}
+
+.shortcutModalKeyPair {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--fc-space-1);
+	font-size: var(--fc-font-xs);
+	color: var(--fc-muted);
+	white-space: nowrap;
+}
+
 @container session (max-width: #{breakpoints.$phone}) {
 	/* Place secondary actions (Undo + Effortless) ABOVE the 2x2 memory ratings
 	 * so the bottom thumb zone holds only the 4 high-frequency ratings. */
@@ -350,6 +370,10 @@
 @media (pointer: coarse) {
 	:global(button.flashcard-btn).undoBtn {
 		width: auto;
+		min-height: var(--fc-touch-target);
+	}
+
+	:global(button.flashcard-btn).rating5 {
 		min-height: var(--fc-touch-target);
 	}
 

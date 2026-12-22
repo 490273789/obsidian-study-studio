@@ -169,7 +169,7 @@ export function getStudyProgress(session: StudySession): {
 	percent: number;
 	label: string;
 } {
-	const total = session.cardQueue.length;
+	const total = session.cardQueue.length + session.repeatQueue.length;
 	const current = total === 0 ? 0 : Math.min(session.currentIndex + 1, total);
 	const percent = total === 0 ? 0 : (current / total) * 100;
 	return {

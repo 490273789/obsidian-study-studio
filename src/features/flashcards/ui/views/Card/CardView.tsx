@@ -1,6 +1,6 @@
 import type { CardMotion } from "../../answerPresentationTransition";
 import React, { useMemo, useState } from "react";
-import { Check, Keyboard, PartyPopper, RotateCcw, X } from "lucide-react";
+import { FastForward, Keyboard, PartyPopper, RotateCcw, X } from "lucide-react";
 import { Notice } from "obsidian";
 import { cls } from "../../../../../core/shared/classNames";
 import type { RatingButton, StudyRating } from "../../../../../core/shared/types";
@@ -104,6 +104,12 @@ export const CardView = React.memo(function CardView({
 		});
 	};
 
+	const notifyUndone = () => {
+		const rawFront = session.currentCard?.front ?? "";
+		const snippet = rawFront.replace(/\s+/g, " ").trim().slice(0, 24);
+		new Notice(snippet ? t("study.undoneCard", { card: snippet }) : t("study.undone"));
+	};
+
 	const handlePrevious = async () => {
 		setSaveError(null);
 		const outcome = await transition.act({
@@ -111,7 +117,7 @@ export const CardView = React.memo(function CardView({
 			reference: session.reference,
 		});
 		if (outcome.kind === "applied") {
-			new Notice(t("study.undone"));
+			notifyUndone();
 		} else if (outcome.kind === "failed") {
 			setSaveError({ key: presentedCard.presentationKey, kind: "undo" });
 		}
@@ -137,22 +143,28 @@ export const CardView = React.memo(function CardView({
 			setSaveError({ key: presentedCard.presentationKey, kind: "rate", rating });
 		},
 		onStudyRateCleared: () => setFeedbackState(null),
-		onStudyUndone: () => new Notice(t("study.undone")),
+		onStudyUndone: notifyUndone,
 		onStudyUndoFailed: () => setSaveError({ key: presentedCard.presentationKey, kind: "undo" }),
 	});
 
 	// Check if session is complete
 	if (!currentCard) {
 		return (
-			<div className="flashcard-complete">
+			<main className="flashcard-complete">
 				<div className="flashcard-complete-icon">
 					<PartyPopper size={48} aria-hidden="true" />
 				</div>
-				<div>{t("study.completeTitle")}</div>
+				<h1 className="flashcard-complete-title">{t("study.completeTitle")}</h1>
+				<p className="flashcard-complete-meta">
+					{t("study.answers", {
+						deckName: session.originDeck.name,
+						totalReviews: session.progress.completed,
+					})}
+				</p>
 				<FlashcardButton variant="primary" onClick={onClose}>
 					{t("study.backToDeck")}
 				</FlashcardButton>
-			</div>
+			</main>
 		);
 	}
 
@@ -164,7 +176,7 @@ export const CardView = React.memo(function CardView({
 			<FlashcardButton
 				key={btn.rating}
 				size={isMastered ? "sm" : "lg"}
-				icon={isMastered ? Check : undefined}
+				icon={isMastered ? FastForward : undefined}
 				iconSize={isMastered ? 14 : undefined}
 				className={cls(styles.ratingBtn, RATING_CLASSES[btn.rating])}
 				data-selected-rating={isSelected ? "true" : undefined}
@@ -197,10 +209,9 @@ export const CardView = React.memo(function CardView({
 					)}
 					<span
 						className={cls("flashcard-rating-interval", styles.ratingKey)}
-						data-has-cjk={btn.rating === 3 ? "true" : undefined}
 						aria-hidden="true"
 					>
-						{btn.rating === 3 ? `3 / ${t("common.space")}` : btn.shortcut}
+						{btn.shortcut}
 					</span>
 				</span>
 			</FlashcardButton>
@@ -254,6 +265,18 @@ export const CardView = React.memo(function CardView({
 						})}
 						progressPercent={completedPercent}
 						repeatBadge={repeatBadge}
+						extraActions={
+							<FlashcardButton
+								preset="icon"
+								icon={Keyboard}
+								iconSize={15}
+								size="sm"
+								disabled={isTransitioning}
+								onClick={() => setShowShortcuts(true)}
+								title={t("study.shortcutsTitle")}
+								aria-label={t("study.shortcutsTitle")}
+							/>
+						}
 						extraMenuItems={[
 							{
 								key: "shortcuts",
@@ -290,7 +313,21 @@ export const CardView = React.memo(function CardView({
 				}
 				footer={
 					<div className={styles.footerStack}>
-						{currentSaveError && (
+						{sessionSurfaceFooter({
+							busy: isTransitioning,
+							answerVisible: showAnswer,
+							onReveal: handleReveal,
+							revealLabel: t("common.showAnswer"),
+							shortcutLabel: t("common.space"),
+							leadingAction: undoButton,
+							children: (
+								<div className={styles.responseControls}>
+									{undoButton}
+									{ratingButtons.map(renderRatingButton)}
+								</div>
+							),
+						})}
+						{currentSaveError ? (
 							<div className={styles.inlineErrorBanner} role="alert">
 								<span>
 									{t(
@@ -314,33 +351,39 @@ export const CardView = React.memo(function CardView({
 									{t("study.retry")}
 								</FlashcardButton>
 							</div>
+						) : (
+							<output
+								className={styles.commitFeedbackSlot}
+								aria-live="polite"
+								aria-atomic="true"
+							>
+								{selectedRating === 1 && (
+									<div className={styles.commitFeedback} data-tone="repeat">
+										{t("study.queuedRepeat")}
+									</div>
+								)}
+								{selectedRating === 2 && (
+									<div className={styles.commitFeedback} data-tone="hard">
+										{t("study.scheduledHard")}
+									</div>
+								)}
+								{selectedRating === 3 && (
+									<div className={styles.commitFeedback} data-tone="good">
+										{t("study.scheduledGood")}
+									</div>
+								)}
+								{selectedRating === 4 && (
+									<div className={styles.commitFeedback} data-tone="easy">
+										{t("study.scheduledEasy")}
+									</div>
+								)}
+								{selectedRating === 5 && (
+									<div className={styles.commitFeedback} data-tone="mastered">
+										{t("study.scheduledEffortless")}
+									</div>
+								)}
+							</output>
 						)}
-						{sessionSurfaceFooter({
-							busy: isTransitioning,
-							answerVisible: showAnswer,
-							onReveal: handleReveal,
-							revealLabel: t("common.showAnswer"),
-							shortcutLabel: t("common.space"),
-							leadingAction: session.canPrevious ? undoButton : undefined,
-							children: (
-								<div className={styles.responseControls}>
-									{undoButton}
-									{ratingButtons.map(renderRatingButton)}
-								</div>
-							),
-						})}
-						<div className={styles.commitFeedbackSlot} aria-live="polite">
-							{selectedRating === 1 && (
-								<div className={styles.commitFeedback} data-tone="repeat">
-									{t("study.queuedRepeat")}
-								</div>
-							)}
-							{selectedRating === 5 && (
-								<div className={styles.commitFeedback} data-tone="mastered">
-									{t("study.scheduledEffortless")}
-								</div>
-							)}
-						</div>
 					</div>
 				}
 			>
@@ -381,12 +424,24 @@ export const CardView = React.memo(function CardView({
 									</li>
 									<li className={styles.shortcutModalRow}>
 										<span>{t("study.shortcutRatings")}</span>
-										<span className={styles.shortcutModalKeys}>
-											<kbd className="fc-kbd">1</kbd>
-											<kbd className="fc-kbd">2</kbd>
-											<kbd className="fc-kbd">3</kbd>
-											<kbd className="fc-kbd">{t("common.space")}</kbd>
-											<kbd className="fc-kbd">4</kbd>
+										<span className={styles.shortcutModalKeyGrid}>
+											<span className={styles.shortcutModalKeyPair}>
+												<kbd className="fc-kbd">1</kbd>
+												<span>{t("ratings.again")}</span>
+											</span>
+											<span className={styles.shortcutModalKeyPair}>
+												<kbd className="fc-kbd">2</kbd>
+												<span>{t("ratings.hard")}</span>
+											</span>
+											<span className={styles.shortcutModalKeyPair}>
+												<kbd className="fc-kbd">3</kbd>
+												<kbd className="fc-kbd">{t("common.space")}</kbd>
+												<span>{t("ratings.good")}</span>
+											</span>
+											<span className={styles.shortcutModalKeyPair}>
+												<kbd className="fc-kbd">4</kbd>
+												<span>{t("ratings.easy")}</span>
+											</span>
 										</span>
 									</li>
 									<li className={styles.shortcutModalRow}>

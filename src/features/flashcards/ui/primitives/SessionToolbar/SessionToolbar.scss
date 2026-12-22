@@ -12,7 +12,11 @@
 	gap: var(--fc-space-3);
 	min-width: 0;
 	min-height: 48px;
-	padding: var(--fc-space-2) max(var(--fc-space-5), calc((100% - 760px) / 2 + var(--fc-space-4)));
+	padding: var(--fc-space-2)
+		max(
+			var(--page-viewport-gutter, var(--fc-space-4)),
+			calc((100% - var(--page-content-width, 680px)) / 2)
+		);
 }
 .flashcard-session-identity {
 	display: flex;
@@ -34,6 +38,9 @@
 	font-size: var(--fc-font-xs);
 	color: var(--fc-muted);
 	white-space: nowrap;
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
 	display: inline-flex;
 	align-items: center;
 	&::after {
@@ -94,35 +101,55 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--fc-space-1) var(--fc-space-4);
-	padding: var(--fc-space-1) max(var(--fc-space-5), calc((100% - 760px) / 2 + var(--fc-space-4)))
+	padding: var(--fc-space-1)
+		max(
+			var(--page-viewport-gutter, var(--fc-space-4)),
+			calc((100% - var(--page-content-width, 680px)) / 2)
+		)
 		var(--fc-space-2);
 	border-top: 1px solid var(--fc-line-faint);
 	font-size: var(--fc-font-xs);
 	color: var(--fc-muted);
 	font-variant-numeric: tabular-nums;
 }
-.flashcard-session-progress-track {
-	display: block;
-	width: 100%;
-	height: 4px;
+.flashcard-session-progress-rail {
+	position: relative;
+	padding: 0
+		max(
+			var(--page-viewport-gutter, var(--fc-space-4)),
+			calc((100% - var(--page-content-width, 680px)) / 2)
+		)
+		var(--fc-space-2);
+}
+.flashcard-session-progress-native {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
 	overflow: hidden;
-	border-radius: 0;
-	background: var(--fc-line-faint);
-	appearance: none;
+	clip-path: inset(50%);
+	white-space: nowrap;
 	border: 0;
-	&::-webkit-progress-bar {
-		background: var(--fc-line-faint);
-	}
-	&::-webkit-progress-value {
-		background: var(--fc-progress);
-		border-radius: 0 var(--fc-radius-pill) var(--fc-radius-pill) 0;
-		transition: var(--fc-transition-progress);
-	}
-	&::-moz-progress-bar {
-		background: var(--fc-progress);
-		border-radius: 0 var(--fc-radius-pill) var(--fc-radius-pill) 0;
-		transition: var(--fc-transition-progress);
-	}
+}
+.flashcard-session-progress-track {
+	width: 100%;
+	height: 5px;
+	overflow: hidden;
+	border-radius: var(--fc-radius-pill);
+	background: color-mix(in srgb, var(--fc-line) 55%, var(--fc-surface-canvas));
+}
+.flashcard-session-progress-fill {
+	width: 100%;
+	height: 100%;
+	border-radius: var(--fc-radius-pill);
+	background: linear-gradient(
+		90deg,
+		var(--fc-progress),
+		color-mix(in srgb, var(--fc-tertiary-fill) 45%, var(--fc-progress))
+	);
+	transform-origin: left center;
+	transition: transform var(--fc-motion-slow, 220ms) var(--fc-ease-out);
 }
 .flashcard-session-timer {
 	color: var(--fc-muted);
@@ -135,8 +162,8 @@
 	border: 1px solid var(--fc-line-soft);
 }
 .flashcard-session-auto-pronunciation {
-	--fc-button-border: color-mix(in srgb, var(--fc-text) 22%, var(--fc-surface-card));
-	--fc-button-border-hover: var(--fc-line-strong);
+	--fc-button-border: color-mix(in srgb, var(--fc-text) 52%, var(--fc-surface-card));
+	--fc-button-border-hover: var(--fc-text);
 	--fc-button-text: var(--fc-muted);
 	border-radius: var(--fc-radius-pill);
 	padding-inline: var(--fc-space-2);
@@ -144,26 +171,13 @@
 
 	&:is(.active, [aria-pressed="true"]) {
 		--fc-button-accent: var(--fc-primary);
-		--fc-button-border: color-mix(in srgb, var(--fc-primary) 52%, var(--fc-line));
+		--fc-button-border: color-mix(in srgb, var(--fc-primary) 72%, var(--fc-line));
 		--fc-button-ink: var(--fc-primary);
 	}
 }
 
-.flashcard-session-auto-dot {
-	width: 6px;
-	height: 6px;
-	border-radius: var(--fc-radius-pill);
-	background: var(--fc-line-strong);
-	flex-shrink: 0;
-}
-
-.flashcard-session-auto-pronunciation:is(.active, [aria-pressed="true"])
-	.flashcard-session-auto-dot {
-	background: var(--fc-primary);
-}
-
 .flashcard-session-pronunciation-hint {
-	--fc-button-border: color-mix(in srgb, var(--fc-text) 22%, var(--fc-surface-card));
+	--fc-button-border: color-mix(in srgb, var(--fc-text) 52%, var(--fc-surface-card));
 	--fc-button-text: var(--fc-muted);
 	border-radius: var(--fc-radius-pill);
 	padding-inline: var(--fc-space-2);
@@ -192,6 +206,9 @@
 	.flashcard-session-metrics {
 		padding-inline: var(--fc-space-3);
 	}
+	.flashcard-session-progress-rail {
+		padding-inline: var(--fc-space-3);
+	}
 	.flashcard-session-identity {
 		flex: 1;
 		flex-direction: column;
@@ -215,5 +232,15 @@
 	.flashcard-session-pronunciation-hint {
 		min-width: var(--fc-control-sm);
 		padding-inline: 0;
+
+		@media (pointer: coarse) {
+			min-width: var(--fc-touch-target);
+		}
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.flashcard-session-progress-fill {
+		transition: none;
 	}
 }
