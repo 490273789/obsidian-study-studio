@@ -105,6 +105,15 @@ describe("CardSurface", () => {
 		expect(surface({ kind: "study", answerVisible: false }).key).toBe("presentation");
 	});
 
+	it("pauses live region announcements when liveRegionPaused is true", () => {
+		const liveRegion = CardSurface({
+			presented: presented("study"),
+			answerVisible: true,
+			liveRegionPaused: true,
+		}) as React.ReactElement<{ "aria-live"?: string }>;
+		expect(liveRegion.props["aria-live"]).toBe("off");
+	});
+
 	it("shows only the question before the answer is revealed", () => {
 		const result = surface({ kind: "study", answerVisible: false });
 		expect(result.question?.content).toBe("front");

@@ -13,6 +13,8 @@ interface CardSurfaceProps {
 	readonly answerVisible: boolean;
 	readonly pronunciationWord?: string | null;
 	readonly sessionDeckName?: string;
+	/** Pause card live-region announcements while a rating feedback message is active. */
+	readonly liveRegionPaused?: boolean;
 	/** Mode-specific feedback, input, or extra panels rendered inside the encounter stack. */
 	readonly children?: React.ReactNode;
 }
@@ -23,6 +25,7 @@ export const CardSurface: React.FC<CardSurfaceProps> = ({
 	answerVisible,
 	pronunciationWord,
 	sessionDeckName,
+	liveRegionPaused = false,
 	children,
 }) => {
 	const { onCardContextMenu } = useCardPresentationDependencies();
@@ -36,7 +39,11 @@ export const CardSurface: React.FC<CardSurfaceProps> = ({
 	});
 
 	return (
-		<div className="flashcard-card-live" aria-live="polite" aria-atomic="false">
+		<div
+			className="flashcard-card-live"
+			aria-live={liveRegionPaused ? "off" : "polite"}
+			aria-atomic="false"
+		>
 			<div
 				key={presented.presentationKey}
 				className="flashcard-card-stack"

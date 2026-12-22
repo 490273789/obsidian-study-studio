@@ -12,6 +12,7 @@ import type { WorkbenchFeatureShortcut } from "../../../core/host/workbench";
 import type { DeckHome } from "../domain/decks/deckHome";
 import { type SessionLifecycle } from "../domain/sessions/sessionLifecycle";
 import { CardEditorModal } from "./views/Card";
+import { DeckSettingsModal } from "./views/DeckSettings";
 import { createTranslator } from "../strings/index";
 import { handleCardContextMenu } from "../obsidian/cardContextMenu";
 import { ConfirmDialog } from "../../../core/ui/primitives/ConfirmDialog";
@@ -91,6 +92,14 @@ export const FlashcardApp: React.FC<FlashcardAppProps> = ({
 		busy: shellBusy,
 		editor: cardEditor,
 	} = useSyncExternalStore(shell.subscribe, shell.getSnapshot);
+	const homeSnapshot = useSyncExternalStore(deckHome.subscribe, deckHome.getSnapshot);
+	const activeDeckSettingsDraft =
+		viewState.type !== "home" && homeSnapshot.settingsDraft?.ownerId === deckHomeOwnerId
+			? homeSnapshot.settingsDraft
+			: null;
+	const isMigratingDeck =
+		homeSnapshot.mutation?.kind === "migrating" ||
+		homeSnapshot.mutation?.kind === "preparing-migration";
 
 	const answerPresentationTransition = useMemo(
 		() =>
@@ -143,6 +152,13 @@ export const FlashcardApp: React.FC<FlashcardAppProps> = ({
 		[deckHome, wordListDeckId],
 	);
 
+	const handleOpenDeckSettings = useCallback(
+		(deckId: string) => {
+			void deckHome.act({ kind: "open-settings", ownerId: deckHomeOwnerId, deckId });
+		},
+		[deckHome, deckHomeOwnerId],
+	);
+
 	const handleOpenSourceFile = useCallback(
 		(filePath: string) => {
 			const file = app.vault.getAbstractFileByPath(filePath);
@@ -171,6 +187,7 @@ export const FlashcardApp: React.FC<FlashcardAppProps> = ({
 		},
 		markdownRenderer: renderMarkdown,
 		onOpenSettings,
+		onOpenDeckSettings: handleOpenDeckSettings,
 		onOpenSourceFile: handleOpenSourceFile,
 		onRecordWordListVisit: handleRecordWordListVisit,
 	};
@@ -248,6 +265,41 @@ export const FlashcardApp: React.FC<FlashcardAppProps> = ({
 							error={cardEditor.error}
 							onSave={(draft) => shell.saveCard(cardEditor.id, draft)}
 							onClose={() => shell.closeCardEditor(cardEditor.id)}
+						/>
+					)}
+					{activeDeckSettingsDraft && (
+						<DeckSettingsModal
+							draft={activeDeckSettingsDraft}
+							isSaving={
+								homeSnapshot.mutation?.kind === "saving-settings" &&
+								homeSnapshot.mutation.deckId === activeDeckSettingsDraft.deckId
+							}
+							isMigratingIdentity={isMigratingDeck}
+							onChange={(change) => {
+								void deckHome.act({
+									kind: "change-settings",
+									ownerId: deckHomeOwnerId,
+									change,
+								});
+							}}
+							onSave={async () => {
+								await deckHome.act({
+									kind: "save-settings",
+									ownerId: deckHomeOwnerId,
+								});
+							}}
+							onOpenSourceFile={() =>
+								handleOpenSourceFile(activeDeckSettingsDraft.filePath)
+							}
+							onMigrateIdentity={() =>
+								shell.requestMigration(activeDeckSettingsDraft.deckId)
+							}
+							onClose={() => {
+								void deckHome.act({
+									kind: "cancel-settings",
+									ownerId: deckHomeOwnerId,
+								});
+							}}
 						/>
 					)}
 					{confirmation && (

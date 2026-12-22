@@ -17,6 +17,7 @@ export interface StudyCardSchedule {
 
 export interface StudyCardScheduler {
 	rateStudyCard(card: Card, rating: StudyRating): StudyCardSchedule;
+	previewStudyIntervals?(card: Card): Readonly<Record<StudyRating, number>>;
 }
 
 interface StudyCardUpdateIntent {

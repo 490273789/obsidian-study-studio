@@ -1,27 +1,24 @@
-import { fsrs, generatorParameters, Rating, Card, State } from "ts-fsrs";
+import { fsrs, generatorParameters, Rating, Card, State, type Grade } from "ts-fsrs";
 import { StudyRating, StudySettings } from "../../../../core/shared/types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const FIXED_INTERVAL_DAYS: Record<StudyRating, number> = {
-	1: 0,
-	2: 1,
-	3: 3,
-	4: 12,
-	5: 36,
-};
+const EFFORTLESS_DAYS = 36;
+const WEAK_REVIEW_MAX_DAYS = 2;
 
-/** Reading can infer weakness from current fixed tiers without storing answer history. */
+/** Reading infers weakness from short FSRS intervals or learning/relearning states. */
 export function isWeakSchedule(card: Card): boolean {
 	return (
 		card.state === State.Learning ||
 		card.state === State.Relearning ||
-		(card.state === State.Review && card.scheduled_days === FIXED_INTERVAL_DAYS[2])
+		(card.state === State.Review &&
+			card.scheduled_days > 0 &&
+			card.scheduled_days <= WEAK_REVIEW_MAX_DAYS)
 	);
 }
 
 /**
- * Study Scheduler - schedules study ratings onto fixed spaced-repetition tiers
- * (repeat in session / 1d / 3d / 12d / 36d) while preserving valid serialized ts-fsrs card fields.
+ * Study Scheduler backed by ts-fsrs (FSRS6) for ratings 1-4, while keeping
+ * Again repeated inside the current session and rating 5 as a 36-day skip.
  */
 export class FSRSScheduler {
 	private f: ReturnType<typeof fsrs>;
@@ -30,8 +27,26 @@ export class FSRSScheduler {
 		const params = generatorParameters({
 			request_retention: settings.fsrsParameters.requestRetention,
 			maximum_interval: settings.fsrsParameters.maximumInterval,
+			enable_short_term: false,
 		});
 		this.f = fsrs(params);
+	}
+
+	/**
+	 * Preview next interval in days for each rating button on the current card.
+	 */
+	previewIntervals(card: Card, now = new Date()): Readonly<Record<StudyRating, number>> {
+		const normalized = this.normalizeSchedulableCard(card);
+		const hard = this.f.next(normalized, now, Rating.Hard).card.scheduled_days;
+		const good = this.f.next(normalized, now, Rating.Good).card.scheduled_days;
+		const easy = this.f.next(normalized, now, Rating.Easy).card.scheduled_days;
+		return {
+			1: 0,
+			2: hard,
+			3: good,
+			4: easy,
+			5: EFFORTLESS_DAYS,
+		};
 	}
 
 	/**
@@ -44,20 +59,13 @@ export class FSRSScheduler {
 		if (!studyRating) {
 			return { card, repeatInSession: false };
 		}
+		const scheduled = this.f.next(normalized, now, toFSRSRating(studyRating)).card;
 		if (studyRating === 1) {
 			return {
 				card: {
-					...normalized,
+					...scheduled,
 					due: now,
-					stability: normalized.stability || 1,
-					difficulty:
-						normalized.difficulty === 0
-							? this.initialMasteredDifficulty()
-							: normalized.difficulty,
 					scheduled_days: 0,
-					reps: normalized.reps + 1,
-					lapses:
-						normalized.state === State.New ? normalized.lapses : normalized.lapses + 1,
 					state: normalized.state === State.New ? State.Learning : State.Relearning,
 					last_review: now,
 					learning_steps: 0,
@@ -66,21 +74,17 @@ export class FSRSScheduler {
 			};
 		}
 		return {
-			card: this.scheduleFixedDays(normalized, FIXED_INTERVAL_DAYS[studyRating], now),
+			card: scheduled,
 			repeatInSession: false,
 		};
 	}
 
 	/**
-	 * Rating 5 ("轻松") - schedules card 36 days later.
+	 * Rating 5 ("轻松") - schedules card 36 days later while keeping existing memory state.
 	 */
 	rateAsGarbage(card: Card): Card {
 		const now = new Date();
-		return this.scheduleFixedDays(
-			this.normalizeSchedulableCard(card),
-			FIXED_INTERVAL_DAYS[5],
-			now,
-		);
+		return this.scheduleFixedDays(this.normalizeSchedulableCard(card), EFFORTLESS_DAYS, now);
 	}
 
 	private scheduleFixedDays(card: Card, days: number, now: Date): Card {
@@ -131,7 +135,7 @@ function fromFSRSRating(rating: Rating): 1 | 2 | 3 | 4 | null {
 /**
  * Convert rating number to FSRS Rating enum
  */
-export function toFSRSRating(rating: 1 | 2 | 3 | 4): Rating {
+export function toFSRSRating(rating: 1 | 2 | 3 | 4): Grade {
 	switch (rating) {
 		case 1:
 			return Rating.Again;

@@ -171,6 +171,7 @@ export interface ActiveStudySnapshot extends ActiveSnapshotBase {
 	readonly direction: CardDirection;
 	readonly canPrevious: boolean;
 	readonly repeatCount?: number;
+	readonly intervalPreviews?: Readonly<Record<StudyRating, number>>;
 }
 
 export interface ActivePracticeSnapshot extends ActiveSnapshotBase {
@@ -1774,6 +1775,7 @@ class DefaultSessionLifecycle implements SessionLifecycle, ContinuitySessionAdap
 				direction: state.session.direction,
 				canPrevious: canUndoStudyAnswer(state.session),
 				repeatCount: state.session.repeatQueue.length,
+				intervalPreviews: this.repository.previewStudyIntervals?.(card.fsrsCard),
 				progress: {
 					...progress,
 					completed: state.session.answerEvents.length,

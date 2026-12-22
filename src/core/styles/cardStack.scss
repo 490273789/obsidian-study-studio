@@ -160,7 +160,7 @@
 }
 .flashcard-question {
 	.flashcard-markdown {
-		font-size: 34px;
+		font-size: var(--fc-font-question);
 		font-family: var(--fc-font-ui);
 		font-weight: var(--fc-weight-bold);
 		color: var(--fc-text);
@@ -337,7 +337,7 @@ button.flashcard-source-anchor {
 		padding: var(--fc-space-3) var(--fc-space-4);
 	}
 	.flashcard-question .flashcard-markdown {
-		font-size: 24px;
+		font-size: var(--fc-font-3xl);
 	}
 	.flashcard-answer .flashcard-markdown {
 		font-size: var(--fc-font-lg);

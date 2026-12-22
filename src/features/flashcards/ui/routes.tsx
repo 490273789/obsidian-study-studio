@@ -171,6 +171,7 @@ export interface FlashcardPageContext {
 	};
 	readonly markdownRenderer: MarkdownRendererFn;
 	readonly onOpenSettings: () => void;
+	readonly onOpenDeckSettings?: (deckId: string) => void;
 	readonly onOpenSourceFile: (path: string) => void;
 	readonly onRecordWordListVisit: (startTimeMs: number, endTimeMs: number) => void;
 }
@@ -236,6 +237,7 @@ function resolveActivePage(
 				onComplete={context.shell.goHome}
 				onEditCard={context.shell.openEditCard}
 				onDeleteCard={context.shell.deleteCard}
+				onOpenDeckSettings={context.onOpenDeckSettings}
 				onClose={() => void context.shell.exit(session.reference)}
 				cardPresentation={context.answerPresentation.snapshot.cardPresentation}
 			/>

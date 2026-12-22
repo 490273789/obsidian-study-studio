@@ -117,8 +117,13 @@ export function formatCompactDuration(language: Language, seconds: number): stri
 		: t("time.hours", { count: hours });
 }
 
-export function getLocalizedRatingButtons(language: Language): RatingButton[] {
+export function getLocalizedRatingButtons(
+	language: Language,
+	intervalPreviews?: Readonly<Record<1 | 2 | 3 | 4 | 5, number>>,
+): RatingButton[] {
 	const t = createTranslator(language);
+	const days = (rating: 2 | 3 | 4 | 5, fallback: number) =>
+		t("time.day", { count: intervalPreviews?.[rating] ?? fallback });
 	return [
 		{
 			label: t("ratings.again"),
@@ -130,25 +135,25 @@ export function getLocalizedRatingButtons(language: Language): RatingButton[] {
 			label: t("ratings.hard"),
 			shortcut: "2",
 			rating: 2,
-			intervalDesc: t("time.day", { count: 1 }),
+			intervalDesc: days(2, 1),
 		},
 		{
 			label: t("ratings.good"),
 			shortcut: "3",
 			rating: 3,
-			intervalDesc: t("time.day", { count: 3 }),
+			intervalDesc: days(3, 3),
 		},
 		{
 			label: t("ratings.easy"),
 			shortcut: "4",
 			rating: 4,
-			intervalDesc: t("time.day", { count: 12 }),
+			intervalDesc: days(4, 12),
 		},
 		{
 			label: t("ratings.trash"),
 			shortcut: "5",
 			rating: 5,
-			intervalDesc: t("time.day", { count: 36 }),
+			intervalDesc: days(5, 36),
 		},
 	];
 }

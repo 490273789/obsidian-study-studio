@@ -393,6 +393,38 @@ describe("study and practice presentation", () => {
 			typeof find<React.ComponentProps<typeof SessionLayout>>(tree, SessionLayout).rootRef,
 		).toBe("function");
 	});
+	it("displays dynamic FSRS interval previews and opens deck settings from pronunciation hint", () => {
+		const { common, cardPresentation } = fixture();
+		const onOpenDeckSettings = vi.fn();
+		const tree = renderStudyView({
+			...common,
+			session: {
+				...study,
+				intervalPreviews: { 1: 0, 2: 5, 3: 14, 4: 29, 5: 36 },
+			},
+			onComplete: vi.fn(),
+			onOpenDeckSettings,
+			cardPresentation: {
+				...cardPresentation,
+				answerVisible: true,
+				pronunciationEnabled: false,
+				pronunciationWord: null,
+			},
+		});
+		const durations = elements(tree).filter((element) =>
+			element.props.className?.split(" ").includes("flashcard-rating-duration"),
+		);
+		expect(durations.map((element) => element.props.children)).toEqual([
+			"This session",
+			"5 d",
+			"14 d",
+			"29 d",
+			"36 d",
+		]);
+		const toolbar = find<React.ComponentProps<typeof SessionToolbar>>(tree, SessionToolbar);
+		toolbar.pronunciationHint?.onClick();
+		expect(onOpenDeckSettings).toHaveBeenCalledWith("deck");
+	});
 	it("dispatches practice undo, wrong and correct, and keeps edit/delete attached to the current card", async () => {
 		const { act, common, cardPresentation } = fixture();
 		const tree = renderPracticeView({

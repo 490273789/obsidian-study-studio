@@ -380,6 +380,10 @@ export class FlashcardRepository
 		};
 	}
 
+	previewStudyIntervals(card: Card): Readonly<Record<StudyRating, number>> {
+		return this.scheduler.previewIntervals(card);
+	}
+
 	async recordWordListVisit(
 		deckId: string,
 		deckName: string,

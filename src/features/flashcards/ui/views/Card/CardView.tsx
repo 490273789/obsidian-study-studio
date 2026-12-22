@@ -38,6 +38,7 @@ interface CardViewProps {
 	onComplete: () => void;
 	onEditCard: (deckId: string, cardId: string) => void;
 	onDeleteCard: (deckId: string, cardId: string) => void;
+	onOpenDeckSettings?: (deckId: string) => void;
 	onClose: () => void;
 	cardPresentation: CardPresentationSnapshot;
 	presentedCard: PresentedCard;
@@ -51,6 +52,7 @@ export const CardView = React.memo(function CardView({
 	onComplete,
 	onEditCard,
 	onDeleteCard,
+	onOpenDeckSettings,
 	onClose,
 	cardPresentation,
 	presentedCard,
@@ -124,7 +126,13 @@ export const CardView = React.memo(function CardView({
 	};
 
 	const currentCard = session.currentCard;
-	const ratingButtons = useMemo(() => getLocalizedRatingButtons(language), [language]);
+	const intervalPreviews = session.intervalPreviews;
+	const ratingButtons = useMemo(
+		() => getLocalizedRatingButtons(language, intervalPreviews),
+		[language, intervalPreviews],
+	);
+	const scheduledDays = (rating: 2 | 3 | 4 | 5, fallback: number) =>
+		intervalPreviews?.[rating] ?? fallback;
 	const hasPronounceableWord = useMemo(() => {
 		if (!currentCard) return false;
 		const text = session.direction === "reversed" ? currentCard.back : currentCard.front;
@@ -304,8 +312,13 @@ export const CardView = React.memo(function CardView({
 								? {
 										label: t("study.pronunciationHint"),
 										title: t("study.pronunciationHintNotice"),
-										onClick: () =>
-											new Notice(t("study.pronunciationHintNotice")),
+										onClick: () => {
+											if (onOpenDeckSettings) {
+												onOpenDeckSettings(currentCard.currentDeckId);
+											} else {
+												new Notice(t("study.pronunciationHintNotice"));
+											}
+										},
 									}
 								: undefined
 						}
@@ -364,22 +377,30 @@ export const CardView = React.memo(function CardView({
 								)}
 								{selectedRating === 2 && (
 									<div className={styles.commitFeedback} data-tone="hard">
-										{t("study.scheduledHard")}
+										{t("study.scheduledHard", {
+											days: scheduledDays(2, 1),
+										})}
 									</div>
 								)}
 								{selectedRating === 3 && (
 									<div className={styles.commitFeedback} data-tone="good">
-										{t("study.scheduledGood")}
+										{t("study.scheduledGood", {
+											days: scheduledDays(3, 3),
+										})}
 									</div>
 								)}
 								{selectedRating === 4 && (
 									<div className={styles.commitFeedback} data-tone="easy">
-										{t("study.scheduledEasy")}
+										{t("study.scheduledEasy", {
+											days: scheduledDays(4, 12),
+										})}
 									</div>
 								)}
 								{selectedRating === 5 && (
 									<div className={styles.commitFeedback} data-tone="mastered">
-										{t("study.scheduledEffortless")}
+										{t("study.scheduledEffortless", {
+											days: scheduledDays(5, 36),
+										})}
 									</div>
 								)}
 							</output>
@@ -392,6 +413,7 @@ export const CardView = React.memo(function CardView({
 					answerVisible={showAnswer}
 					pronunciationWord={pronunciationWord}
 					sessionDeckName={session.originDeck.name}
+					liveRegionPaused={isTransitioning || selectedRating !== null}
 				/>
 			</SessionLayout>
 			{showShortcuts && (

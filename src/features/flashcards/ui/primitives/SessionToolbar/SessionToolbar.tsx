@@ -151,11 +151,9 @@ export function SessionToolbar({
 									icon={autoPronunciation.enabled ? Volume2 : VolumeX}
 									iconSize={15}
 									onClick={(event) => {
-										if (event.detail > 0) {
-											event.currentTarget
-												.closest<HTMLElement>(".flashcard-study")
-												?.focus({ preventScroll: true });
-										}
+										event.currentTarget
+											.closest<HTMLElement>(".flashcard-study")
+											?.focus({ preventScroll: true });
 										autoPronunciation.onToggle();
 									}}
 									disabled={busy}

@@ -79,13 +79,14 @@ describe("FSRSScheduler", () => {
 		expect(rated.learning_steps).toBe(0);
 	});
 
-	it("schedules fixed intervals for all five ratings (repeat / 1d / 3d / 12d / 36d)", () => {
+	it("schedules adaptive FSRS6 intervals for ratings 1-4 and 36d for rating 5", () => {
 		vi.useFakeTimers();
 		const now = new Date("2026-07-03T00:00:00.000Z");
 		vi.setSystemTime(now);
 		const scheduler = makeScheduler();
 		const card = createEmptyCard(now);
 
+		const preview = scheduler.previewIntervals(card, now);
 		const again = scheduler.rateCard(card, Rating.Again);
 		const hard = scheduler.rateCard(card, Rating.Hard);
 		const good = scheduler.rateCard(card, Rating.Good);
@@ -94,17 +95,25 @@ describe("FSRSScheduler", () => {
 
 		expect(again.repeatInSession).toBe(true);
 		expect(again.card.scheduled_days).toBe(0);
+		expect(preview[1]).toBe(0);
 		expect(hard.repeatInSession).toBe(false);
-		expect(hard.card.scheduled_days).toBe(1);
-		expect(hard.card.due.toISOString()).toBe("2026-07-04T00:00:00.000Z");
+		expect(hard.card.scheduled_days).toBe(preview[2]);
+		expect(hard.card.scheduled_days).toBe(2);
 		expect(good.repeatInSession).toBe(false);
+		expect(good.card.scheduled_days).toBe(preview[3]);
 		expect(good.card.scheduled_days).toBe(3);
-		expect(good.card.due.toISOString()).toBe("2026-07-06T00:00:00.000Z");
 		expect(easy.repeatInSession).toBe(false);
-		expect(easy.card.scheduled_days).toBe(12);
-		expect(easy.card.due.toISOString()).toBe("2026-07-15T00:00:00.000Z");
+		expect(easy.card.scheduled_days).toBe(preview[4]);
+		expect(easy.card.scheduled_days).toBe(8);
 		expect(relaxed.scheduled_days).toBe(36);
-		expect(relaxed.due.toISOString()).toBe("2026-08-08T00:00:00.000Z");
+		expect(preview[5]).toBe(36);
+
+		// Subsequent reviews adapt dynamically instead of staying fixed.
+		vi.setSystemTime(good.card.due);
+		const nextPreview = scheduler.previewIntervals(good.card, good.card.due);
+		expect(nextPreview[3]).toBeGreaterThan(preview[3]);
+		const secondGood = scheduler.rateCard(good.card, Rating.Good);
+		expect(secondGood.card.scheduled_days).toBe(nextPreview[3]);
 	});
 
 	it.each([Rating.Again, Rating.Hard, Rating.Good, Rating.Easy])(
