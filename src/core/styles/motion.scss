@@ -6,7 +6,7 @@
 		select
 	) {
 		&:hover:not(:disabled):not([readonly]),
-		&:focus:not(:focus-visible) {
+		&:focus {
 			outline: none;
 			border-color: var(--fc-input-border-focus);
 			box-shadow: none;

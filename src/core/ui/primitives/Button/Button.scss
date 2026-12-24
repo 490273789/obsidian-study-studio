@@ -1,3 +1,5 @@
+@use "../../../styles/palettes";
+
 // One recipe owns the surface and every interaction state. Variants only supply
 // `--fc-button-*` tokens, so feature styles and the Obsidian host shield stay composable.
 .flashcard-btn {
@@ -131,22 +133,38 @@
 		--fc-button-text-active: var(--fc-primary-text);
 	}
 
-	// Tinted dopamine-accent secondary action, visibly subordinate to primary.
+	// Tinted dopamine-accent secondary action: calm at rest, progressive on hover/active/press.
 	&:where(.flashcard-btn-secondary) {
-		--fc-button-bg: color-mix(in srgb, var(--fc-primary-fill) 20%, var(--fc-surface-card));
+		--fc-button-bg: color-mix(in srgb, var(--fc-primary-fill) 15%, var(--fc-surface-card));
 		--fc-button-bg-hover: color-mix(
 			in srgb,
-			var(--fc-primary-fill) 32%,
+			var(--fc-primary-fill) 23%,
 			var(--fc-surface-card)
 		);
 		--fc-button-bg-press: color-mix(
 			in srgb,
-			var(--fc-primary-fill) 42%,
+			var(--fc-primary-fill) 30%,
 			var(--fc-surface-card)
 		);
-		--fc-button-border: color-mix(in srgb, var(--fc-primary) 56%, var(--fc-line-strong));
-		--fc-button-border-hover: color-mix(in srgb, var(--fc-primary) 78%, var(--fc-line-strong));
+		--fc-button-border: color-mix(in srgb, var(--fc-primary) 34%, var(--fc-line-strong));
+		--fc-button-border-hover: color-mix(in srgb, var(--fc-primary) 56%, var(--fc-line-strong));
 		--fc-button-text: var(--fc-button-ink);
+		--fc-button-bg-active: color-mix(
+			in srgb,
+			var(--fc-primary-fill) 26%,
+			var(--fc-surface-card)
+		);
+		--fc-button-bg-active-hover: color-mix(
+			in srgb,
+			var(--fc-primary-fill) 32%,
+			var(--fc-surface-card)
+		);
+		--fc-button-border-active: color-mix(in srgb, var(--fc-primary) 64%, var(--fc-line-strong));
+		--fc-button-border-active-hover: color-mix(
+			in srgb,
+			var(--fc-primary) 80%,
+			var(--fc-line-strong)
+		);
 	}
 
 	&:where(.flashcard-btn-ghost) {
@@ -186,12 +204,65 @@
 			--fc-button-bg: var(--fc-danger);
 			--fc-button-bg-hover: color-mix(in srgb, var(--fc-danger) 88%, var(--fc-text));
 			--fc-button-bg-press: color-mix(in srgb, var(--fc-danger) 78%, var(--fc-text));
+			--fc-button-bg-active: color-mix(in srgb, var(--fc-danger) 88%, var(--fc-text));
+			--fc-button-bg-active-hover: color-mix(in srgb, var(--fc-danger) 78%, var(--fc-text));
 			--fc-button-border: color-mix(in srgb, var(--fc-danger) 82%, var(--fc-text));
 			--fc-button-border-hover: color-mix(in srgb, var(--fc-danger) 72%, var(--fc-text));
+			--fc-button-border-active: color-mix(in srgb, var(--fc-danger) 80%, var(--fc-text));
+			--fc-button-border-active-hover: color-mix(
+				in srgb,
+				var(--fc-danger) 70%,
+				var(--fc-text)
+			);
 			--fc-button-text: var(--fc-surface-card-solid);
 			--fc-button-text-hover: var(--fc-surface-card-solid);
 			--fc-button-text-active: var(--fc-surface-card-solid);
 		}
+	}
+}
+
+// Keep dark-mode hierarchy strictly primary > secondary > neutral > ghost at (0,1,0) specificity
+// so feature-level `--fc-button-*` overrides remain composable.
+:where(body#{palettes.$dark}) .flashcard-btn {
+	&:where(.flashcard-btn-secondary) {
+		--fc-button-ink: color-mix(in srgb, var(--fc-button-accent) 38%, var(--fc-text));
+		--fc-button-bg: color-mix(in srgb, var(--fc-primary-fill) 14%, var(--fc-surface-card));
+		--fc-button-bg-hover: color-mix(
+			in srgb,
+			var(--fc-primary-fill) 21%,
+			var(--fc-surface-card)
+		);
+		--fc-button-bg-press: color-mix(
+			in srgb,
+			var(--fc-primary-fill) 27%,
+			var(--fc-surface-card)
+		);
+		--fc-button-border: color-mix(in srgb, var(--fc-primary) 28%, var(--fc-surface-card));
+		--fc-button-border-hover: color-mix(in srgb, var(--fc-primary) 48%, var(--fc-surface-card));
+		--fc-button-bg-active: color-mix(
+			in srgb,
+			var(--fc-primary-fill) 24%,
+			var(--fc-surface-card)
+		);
+		--fc-button-bg-active-hover: color-mix(
+			in srgb,
+			var(--fc-primary-fill) 29%,
+			var(--fc-surface-card)
+		);
+		--fc-button-border-active: color-mix(
+			in srgb,
+			var(--fc-primary) 56%,
+			var(--fc-surface-card)
+		);
+		--fc-button-border-active-hover: color-mix(
+			in srgb,
+			var(--fc-primary) 72%,
+			var(--fc-surface-card)
+		);
+	}
+
+	&:where(.flashcard-btn-ghost) {
+		--fc-button-text: color-mix(in srgb, var(--fc-muted) 77%, var(--fc-surface-card));
 	}
 }
 
@@ -205,7 +276,7 @@
 	box-shadow: none;
 	color: var(--fc-button-text);
 
-	&:hover:not(:disabled) {
+	&:hover:not(:disabled):not(.is-loading):not([aria-disabled="true"]) {
 		border-color: var(--fc-button-border-hover);
 		background: var(--fc-button-bg-hover);
 		color: var(--fc-button-text-hover);
@@ -216,7 +287,7 @@
 		background: var(--fc-button-bg);
 		color: var(--fc-button-text);
 
-		&:hover:not(:disabled) {
+		&:hover:not(:disabled):not(.is-loading):not([aria-disabled="true"]) {
 			border-color: var(--fc-button-border-hover);
 			background: var(--fc-button-bg-hover);
 			color: var(--fc-button-text-hover);
@@ -230,7 +301,7 @@
 		color: var(--fc-button-text-active);
 		box-shadow: none;
 
-		&:hover:not(:disabled) {
+		&:hover:not(:disabled):not(.is-loading):not([aria-disabled="true"]) {
 			border-color: var(--fc-button-border-active-hover);
 			background: var(--fc-button-bg-active-hover);
 			color: var(--fc-button-text-active);
@@ -242,7 +313,7 @@
 		outline-offset: 2px;
 	}
 
-	&:active:not(:disabled) {
+	&:active:not(:disabled):not(.is-loading):not([aria-disabled="true"]) {
 		background: var(--fc-button-bg-press);
 		transform: translateY(1px);
 		box-shadow: none;
@@ -257,10 +328,8 @@
 
 	&.is-loading {
 		cursor: progress;
-
-		&:disabled {
-			opacity: 0.78;
-		}
+		transform: none;
+		box-shadow: none;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
@@ -282,8 +351,18 @@
 }
 
 .flashcard-shortcut {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 0 0 auto;
+	min-width: 16px;
+	padding: 1px 5px;
+	border-radius: var(--fc-radius-sm);
+	border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+	background: color-mix(in srgb, currentColor 10%, transparent);
 	color: inherit;
-	font-size: var(--fc-font-xs);
+	font-size: var(--fc-font-2xs);
 	font-family: var(--fc-font-data);
-	opacity: 0.86;
+	font-weight: var(--fc-weight-medium);
+	line-height: 1.3;
 }

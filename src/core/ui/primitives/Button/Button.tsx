@@ -79,7 +79,7 @@ export type ButtonProps = FlashcardButtonProps;
  *
  * Usage examples:
  * ```tsx
- * <Button variant="primary" trailingIcon={ArrowRight} onClick={handleStart}>开始学习</Button>
+ * <Button variant="primary" shortcut="↵" aria-keyshortcuts="Enter" onClick={handleStart}>计划学习</Button>
  * <Button iconOnly icon={X} onClick={onClose} aria-label="关闭" title="关闭" />
  * <Button variant="secondary" icon={Target} pressed={isActive} onClick={toggle}>练习</Button>
  * ```
@@ -104,7 +104,9 @@ export const Button = React.forwardRef<HTMLButtonElement, FlashcardButtonProps>(
 		disabled,
 		style,
 		children,
+		onClick,
 		"aria-busy": ariaBusy,
+		"aria-disabled": ariaDisabled,
 		"aria-pressed": ariaPressed,
 		...rest
 	},
@@ -113,7 +115,8 @@ export const Button = React.forwardRef<HTMLButtonElement, FlashcardButtonProps>(
 	const isIconControl = iconOnly || preset === "icon" || preset === "prev";
 	const resolvedVariant = variant ?? (isIconControl ? "ghost" : "neutral");
 	const isActive = Boolean(active || pressed);
-	const isDisabled = Boolean(disabled || loading);
+	const isNativeDisabled = Boolean(disabled);
+	const isBusyLocked = loading && !isNativeDisabled;
 
 	const classes: string[] = [
 		"flashcard-btn",
@@ -150,9 +153,18 @@ export const Button = React.forwardRef<HTMLButtonElement, FlashcardButtonProps>(
 			: style;
 	const resolvedAriaPressed = ariaPressed ?? pressed;
 	const resolvedAriaBusy = ariaBusy ?? (loading ? true : undefined);
+	const resolvedAriaDisabled = ariaDisabled ?? (isBusyLocked ? true : undefined);
 	const spinnerClassName = iconClassName
 		? `flashcard-btn-spinner ${iconClassName}`
 		: "flashcard-btn-spinner";
+	const replaceTrailingWithSpinner = loading && !Icon && Boolean(TrailingIcon);
+	const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+		if (loading) {
+			event.preventDefault();
+			return;
+		}
+		onClick?.(event);
+	};
 
 	return (
 		// `type="button"` is the safe default; callers may override via `type`.
@@ -160,13 +172,15 @@ export const Button = React.forwardRef<HTMLButtonElement, FlashcardButtonProps>(
 			ref={ref}
 			type="button"
 			className={classes.join(" ")}
-			disabled={isDisabled}
+			disabled={isNativeDisabled}
+			aria-disabled={resolvedAriaDisabled}
 			aria-busy={resolvedAriaBusy}
 			aria-pressed={resolvedAriaPressed}
 			style={resolvedStyle}
+			onClick={handleClick}
 			{...rest}
 		>
-			{loading ? (
+			{loading && !replaceTrailingWithSpinner ? (
 				<LoaderCircle
 					size={resolvedIconSize}
 					className={spinnerClassName}
@@ -183,12 +197,20 @@ export const Button = React.forwardRef<HTMLButtonElement, FlashcardButtonProps>(
 					{shortcut}
 				</span>
 			)}
-			{TrailingIcon && (
-				<TrailingIcon
+			{replaceTrailingWithSpinner ? (
+				<LoaderCircle
 					size={resolvedIconSize}
-					className={iconClassName}
+					className={spinnerClassName}
 					aria-hidden="true"
 				/>
+			) : (
+				TrailingIcon && (
+					<TrailingIcon
+						size={resolvedIconSize}
+						className={iconClassName}
+						aria-hidden="true"
+					/>
+				)
 			)}
 		</button>
 	);

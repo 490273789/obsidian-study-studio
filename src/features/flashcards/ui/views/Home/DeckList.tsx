@@ -15,7 +15,6 @@ import {
 } from "../../../../../core/ui/primitives/Sortable/Sortable";
 import {
 	ArrowLeftRight,
-	ArrowRight,
 	ChartNoAxesColumn,
 	Check,
 	ChevronDown,
@@ -1000,8 +999,8 @@ export const DeckList = React.memo(function DeckList({
 										<FlashcardButton
 											variant="primary"
 											size="lg"
-											trailingIcon={ArrowRight}
 											shortcut="↵"
+											aria-keyshortcuts="Enter"
 											className={styles.resumeButton}
 											onClick={() => onNavigate("study", nextDeck.id)}
 										>

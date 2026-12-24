@@ -90,8 +90,71 @@ describe("shared button contract", () => {
 		);
 		expect(busy).toContain("is-loading");
 		expect(busy).toContain('aria-busy="true"');
-		expect(busy).toContain('disabled=""');
+		expect(busy).toContain('aria-disabled="true"');
+		expect(busy).not.toContain('disabled=""');
 		expect(busy).toContain("flashcard-btn-spinner");
+
+		const busyTrailing = renderToStaticMarkup(
+			<Button variant="primary" loading trailingIcon={ArrowRight}>
+				进入
+			</Button>,
+		);
+		expect(busyTrailing.match(/flashcard-btn-spinner/g)).toHaveLength(1);
+		expect(busyTrailing.match(/<svg/g)).toHaveLength(1);
+		expect(busyTrailing.indexOf("进入")).toBeLessThan(busyTrailing.indexOf("<svg"));
+
+		const busyAndDisabled = renderToStaticMarkup(
+			<Button variant="primary" loading disabled icon={Keyboard}>
+				保存中
+			</Button>,
+		);
+		expect(busyAndDisabled).toContain('disabled=""');
+		expect(busyAndDisabled).not.toContain('aria-disabled="true"');
+
+		let clicked = 0;
+		let prevented = false;
+		const renderForwardRef = (
+			Button as unknown as {
+				render: (
+					props: React.ComponentProps<typeof Button>,
+					ref: null,
+				) => React.ReactElement<{
+					onClick?: (event: { preventDefault: () => void }) => void;
+				}>;
+			}
+		).render;
+		const busyNode = renderForwardRef(
+			{
+				variant: "primary",
+				loading: true,
+				onClick: () => {
+					clicked += 1;
+				},
+				children: "提交",
+			},
+			null,
+		);
+		busyNode.props.onClick?.({
+			preventDefault: () => {
+				prevented = true;
+			},
+		});
+		expect(prevented).toBe(true);
+		expect(clicked).toBe(0);
+
+		const idleNode = renderForwardRef(
+			{
+				variant: "primary",
+				loading: false,
+				onClick: () => {
+					clicked += 1;
+				},
+				children: "提交",
+			},
+			null,
+		);
+		idleNode.props.onClick?.({ preventDefault: () => {} });
+		expect(clicked).toBe(1);
 
 		const toggleOn = renderToStaticMarkup(
 			<Button variant="secondary" pressed>

@@ -332,7 +332,7 @@
 
 .hero .resumeButton {
 	flex: none;
-	gap: var(--fc-space-4);
+	gap: var(--fc-space-2);
 }
 
 .overview .overviewFootprint {
@@ -389,10 +389,6 @@
 		font-weight: var(--fc-weight-medium);
 		--fc-button-height: var(--fc-control-sm);
 		padding-inline: var(--fc-space-3);
-	}
-
-	:global(.flashcard-home-challenge) {
-		--fc-button-border: color-mix(in srgb, var(--fc-primary) 30%, var(--fc-line-soft));
 	}
 }
 
@@ -662,13 +658,6 @@
 	}
 	:global(.flashcard-deck-action-study) {
 		min-width: 76px;
-		--fc-button-text: var(--fc-primary);
-		--fc-button-border: color-mix(in srgb, var(--fc-primary) 24%, transparent);
-		--fc-button-bg: var(--fc-primary-bg);
-	}
-	:global(.flashcard-deck-action-practice) {
-		--fc-button-text: var(--fc-text);
-		--fc-button-bg: color-mix(in srgb, var(--fc-text) 4%, transparent);
 	}
 	:global(.flashcard-menu-trigger).actionMore {
 		width: var(--fc-button-height);
