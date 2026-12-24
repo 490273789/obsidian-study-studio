@@ -6,6 +6,7 @@ import {
 	type DropdownComponent,
 	type TextComponent,
 } from "obsidian";
+import { attachPluginModalChrome } from "../../../core/host/pluginModal";
 import { aiErrorText } from "../../../core/i18n/ai";
 import type { Language } from "../../../core/shared/types";
 import type { FavoriteBatchController, FavoriteBatchReason } from "../domain/favorite-batch";
@@ -67,7 +68,7 @@ export class DictionaryFavoriteBatchModal extends Modal {
 	override onOpen(): void {
 		const t = dictionaryStrings(this.language());
 		this.setTitle(t.favoriteBatchOpen);
-		this.modalEl.addClass("mod-flashcard", styles.batchModal);
+		attachPluginModalChrome(this.modalEl, { classes: [styles.batchModal] });
 		this.categoryId = this.controller.selectedCategoryId;
 		new Setting(this.contentEl)
 			.setName(t.favoriteBatchSource)

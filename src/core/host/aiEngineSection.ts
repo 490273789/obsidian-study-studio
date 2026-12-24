@@ -28,6 +28,7 @@ import {
 } from "../settings/presentation";
 import type { Language } from "../shared/types";
 import { AI_ENGINE_SECTION_ID } from "./sectionIds";
+import { attachPluginModalChrome } from "./pluginModal";
 import type { WorkbenchSettingsSection } from "./workbench";
 
 export { AI_ENGINE_SECTION_ID };
@@ -82,7 +83,7 @@ class AiEngineDeleteModal extends Modal {
 	}
 
 	override onOpen(): void {
-		this.modalEl.classList.add("mod-warning", "mod-flashcard");
+		attachPluginModalChrome(this.modalEl, { classes: ["mod-warning"] });
 		this.setTitle(this.strings.title);
 		const message = this.contentEl.createEl("p", {
 			text: `${this.strings.message}（${this.engineName}）`,

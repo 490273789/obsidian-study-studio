@@ -73,8 +73,7 @@
 	border: 1px solid var(--fc-line);
 	border-radius: var(--fc-radius-md);
 	background: var(--fc-surface-section);
-	backdrop-filter: var(--fc-glass-backdrop);
-	-webkit-backdrop-filter: var(--fc-glass-backdrop);
+	@include fc-backdrop;
 	transition: border-color var(--fc-motion-quick) ease;
 
 	&:focus-within {

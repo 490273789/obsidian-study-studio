@@ -92,8 +92,7 @@
 	border: 1px solid var(--fc-line);
 	border-radius: var(--fc-radius-lg);
 	background: var(--fc-surface-card);
-	backdrop-filter: var(--fc-glass-backdrop);
-	-webkit-backdrop-filter: var(--fc-glass-backdrop);
+	@include fc-backdrop;
 	box-sizing: border-box;
 	transition:
 		border-color var(--fc-motion-quick) ease,
@@ -218,8 +217,7 @@
 	border: 1px solid var(--fc-line-soft);
 	border-radius: var(--fc-radius-md);
 	background: var(--fc-surface-section);
-	backdrop-filter: var(--fc-glass-backdrop);
-	-webkit-backdrop-filter: var(--fc-glass-backdrop);
+	@include fc-backdrop;
 	list-style: none;
 
 	&[hidden] {
@@ -282,8 +280,7 @@
 	border: 1px dashed var(--fc-line);
 	border-radius: var(--fc-radius-lg);
 	background: color-mix(in srgb, var(--fc-surface-section) 45%, var(--fc-surface-card));
-	backdrop-filter: var(--fc-glass-backdrop);
-	-webkit-backdrop-filter: var(--fc-glass-backdrop);
+	@include fc-backdrop;
 	color: var(--fc-muted);
 	text-align: center;
 }
@@ -313,8 +310,7 @@
 	border-bottom: 1px solid var(--fc-line-soft);
 	border-radius: var(--fc-radius-lg) var(--fc-radius-lg) 0 0;
 	background: var(--fc-surface-section);
-	backdrop-filter: var(--fc-glass-backdrop);
-	-webkit-backdrop-filter: var(--fc-glass-backdrop);
+	@include fc-backdrop;
 	margin-bottom: calc(-1 * var(--fc-space-4));
 	position: relative;
 	z-index: 2;
@@ -407,8 +403,7 @@
 	border-radius: 0 0 var(--fc-radius-lg) var(--fc-radius-lg);
 	border-top: 0;
 	background: var(--fc-surface-card);
-	backdrop-filter: var(--fc-glass-backdrop);
-	-webkit-backdrop-filter: var(--fc-glass-backdrop);
+	@include fc-backdrop;
 }
 
 .sourceBody {
@@ -1011,11 +1006,6 @@
 :global(.modal).favoriteModal {
 	width: min(600px, 90vw);
 	max-height: 85vh;
-	// Keep the reading surface opaque under translucent host themes.
-	background: var(--fc-surface-raised) !important;
-	opacity: 1 !important;
-	backdrop-filter: none !important;
-	-webkit-backdrop-filter: none !important;
 
 	:global(.modal-content) {
 		min-height: 0;

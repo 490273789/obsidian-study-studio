@@ -7,14 +7,7 @@
  * Scope all styles to the plugin root/settings tab to avoid leaking into Obsidian.
  */
 
-:is(
-	.flashcard-root,
-	.flashcard-settings-tab,
-	.flashcard-modal-backdrop,
-	.fc-selection-popup-container,
-	.mod-flashcard,
-	.fc-overlay
-) {
+#{$fc-surface-root-selector} {
 	--fc-font-2xs: 10px;
 	--fc-font-xs: 12px;
 	--fc-font-sm: 13px;
@@ -322,8 +315,7 @@ body:is(
 		.theme-light[data-ss-glass="on"][data-ss-mode="dark"]
 	)
 	:is(.flashcard-root, .flashcard-settings-tab) {
-	backdrop-filter: var(--fc-glass-backdrop);
-	-webkit-backdrop-filter: var(--fc-glass-backdrop);
+	@include fc-backdrop;
 }
 
 .mod-flashcard {
@@ -331,10 +323,16 @@ body:is(
 	border-color: var(--fc-line);
 }
 
-body[data-ss-glass="on"] .mod-flashcard {
+body[data-ss-glass="on"] .mod-flashcard:not(.mod-flashcard--opaque) {
 	background-color: var(--fc-surface-raised);
-	backdrop-filter: var(--fc-glass-backdrop-raised);
-	-webkit-backdrop-filter: var(--fc-glass-backdrop-raised);
+	@include fc-backdrop($raised: true);
+}
+
+body .modal.mod-flashcard.mod-flashcard--opaque {
+	background-color: var(--fc-surface-raised);
+	opacity: 1;
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
 }
 
 /*
@@ -405,15 +403,7 @@ body[data-ss-glass="on"] .mod-flashcard {
 }
 
 /* Hide scrollbars across all plugin surfaces while preserving scrolling. */
-body
-	:is(
-		.flashcard-root,
-		.flashcard-settings-tab,
-		.flashcard-modal-backdrop,
-		.fc-selection-popup-container,
-		.mod-flashcard,
-		.fc-overlay
-	) {
+body #{$fc-surface-root-selector} {
 	&,
 	* {
 		@include fc-hide-scrollbar;

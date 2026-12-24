@@ -1,5 +1,6 @@
 import { Modal, type App } from "obsidian";
 import { createRoot, type Root } from "react-dom/client";
+import { attachPluginModalChrome } from "../../../core/host/pluginModal";
 import { ReactViewErrorBoundary } from "../../../core/host/reactItemView";
 import { I18nProvider } from "../../../core/ui/context/I18nContext";
 import type { Language } from "../../../core/shared/types";
@@ -25,7 +26,7 @@ export class DictionaryFavoriteModal extends Modal {
 
 	override onOpen(): void {
 		this.closing = false;
-		this.modalEl.addClass("mod-flashcard", styles.favoriteModal);
+		attachPluginModalChrome(this.modalEl, { classes: [styles.favoriteModal], opaque: true });
 		this.contentEl.addClass("flashcard-container");
 		this.root = createRoot(this.contentEl.createDiv({ cls: "flashcard-root" }));
 		this.updateSettings();

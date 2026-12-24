@@ -1,4 +1,5 @@
 import { Modal, Setting, type App } from "obsidian";
+import { attachPluginModalChrome } from "../../../core/host/pluginModal";
 import { FavoriteCategoryError, type FavoriteCategoryFailure } from "../domain/favorite-categories";
 import type { FavoriteCategory } from "../domain/types";
 import type { DictionaryStrings } from "../strings/dictionary";
@@ -57,7 +58,7 @@ export class FavoriteCategoryModal extends Modal {
 	}
 
 	override onOpen(): void {
-		this.modalEl.addClass("mod-flashcard");
+		attachPluginModalChrome(this.modalEl);
 		const { strings: t } = this;
 		this.setTitle(
 			this.mode.kind === "create" ? t.favoriteCategoryCreate : t.favoriteCategoryEdit,
@@ -159,7 +160,7 @@ class FavoriteCategoryDeleteModal extends Modal {
 		super(app);
 	}
 	override onOpen(): void {
-		this.modalEl.addClass("mod-flashcard");
+		attachPluginModalChrome(this.modalEl);
 		this.setTitle(this.t.favoriteCategoryDelete);
 		this.contentEl.createEl("p", {
 			text: this.t.favoriteCategoryDeleteConfirm(this.category.name),

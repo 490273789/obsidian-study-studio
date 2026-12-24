@@ -30,9 +30,7 @@
 
 .dayList,
 .planCollapseGroup {
-	@include fc-list-group;
-	backdrop-filter: var(--fc-glass-backdrop);
-	-webkit-backdrop-filter: var(--fc-glass-backdrop);
+	@include fc-list-group($glass: true);
 }
 
 .dayRow {

@@ -1,4 +1,5 @@
 import { App, Modal, Setting } from "obsidian";
+import { attachPluginModalChrome } from "../../../core/host/pluginModal";
 import { createTranslator } from "../strings/index";
 import type {
 	CardIdentityIssue,
@@ -19,7 +20,7 @@ export class CardIdentityMigrationModal extends Modal {
 		private readonly onCancel?: () => void,
 	) {
 		super(app);
-		this.modalEl.classList.add("mod-flashcard");
+		attachPluginModalChrome(this.modalEl);
 	}
 
 	onOpen(): void {
@@ -71,7 +72,7 @@ export class CardIdentityRepairModal extends Modal {
 		private readonly onInvalid: () => void,
 	) {
 		super(app);
-		this.modalEl.classList.add("mod-flashcard");
+		attachPluginModalChrome(this.modalEl);
 	}
 
 	onOpen(): void {

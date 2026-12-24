@@ -1,6 +1,27 @@
 // =============================================================================
-// StudyStudio SCSS Mixins
+// StudyStudio SCSS Mixins & Shared Surface Selectors
 // =============================================================================
+
+// Single source of truth for all plugin top-level surface roots.
+$fc-surface-roots: (
+	".flashcard-root",
+	".flashcard-settings-tab",
+	".flashcard-modal-backdrop",
+	".fc-selection-popup-container",
+	".mod-flashcard",
+	".fc-overlay"
+);
+
+$fc-non-settings-surface-roots: (
+	".flashcard-root",
+	".flashcard-modal-backdrop",
+	".fc-selection-popup-container",
+	".mod-flashcard",
+	".fc-overlay"
+);
+
+$fc-surface-root-selector: ":is(#{$fc-surface-roots})";
+$fc-non-settings-surface-root-selector: ":is(#{$fc-non-settings-surface-roots})";
 
 // 焦点环样式，对齐系统规范
 @mixin fc-focus-ring {
@@ -45,10 +66,13 @@
 }
 
 // Grouped lists share surfaces and feedback. Each view owns its column layout.
-@mixin fc-list-group {
+@mixin fc-list-group($glass: false) {
 	background: var(--fc-list-bg);
 	border-radius: var(--fc-radius-lg);
 	border: 1px solid var(--fc-list-divider);
+	@if $glass {
+		@include fc-backdrop;
+	}
 }
 
 @mixin fc-list-row {
@@ -83,6 +107,16 @@
 	@media (pointer: coarse) {
 		min-width: var(--fc-touch-target);
 		min-height: var(--fc-touch-target);
+	}
+}
+
+@mixin fc-backdrop($raised: false) {
+	@if $raised {
+		backdrop-filter: var(--fc-glass-backdrop-raised);
+		-webkit-backdrop-filter: var(--fc-glass-backdrop-raised);
+	} @else {
+		backdrop-filter: var(--fc-glass-backdrop);
+		-webkit-backdrop-filter: var(--fc-glass-backdrop);
 	}
 }
 

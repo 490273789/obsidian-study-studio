@@ -1,4 +1,5 @@
 @use "../../../core/styles/breakpoints.scss";
+@use "../../../core/styles/mixins.scss" as *;
 
 .page {
 	--page-content-width: 1800px;
@@ -541,8 +542,7 @@
 	border: 1px solid var(--fc-line-soft);
 	border-radius: var(--fc-radius-md);
 	background: var(--fc-surface-section);
-	backdrop-filter: var(--fc-glass-backdrop);
-	-webkit-backdrop-filter: var(--fc-glass-backdrop);
+	@include fc-backdrop;
 }
 
 .videoDetails {
@@ -751,8 +751,7 @@
 	border: 1px solid var(--fc-line-strong);
 	border-radius: var(--fc-radius-lg);
 	background: var(--fc-surface-raised);
-	backdrop-filter: var(--fc-glass-backdrop-raised);
-	-webkit-backdrop-filter: var(--fc-glass-backdrop-raised);
+	@include fc-backdrop($raised: true);
 	box-shadow: var(--fc-shadow-popover);
 }
 

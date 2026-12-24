@@ -1,4 +1,5 @@
 @use "../../../styles/breakpoints.scss";
+@use "../../../styles/mixins.scss" as *;
 
 // =============================================================================
 // StatCards Primitive Styles (SCSS)
@@ -90,8 +91,7 @@
 			border: 1px solid var(--fc-line-soft);
 			border-radius: var(--fc-radius-lg);
 			background: var(--fc-surface-card);
-			backdrop-filter: var(--fc-glass-backdrop);
-			-webkit-backdrop-filter: var(--fc-glass-backdrop);
+			@include fc-backdrop;
 
 			.flashcard-stat-card-icon {
 				width: 34px;

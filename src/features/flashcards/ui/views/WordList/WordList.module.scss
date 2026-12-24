@@ -1,3 +1,5 @@
+@use "../../../../../core/styles/mixins.scss" as *;
+
 /* Word list */
 .header {
 	:global(.flashcard-header-title-content) {
@@ -25,8 +27,7 @@
 	border: 1px solid var(--fc-line);
 	border-radius: var(--fc-radius-md);
 	background: var(--fc-surface-card);
-	backdrop-filter: var(--fc-glass-backdrop);
-	-webkit-backdrop-filter: var(--fc-glass-backdrop);
+	@include fc-backdrop;
 }
 
 .shuffle {

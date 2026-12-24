@@ -1,4 +1,5 @@
 @use "../../../styles/breakpoints.scss";
+@use "../../../styles/mixins.scss" as *;
 // =============================================================================
 // Header Primitive Styles (SCSS)
 // =============================================================================
@@ -21,8 +22,7 @@
 			transparent 65%
 		),
 		var(--fc-surface-section);
-	backdrop-filter: var(--fc-glass-backdrop-raised);
-	-webkit-backdrop-filter: var(--fc-glass-backdrop-raised);
+	@include fc-backdrop($raised: true);
 	box-shadow: none;
 	min-height: calc(var(--fc-header-height) + var(--fc-space-3));
 	/* Chrome spans the leaf; its content aligns with the page content width. */

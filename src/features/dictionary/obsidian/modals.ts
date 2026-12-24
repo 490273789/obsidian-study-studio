@@ -1,4 +1,5 @@
 import { App, Modal, Setting, Notice } from "obsidian";
+import { attachPluginModalChrome } from "../../../core/host/pluginModal";
 import { pickDictionaryDestination } from "./localDictionaryFilePicker";
 import type { DictionaryStrings } from "../strings/dictionary";
 
@@ -17,8 +18,7 @@ class LocalDictionaryDeleteModal extends Modal {
 	}
 
 	override onOpen(): void {
-		this.modalEl.addClass("mod-flashcard");
-		this.modalEl.classList.add("mod-warning");
+		attachPluginModalChrome(this.modalEl, { classes: ["mod-warning"] });
 		this.setTitle(this.forget ? this.strings.forget : this.strings.localDelete);
 		this.contentEl.createEl("p", {
 			text: this.forget
@@ -80,7 +80,7 @@ class LocalDictionaryNameModal extends Modal {
 	}
 
 	override onOpen(): void {
-		this.modalEl.addClass("mod-flashcard");
+		attachPluginModalChrome(this.modalEl);
 		this.setTitle(this.strings.localRename);
 		let name = this.currentName;
 		let updateSaveButton = (_value: string): void => undefined;
@@ -155,7 +155,7 @@ class ImportLocationModal extends Modal {
 	}
 
 	override onOpen(): void {
-		this.modalEl.addClass("mod-flashcard");
+		attachPluginModalChrome(this.modalEl);
 		const { t } = this;
 		this.setTitle(t.import);
 		this.contentEl.createEl("p", { text: this.names.join("、") });

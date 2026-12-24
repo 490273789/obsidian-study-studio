@@ -1,4 +1,5 @@
 @use "./breakpoints.scss";
+@use "./mixins.scss" as *;
 /* Session reading surface; per-mode controls live in their CSS Modules. */
 .flashcard-complete {
 	height: 100%;
@@ -59,8 +60,7 @@
 			transparent 88px
 		),
 		var(--fc-surface-card);
-	backdrop-filter: var(--fc-glass-backdrop);
-	-webkit-backdrop-filter: var(--fc-glass-backdrop);
+	@include fc-backdrop;
 	border: 1px solid color-mix(in srgb, var(--fc-primary) 20%, var(--fc-line));
 	border-radius: var(--fc-radius-lg);
 	padding: 32px 36px;

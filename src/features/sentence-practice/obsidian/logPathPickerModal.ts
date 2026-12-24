@@ -1,4 +1,5 @@
 import { FuzzySuggestModal, type App } from "obsidian";
+import { attachPluginModalChrome } from "../../../core/host/pluginModal";
 
 /** Lets the learner pick an existing Markdown note in the vault as the practice log document. */
 export class LogPathPickerModal extends FuzzySuggestModal<string> {
@@ -8,7 +9,7 @@ export class LogPathPickerModal extends FuzzySuggestModal<string> {
 		private readonly onChoose: (path: string) => void,
 	) {
 		super(app);
-		this.modalEl.addClass("mod-flashcard");
+		attachPluginModalChrome(this.modalEl);
 		this.setPlaceholder(placeholder);
 	}
 
