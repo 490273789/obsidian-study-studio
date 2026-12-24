@@ -6,7 +6,10 @@ import {
 	formatCardSnippet,
 	maintainIdentities,
 } from "../features/flashcards/domain/cards/cardSourceText";
-import { cardSourceBodyStart } from "../features/flashcards/domain/cards/cardFormat";
+import {
+	cardSourceBodyStart,
+	formatCardIdentityMarker,
+} from "../features/flashcards/domain/cards/cardFormat";
 import { parseFlashcards } from "../features/flashcards/domain/cards/parser";
 import {
 	createCardIdentityContinuity,
@@ -48,6 +51,84 @@ describe("translation to flashcards card creation seam", () => {
 			).toBeNull();
 		},
 	);
+	it.each([
+		{
+			source: [
+				"#wordTag",
+				"",
+				formatCardIdentityMarker("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"),
+				"apple",
+				"??",
+				"苹果",
+				";;",
+				"",
+			].join("\r\n"),
+			expectedReads: 5000,
+			managed: true,
+		},
+		{ source: "#wordTag\r\n", expectedReads: 0, managed: true },
+		{ source: "Reading notes\r\n", expectedReads: 0, managed: false },
+	])(
+		"limits unrelated reads during card creation (managed=$managed, reads=$expectedReads)",
+		async ({ source, expectedReads, managed }) => {
+			const doc = { path: "words.md", basename: "words", content: source };
+			let unrelatedReads = 0;
+			let state: CardIdentityContinuityState = {
+				configuredTags: ["#wordTag"],
+				decks: new Map(),
+				continuity: { sources: {}, issues: [], journal: null },
+			};
+			const continuity = createCardIdentityContinuity({
+				state: {
+					load: async () => state,
+					commit: async (next) => {
+						state = next;
+					},
+				},
+				sources: {
+					list: async (tags) => {
+						if (tags?.length) return [{ ...doc }];
+						const others = Array.from({ length: 5000 }, (_, i) => {
+							unrelatedReads++;
+							return {
+								path: i + ".md",
+								basename: String(i),
+								content: "Ordinary note",
+							};
+						});
+						return [{ ...doc }, ...others];
+					},
+					read: async () => ({ ...doc }),
+					replaceIfUnchanged: async (_, expected, next) => {
+						if (doc.content !== expected) return "stale";
+						doc.content = next;
+						return "written";
+					},
+				},
+				createIdentity: () => UUID,
+			});
+			const result = await createCardInNote({
+				file: { path: doc.path } as TFile,
+				vault: {
+					read: async () => doc.content,
+					process: async (_, change) => (doc.content = change(doc.content)),
+				},
+				content: { front: "pear", back: "梨" },
+				sourceEdits: {
+					...continuity.sourceEdits,
+					formatSnippet: makeRealFlashcardFormatter(),
+				},
+				language: "zh",
+			});
+			expect(result.status).toBe("created");
+			expect(doc.content).toContain(source);
+			expect(doc.content).toContain("pear\r\n??\r\n梨\r\n;;");
+			expect(doc.content.includes(UUID)).toBe(managed);
+			expect(state.decks.has(doc.path)).toBe(managed);
+			expect(unrelatedReads).toBe(expectedReads);
+		},
+	);
+
 	it("recovers a failed post-write sync without adding the translated card twice", async () => {
 		const doc = { path: "words.md", basename: "words", content: "#wordTag\n" };
 		let state: CardIdentityContinuityState = {
@@ -98,8 +179,8 @@ describe("translation to flashcards card creation seam", () => {
 				file: { path: "empty.md" } as TFile,
 				vault: { read: async () => note, process },
 				sourceEdits: {
-					prepare: async () => ({ kind: "unmanaged" as const }),
-					change: vi.fn(),
+					prepare: vi.fn(),
+					change: async () => ({ kind: "unmanaged" as const }),
 					formatSnippet: (content, source) =>
 						formatCardSnippet(content, {
 							source,
@@ -135,8 +216,8 @@ describe("translation to flashcards card creation seam", () => {
 				process: async (_, change) => (note = change(note)),
 			},
 			sourceEdits: {
-				prepare: async () => ({ kind: "unmanaged" }),
-				change: vi.fn(),
+				prepare: vi.fn(),
+				change: async () => ({ kind: "unmanaged" }),
 				formatSnippet: makeRealFlashcardFormatter(),
 			},
 			content: { front: "lucid", back: "清晰的" },
@@ -213,7 +294,7 @@ describe("translation to flashcards card creation seam", () => {
 			content: { front: "ephemeral", back: "短暂的" },
 			sourceEdits: {
 				...sourceEdits,
-				prepare: vi.fn(async () => ({ kind: "unmanaged" as const })),
+				change: vi.fn(async () => ({ kind: "unmanaged" as const })),
 			},
 			language: "zh",
 		});

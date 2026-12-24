@@ -4,7 +4,8 @@ import {
 	APPEARANCE_SETTINGS_SECTION_ID,
 	createAppearanceSettingsSection,
 } from "./appearanceSettingsSection";
-import { Plugin } from "obsidian";
+import { normalizePath, Notice, Plugin } from "obsidian";
+import { createSharedTranslator } from "../i18n/sharedStrings";
 import { createWorkbench, type Workbench } from "./workbench";
 import { createAiEngineTesters, createWorkbenchModules } from "../../features";
 import { AI_ENGINE_SECTION_ID, createAiEngineSection } from "./aiEngineSection";
@@ -37,11 +38,32 @@ export default class StudyStudioPlugin extends Plugin {
 	net!: OutboundPort;
 	workbench!: Workbench;
 	private appearance?: ReturnType<typeof bindAppearance>;
+	private syncWarning?: Notice;
 	private settingsWriteQueue: Promise<void> = Promise.resolve();
 
 	async onload() {
-		this.store = new WorkbenchStore(this);
-		this.settings = await this.store.loadSettings();
+		this.store = new WorkbenchStore({
+			loadData: async () => {
+				const data: unknown = await this.loadData();
+				// A null result alone cannot distinguish a new install from a damaged file.
+				const dir = this.manifest?.dir;
+				if (
+					data === null &&
+					dir &&
+					(await this.app.vault.adapter.exists(normalizePath(`${dir}/data.json`)))
+				) {
+					throw new Error("Existing Study Studio data.json returned no data");
+				}
+				return data;
+			},
+			saveData: (data: unknown) => this.saveData(data),
+		});
+		try {
+			this.settings = await this.store.loadSettings();
+		} catch (error) {
+			new Notice(createSharedTranslator(this.settings.language)("notice.dataLoadFailed"), 0);
+			throw error;
+		}
 		if (typeof document !== "undefined") {
 			this.appearance = bindAppearance(this.app.workspace, document, this.settings);
 		}
@@ -103,6 +125,7 @@ export default class StudyStudioPlugin extends Plugin {
 	}
 
 	onunload() {
+		this.syncWarning?.hide();
 		this.appearance?.dispose();
 		this.workbench?.dispose();
 		this.aiService?.dispose();
@@ -114,15 +137,19 @@ export default class StudyStudioPlugin extends Plugin {
 		await this.enqueueSettingsOperation(async () => {
 			try {
 				await this.store.reloadExternalSettings();
-				const settings = this.store.getSettings();
-				this.aiService?.replaceSettings(settings.ai);
-				this.publishSettings(settings);
 			} catch (error) {
-				console.error(
-					"Failed to reload externally synchronized StudyStudio settings:",
-					error,
+				this.syncWarning ??= new Notice(
+					createSharedTranslator(this.settings.language)("notice.dataSyncFailed"),
+					0,
 				);
+				console.error("Failed to reload externally synchronized Study Studio data:", error);
+				return;
 			}
+			this.syncWarning?.hide();
+			this.syncWarning = undefined;
+			const settings = this.store.getSettings();
+			this.aiService?.replaceSettings(settings.ai);
+			this.publishSettings(settings);
 		});
 	}
 

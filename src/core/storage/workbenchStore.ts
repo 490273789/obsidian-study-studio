@@ -63,7 +63,7 @@ export class WorkbenchStoreConflictError extends Error {
 	}
 }
 
-function isValidExternalDocument(data: unknown): data is Record<string, unknown> {
+function isValidDocument(data: unknown): data is Record<string, unknown> {
 	if (!isRecord(data)) return false;
 	if (data.schemaVersion === 2) return isRecord(data.settings);
 	if (data.schemaVersion !== undefined && data.schemaVersion !== 1) return false;
@@ -99,6 +99,7 @@ export class WorkbenchStore {
 	private revision = 0;
 	private readonly revisionListeners = new Set<(change: WorkbenchStoreChange) => void>();
 	private loaded = false;
+	private writesBlocked = false;
 
 	constructor(backendOrPlugin: StorageBackend | Plugin, initialSettings?: FlashcardSettings) {
 		this.backend = backendOrPlugin;
@@ -114,8 +115,7 @@ export class WorkbenchStore {
 	 */
 	async loadSettings(): Promise<FlashcardSettings> {
 		return this.enqueueWrite(async () => {
-			this.restoreDocument(await this.backend.loadData());
-			this.loaded = true;
+			await this.readDocument(!this.loaded && !this.writesBlocked);
 			return cloneSettingsDocument(this.settings);
 		});
 	}
@@ -189,7 +189,7 @@ export class WorkbenchStore {
 		options: WorkbenchStoreMutationOptions = {},
 	): Promise<void> {
 		await this.enqueueWrite(async () => {
-			this.assertExpectedRevision(options.expectedRevision);
+			this.assertWritable(options.expectedRevision);
 			const nextDocument = structuredClone(this.document);
 			mutator(nextDocument);
 			const nextSettings = nextDocument.settings
@@ -210,11 +210,7 @@ export class WorkbenchStore {
 	 */
 	async reloadExternalSettings(): Promise<void> {
 		await this.enqueueWrite(async () => {
-			const data = await this.backend.loadData();
-			if (!isValidExternalDocument(data)) {
-				throw new Error("Invalid synchronized Study Studio document");
-			}
-			this.restoreDocument(data);
+			await this.readDocument(false);
 			this.publishRevision({ kind: "external" });
 		});
 	}
@@ -235,8 +231,22 @@ export class WorkbenchStore {
 		return () => this.revisionListeners.delete(listener);
 	}
 
-	private restoreDocument(data: unknown): void {
-		const document = isRecord(data) ? data : {};
+	/** A failed read is a write barrier, including for mutations already queued behind it. */
+	private async readDocument(allowMissing: boolean): Promise<void> {
+		this.writesBlocked = true;
+		const data = await this.backend.loadData();
+		if (data === null && allowMissing) {
+			this.restoreDocument({});
+		} else if (isValidDocument(data)) {
+			this.restoreDocument(data);
+		} else {
+			throw new Error("Invalid or unsupported Study Studio document");
+		}
+		this.loaded = true;
+		this.writesBlocked = false;
+	}
+
+	private restoreDocument(document: Record<string, unknown>): void {
 		const legacySettings = "flashcardTags" in document || "flashcardTag" in document;
 		this.settings = normalizeSettingsDocument(
 			isRecord(document.settings) ? document.settings : legacySettings ? document : {},
@@ -282,7 +292,7 @@ export class WorkbenchStore {
 		const prepared: { mutation: PendingMutation; document: StoredWorkbenchDocument }[] = [];
 		for (const mutation of batch.mutations) {
 			try {
-				this.assertExpectedRevision(mutation.expectedRevision);
+				this.assertWritable(mutation.expectedRevision);
 				nextDocument = mutation.build(nextDocument);
 				prepared.push({ mutation, document: nextDocument });
 			} catch (error) {
@@ -313,7 +323,10 @@ export class WorkbenchStore {
 		return pending;
 	}
 
-	private assertExpectedRevision(expectedRevision: number | undefined): void {
+	private assertWritable(expectedRevision: number | undefined): void {
+		if (this.writesBlocked) {
+			throw new Error("Study Studio cannot save data.json until a valid document is loaded");
+		}
 		if (expectedRevision === undefined || expectedRevision === this.revision) return;
 		throw new WorkbenchStoreConflictError(expectedRevision, this.revision);
 	}

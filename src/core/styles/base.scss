@@ -49,7 +49,6 @@
 	--fc-page-padding: var(--fc-space-7);
 	--fc-section-gap: var(--fc-space-8);
 	--fc-group-gap: var(--fc-space-6);
-	--fc-row-gap: var(--fc-space-3);
 
 	--fc-touch-target: 40px;
 	--fc-control-sm: 30px;
@@ -74,7 +73,6 @@
 	--fc-faint: color-mix(in srgb, var(--fc-muted) 96%, var(--fc-surface-card-solid));
 	--fc-primary-text: #192827;
 	--fc-progress: color-mix(in srgb, var(--fc-primary) 80%, var(--fc-primary-fill));
-	--fc-primary-text-light: var(--fc-primary);
 	--fc-primary-hover: color-mix(in srgb, var(--fc-primary-fill) 91%, var(--fc-primary-text));
 	--fc-primary-active: color-mix(in srgb, var(--fc-primary-fill) 82%, var(--fc-primary-text));
 	--fc-primary-bg: color-mix(in srgb, var(--fc-primary-fill) 19%, var(--fc-surface-card));
@@ -291,7 +289,6 @@
 		transform var(--fc-motion-quick) var(--fc-ease-out),
 		border-color var(--fc-motion-quick) ease, box-shadow var(--fc-motion-quick) ease;
 	--fc-motion-page-enter: fc-enter var(--fc-motion-page) var(--fc-ease-out) both;
-	--fc-motion-rise: fc-rise-in var(--fc-motion-page) var(--fc-ease-out) both;
 	--fc-motion-answer: fc-answer-reveal var(--fc-motion-base) var(--fc-ease-out) both;
 	--fc-motion-fade-in: fc-fade-in var(--fc-motion-quick) ease-out both;
 	--fc-motion-modal-in: fc-modal-in 240ms var(--fc-ease-out) both;

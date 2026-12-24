@@ -7,8 +7,6 @@
 		--page-viewport-gutter: var(--fc-space-3);
 	}
 
-	@include patterns.fc-rail-row-stacked;
-
 	.fc-panel > header,
 	.fc-panel > footer {
 		padding-inline: var(--fc-space-2);

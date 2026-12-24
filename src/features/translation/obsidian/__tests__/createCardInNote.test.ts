@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import type {
 	CardSourceChangeOutcome,
 	CardSourceMutation,
-	CardSourcePreparation,
 } from "../../../../core/shared/cardSourceMutation";
 import { translationStrings } from "../../strings/translation";
 import { createCardInNote, formatTranslationCardClipboard } from "../createCardInNote";
@@ -49,17 +48,15 @@ function makeFormatter(starterTag = "#wordTag"): NonNullable<CardSourceMutation[
 }
 
 describe("createCardInNote", () => {
-	it.each(["read", "process", "prepare", "change"] as const)(
+	it.each(["read", "process", "change"] as const)(
 		"returns a localized failure if %s rejects",
 		async (step) => {
 			const mem = makeMemoryVault("Reading notes");
 			const sourceEdits = {
-				prepare: vi
-					.fn<CardSourceMutation["prepare"]>()
-					.mockResolvedValue(
-						step === "change" ? { kind: "ready", cards: [] } : { kind: "unmanaged" },
-					),
-				change: vi.fn<CardSourceMutation["change"]>(),
+				prepare: vi.fn(),
+				change: vi
+					.fn<CardSourceMutation["change"]>()
+					.mockResolvedValue({ kind: "unmanaged" }),
 				formatSnippet: makeFormatter(),
 			};
 			const operations = { ...mem.vault, ...sourceEdits };
@@ -101,7 +98,9 @@ describe("createCardInNote", () => {
 		});
 
 		expect(outcome).toEqual({ status: "created" });
+		expect(sourceEdits.prepare).not.toHaveBeenCalled();
 		expect(change).toHaveBeenCalledWith({
+			mode: "direct-add",
 			path: "notes/deck.md",
 			expectedContent: initial,
 			changes: [{ kind: "add", content: { front: "serendipity", back: "意外之喜" } }],
@@ -110,34 +109,33 @@ describe("createCardInNote", () => {
 	});
 
 	it.each<{
-		preparation: CardSourcePreparation;
+		outcome: CardSourceChangeOutcome;
 		expectedMessage: string;
 	}>([
 		{
-			preparation: { kind: "blocked", reason: "migration-required" },
+			outcome: { kind: "blocked", reason: "migration-required" },
 			expectedMessage: translationStrings("zh").cardMigrationRequired,
 		},
 		{
-			preparation: { kind: "blocked", reason: "source-needs-repair" },
+			outcome: { kind: "blocked", reason: "source-needs-repair" },
 			expectedMessage: translationStrings("zh").cardSourceNeedsRepair,
 		},
 		{
-			preparation: { kind: "source-changing" },
+			outcome: { kind: "source-changing" },
 			expectedMessage: translationStrings("zh").cardSourceChanging,
 		},
 		{
-			preparation: { kind: "failed", retryable: true, message: "disk busy" },
+			outcome: { kind: "failed", retryable: true, message: "disk busy" },
 			expectedMessage: translationStrings("zh").cardCreateFailed,
 		},
 	])(
-		"never falls back to raw writes when sourceEdits.prepare rejects ($preparation.kind)",
-		async ({ preparation, expectedMessage }) => {
+		"never falls back to raw writes when the guarded addition is rejected ($outcome.kind)",
+		async ({ outcome: rejected, expectedMessage }) => {
 			const initial = "#wordTag\n\nlegacy\n??\n旧卡\n;;\n";
 			const mem = makeMemoryVault(initial);
-			const change = vi.fn<CardSourceMutation["change"]>();
 			const sourceEdits: CardSourceMutation = {
-				prepare: vi.fn(async () => preparation),
-				change,
+				prepare: vi.fn(),
+				change: vi.fn(async () => rejected),
 				formatSnippet: makeFormatter(),
 			};
 
@@ -150,7 +148,6 @@ describe("createCardInNote", () => {
 			});
 
 			expect(outcome).toEqual({ status: "failed", message: expectedMessage });
-			expect(change).not.toHaveBeenCalled();
 			expect(mem.vault.process).not.toHaveBeenCalled();
 			expect(mem.readContent()).toBe(initial);
 		},
@@ -188,8 +185,8 @@ describe("createCardInNote", () => {
 	it("initializes an empty unmanaged note with starter tag and stable UUID via formatSnippet", async () => {
 		const mem = makeMemoryVault("");
 		const sourceEdits: CardSourceMutation = {
-			prepare: vi.fn(async () => ({ kind: "unmanaged" as const })),
-			change: vi.fn(),
+			prepare: vi.fn(),
+			change: vi.fn(async () => ({ kind: "unmanaged" as const })),
 			formatSnippet: makeFormatter("#单词"),
 		};
 
@@ -210,8 +207,8 @@ describe("createCardInNote", () => {
 	it("inserts a clean Study Studio card block without orphaned IDs to a non-empty unmanaged prose note", async () => {
 		const mem = makeMemoryVault("Reading notes\r\n");
 		const sourceEdits: CardSourceMutation = {
-			prepare: vi.fn(async () => ({ kind: "unmanaged" as const })),
-			change: vi.fn(),
+			prepare: vi.fn(),
+			change: vi.fn(async () => ({ kind: "unmanaged" as const })),
 			formatSnippet: makeFormatter(),
 		};
 
@@ -231,11 +228,11 @@ describe("createCardInNote", () => {
 	it("rejects unmanaged writes when the file changed concurrently before vault.process", async () => {
 		const mem = makeMemoryVault("Original prose\n");
 		const sourceEdits: CardSourceMutation = {
-			prepare: vi.fn(async () => {
+			prepare: vi.fn(),
+			change: vi.fn(async () => {
 				mem.setContent("Concurrent edit\n");
 				return { kind: "unmanaged" as const };
 			}),
-			change: vi.fn(),
 			formatSnippet: makeFormatter(),
 		};
 

@@ -310,8 +310,10 @@ class DefaultCardIdentityContinuity implements CardIdentityContinuity {
 	private async changeSourceNow(
 		request: Parameters<CardSourceMutation["change"]>[0],
 	): Promise<CardSourceChangeOutcome> {
-		const recovery = await this.recoverJournalForEdit();
-		if (recovery.kind === "failed") return recovery;
+		if (request.mode !== "direct-add") {
+			const recovery = await this.recoverJournalForEdit();
+			if (recovery.kind === "failed") return recovery;
+		}
 
 		const state = await this.options.state.load();
 		const guard = await guardSourceForEdit({
@@ -321,6 +323,7 @@ class DefaultCardIdentityContinuity implements CardIdentityContinuity {
 			sourceStore: this.options.sources,
 		});
 		if (guard.kind === "unmanaged") {
+			if (request.mode === "direct-add") return guard;
 			return {
 				kind: "failed",
 				retryable: false,

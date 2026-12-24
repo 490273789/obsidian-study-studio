@@ -1,6 +1,6 @@
 # 闪卡 UI 规范
 
-后续闪卡页面重构以 [首页设计标准](../../../docs/agents/flashcard-ui.md) 为准。下文的通用主区和状态行是可选实现。首页使用 [独立的计划区与分组列表](../../features/flashcards/ui/views/Home/DeckList.module.scss)，同组共用底面、细线分行。
+后续闪卡页面重构以 [首页设计标准](../../../docs/agents/flashcard-ui.md) 为准。下文的通用主区是可选实现。首页使用 [独立的计划区与分组列表](../../features/flashcards/ui/views/Home/DeckList.module.scss)，同组共用底面、细线分行。
 
 插件保留当前低饱和、舒适紧凑的风格。界面使用独立配色，默认选用雾蓝鸢尾并跟随 Obsidian 明暗。颜色用于表达操作层级和状态，不用于装饰无语义的数据。普通层级依靠背景、边框和留白建立，阴影只用于菜单、弹窗等真正离开文档流的浮层。
 
@@ -14,7 +14,7 @@
 
 - `mixins.scss`：高频 SCSS 混入（如 `fc-focus-ring`、`fc-flex-row-center`、`fc-hide-scrollbar` 等）。
 - `layout.scss`：**布局模块**，页面外壳、面板与视图容器的唯一实现（见下）。
-- `patterns.scss`：**通用 UI 模式**，跨视图复用的结构配方（hero 主区、状态行、比率条、折叠组，见下）。
+- `patterns.scss`：**通用 UI 模式**，跨视图复用的结构配方（hero 主区、比率条、元信息行，见下）。
 - `base.scss`：设计 token（语义层，`--fc-*`）、全宽根容器框架（`.flashcard-root` 的定义与表面归一）。
 - `settings.scss`：Obsidian 设置面板与设置弹窗相关的样式。
 - `motion.scss`：全局动画与关键帧（尊重 `prefers-reduced-motion`）。
@@ -122,13 +122,12 @@ Portal 到 `document.body` 的插件浮层（如浮动视频窗口）必须包�
 
 一个页面**最多一个** hero，它承载该页唯一的 headline 数字。
 
-| 类名                | 作用                                  |
-| ------------------- | ------------------------------------- |
-| `.fc-hero`          | 网格容器；左侧文本列 + 右侧动作列     |
-| `.fc-hero__label`   | 数字上方的小标签（eyebrow）           |
-| `.fc-hero__num`     | 数字本体，`--fc-font-3xl`（26px）等宽 |
-| `.fc-hero__summary` | 数字下方的说明句                      |
-| `.fc-hero__side`    | 右侧列，放连续天数一类的状态与主按钮  |
+| 类名              | 作用                                  |
+| ----------------- | ------------------------------------- |
+| `.fc-hero`        | 网格容器；左侧文本列 + 右侧动作列     |
+| `.fc-hero__label` | 数字上方的小标签（eyebrow）           |
+| `.fc-hero__num`   | 数字本体，`--fc-font-3xl`（26px）等宽 |
+| `.fc-hero__side`  | 右侧列，放连续天数一类的状态与主按钮  |
 
 每页最多一个主数字。其他数量跟随正文或行标题字号，保持清晰可读。主区用浅底和间距建立层级。
 
@@ -140,39 +139,10 @@ Portal 到 `document.body` 的插件浮层（如浮动视频窗口）必须包�
 			<b>{total}</b>
 			<span>{t("home.heroUnit")}</span>
 		</div>
-		<div className="fc-hero__summary">{summary}</div>
 	</div>
 	<div className="fc-hero__side">{action}</div>
 </section>
 ```
-
-### 状态行（Rail row）
-
-列表中"状态先于文字被读懂"的行。状态通过 `data-state` 表达，**不额外加类名**，这样组合类名时语义不会丢失。
-
-| `data-state` | 含义           | 轨道色         | 处理                   |
-| ------------ | -------------- | -------------- | ---------------------- |
-| `active`     | 进行中，工作集 | `--fc-primary` | 最高权重               |
-| `fresh`      | 未开始         | muted 55%      | 数字降为 muted         |
-| `done`       | 已完成         | `--fc-lime`    | 整体降一级，但仍可交互 |
-
-```tsx
-<article className={cls("fc-rail-row", styles.deckItem)} data-state="active">
-	<div className="fc-rail-row__main">
-		<span className="fc-rail-row__title">{name}</span>
-		<div className="fc-meta">…</div>
-	</div>
-	<div className="fc-rail-row__count">
-		<b>{pending}</b>
-		<span>{t("home.deckPending")}</span>
-	</div>
-	<div className="fc-rail-row__actions">{/* 阻止冒泡的动作区 */}</div>
-</article>
-```
-
-`.fc-rail-row__actions` 已带 `z-index` 与 `align-self`，但**不自动阻止冒泡** —— 行本身可点击时，视图需在动作区自行 `stopPropagation`。
-
-行的堆叠重排由 `fc-rail-row-stacked` 混入统一处理，在平板及手机的容器与视口断点自动生效。
 
 ### 比率条（Meter）
 
@@ -198,14 +168,6 @@ Portal 到 `document.body` 的插件浮层（如浮动视频窗口）必须包�
 </div>
 ```
 
-### 折叠组（Disclosure / Group）
-
-列表下方的次级分组（如"已学完的卡组"），默认收起。
-
-- `.fc-group`：分隔线与上边距
-- `.fc-disclosure`：可点击的组标题（已含按钮重置与焦点环），配合 `aria-expanded`
-- `.fc-group__body`：展开后的内容容器
-
 ### 何时不该复用
 
 模式是**结构**契约，不是外观契约。若某个视图的行需要三列以上的独立信息、或状态多于三种，说明它有自己的信息密度，应当在视图样式里单独实现，而不是往模式里加特例。
@@ -224,7 +186,7 @@ Portal 到 `document.body` 的插件浮层（如浮动视频窗口）必须包�
 ### 间距与尺寸
 
 - 基础间距使用 `--fc-space-half` 和 `--fc-space-1` 至 `--fc-space-8`，对应 2、4、6、8、12、14、16、20、24px。
-- 页面内边距、区块间距、分组间距和行内间距优先使用 `--fc-page-padding`、`--fc-section-gap`、`--fc-group-gap` 和 `--fc-row-gap`，默认分别为 20、24、16、8px。视图可根据分栏宽度局部覆盖。
+- 页面内边距、区块间距和分组间距优先使用 `--fc-page-padding`、`--fc-section-gap` 和 `--fc-group-gap`，默认分别为 20、24、16px。视图可根据分栏宽度局部覆盖。
 - 触控目标最小尺寸使用 `--fc-touch-target`（40px），保留更大的现有目标。
 - 内联元素间距使用 4–8px，控件内边距默认 8px × 12px，卡片内边距使用 12–16px，弹窗大区块使用 20px。
 - 桌面控件高度根据字号、内容、操作层级和页面密度确定，不设置统一的 38px 上限或下限。`--fc-control-sm/md/lg` 是可复用的尺寸基准，组件可按需要选用或局部覆盖。

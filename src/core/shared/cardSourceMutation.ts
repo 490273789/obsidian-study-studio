@@ -30,6 +30,7 @@ export type CardSourcePreparation =
 	| CardSourceFailure;
 
 export type CardSourceChangeOutcome =
+	| { kind: "unmanaged" }
 	| { kind: "applied" }
 	| CardSourceBlocked
 	| { kind: "source-changing" }
@@ -64,11 +65,19 @@ export type CardSnippetFormatResult =
 
 export interface CardSourceMutation {
 	prepare(path: string, expectedContent: string): Promise<CardSourcePreparation>;
-	change(request: {
-		path: string;
-		expectedContent: string;
-		changes: readonly CardSourceOperation[];
-	}): Promise<CardSourceChangeOutcome>;
+	change(
+		request: {
+			path: string;
+			expectedContent: string;
+		} & (
+			| { mode?: "prepared"; changes: readonly CardSourceOperation[] }
+			/** No prior preview. Block unfinished repairs and report ordinary notes to the caller. */
+			| {
+					mode: "direct-add";
+					changes: readonly [{ kind: "add"; content: CardSourceContent }];
+			  }
+		),
+	): Promise<CardSourceChangeOutcome>;
 	/** Returns the complete updated unmanaged note, or a clipboard block if source is omitted. */
 	formatSnippet?(content: CardSourceContent, source?: string): CardSnippetFormatResult;
 }

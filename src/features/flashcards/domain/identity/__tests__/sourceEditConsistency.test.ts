@@ -166,6 +166,21 @@ describe("shared source-edit decision", () => {
 		});
 	});
 
+	it.each([{ journal }, { otherSource: block(APPLE, "duplicate") }])(
+		"blocks direct additions during pending repairs or with an out-of-deck duplicate",
+		async (options) => {
+			const { continuity, source } = fixture(options);
+			await expect(
+				continuity.sourceEdits.change({
+					mode: "direct-add",
+					path: PATH,
+					expectedContent: source,
+					changes: [{ kind: "add", content: { front: "pear", back: "梨" } }],
+				}),
+			).resolves.toMatchObject({ kind: "blocked", reason: "source-needs-repair" });
+		},
+	);
+
 	it("recovers a pending journal before a source batch edit", async () => {
 		const { continuity, source } = fixture({ journal });
 

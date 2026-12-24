@@ -49,6 +49,10 @@ export const sharedTranslations = {
 		"main.commandMigrateCardIdentities": "迁移旧题库卡片身份",
 		"main.commandRepairCardIdentities": "修复卡片身份冲突",
 		"main.viewTitle": "闪卡学习",
+		"notice.dataLoadFailed":
+			"Study Studio 无法读取 data.json，已停止启动。请检查文件或恢复备份后重新启用插件。",
+		"notice.dataSyncFailed":
+			"Study Studio 无法读取同步的 data.json，已暂停写入该文件。请检查同步状态和文件版本，修复后重新同步或重启插件。",
 		"notice.deckEmpty": "该题库没有卡片，请先添加内容",
 		"notice.deckMissing": "题库不存在",
 		"notice.deckSettingsSaveFailed": "卡组设置保存失败：{message}",
@@ -149,6 +153,10 @@ export const sharedTranslations = {
 		"main.commandMigrateCardIdentities": "Migrate legacy card identities",
 		"main.commandRepairCardIdentities": "Repair card identity conflicts",
 		"main.viewTitle": "Flashcard Study",
+		"notice.dataLoadFailed":
+			"Study Studio could not read data.json and stopped loading. Check the file or restore a backup, then re-enable the plugin.",
+		"notice.dataSyncFailed":
+			"Study Studio could not read the synced data.json. Writes to this file are paused. Check sync and the file version, then sync again or restart the plugin.",
 		"notice.deckEmpty": "This deck has no cards. Add content first.",
 		"notice.deckMissing": "Deck not found",
 		"notice.deckSettingsSaveFailed": "Failed to save deck settings: {message}",

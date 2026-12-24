@@ -55,12 +55,15 @@ export async function guardSourceForEdit(input: {
 		if (state.continuity.journal) {
 			return { kind: "blocked", reason: "source-needs-repair" };
 		}
-		// No tag filter: source edits must see fresh targets and global identities,
-		// including sources whose metadata cache has not caught up yet.
-		const documents = await sourceStore.list();
-		const target = sourceStore.read
-			? await sourceStore.read(input.path)
-			: documents.find((document) => document.path === input.path);
+		// Check the target first. Ordinary prose without identity markers needs no global scan.
+		let listed: ContinuitySourceDocument[] | undefined;
+		let target: ContinuitySourceDocument | null | undefined;
+		if (sourceStore.read) {
+			target = await sourceStore.read(input.path);
+		} else {
+			listed = await sourceStore.list();
+			target = listed.find((document) => document.path === input.path);
+		}
 		if (!target) {
 			return input.expectedContent === undefined
 				? { kind: "blocked", reason: "source-needs-repair" }
@@ -126,20 +129,13 @@ export async function guardSourceForEdit(input: {
 				reason: missingStableIdentity ? "source-needs-repair" : "migration-required",
 			};
 		}
-		const counts = new Map<string, number>();
-		for (const document of documents) {
-			if (document.path === input.path) continue;
-			for (const line of document.content.split(/\r?\n/)) {
-				const identity = extractCardIdentityMarker(line);
-				if (identity) counts.set(identity, (counts.get(identity) ?? 0) + 1);
+		// Only the target's existing identities need a global uniqueness check.
+		// Never filter other sources by tags: duplicates can live outside configured decks.
+		if (cards.length > 0) {
+			const documents = listed ?? (await sourceStore.list());
+			if (!hasUniqueIdentities(target, cards, documents)) {
+				return { kind: "blocked", reason: "source-needs-repair" };
 			}
-		}
-		for (const line of target.content.split(/\r?\n/)) {
-			const identity = extractCardIdentityMarker(line);
-			if (identity) counts.set(identity, (counts.get(identity) ?? 0) + 1);
-		}
-		if (cards.some((card) => counts.get(card.id) !== 1)) {
-			return { kind: "blocked", reason: "source-needs-repair" };
 		}
 		return { kind: "ready", document: target, deck, cards };
 	} catch (error) {
@@ -148,4 +144,28 @@ export async function guardSourceForEdit(input: {
 			message: error instanceof Error ? error.message : "Card source preparation failed",
 		};
 	}
+}
+
+function hasUniqueIdentities(
+	target: ContinuitySourceDocument,
+	cards: readonly FlashCard[],
+	documents: readonly ContinuitySourceDocument[],
+): boolean {
+	const ids = new Set(cards.map((card) => card.id));
+	const seen = new Set<string>();
+	for (const line of target.content.split(/\r?\n/)) {
+		const id = extractCardIdentityMarker(line);
+		if (!id || !ids.has(id)) continue;
+		if (seen.has(id)) return false;
+		seen.add(id);
+	}
+	if (seen.size !== ids.size) return false;
+	for (const document of documents) {
+		if (document.path === target.path) continue;
+		for (const line of document.content.split(/\r?\n/)) {
+			const id = extractCardIdentityMarker(line);
+			if (id && ids.has(id)) return false;
+		}
+	}
+	return true;
 }

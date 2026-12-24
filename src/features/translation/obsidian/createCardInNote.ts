@@ -53,8 +53,13 @@ export async function createCardInNote(
 	if (!sourceEdits) return failed();
 	try {
 		const expectedContent = await vault.read(file);
-		const preparation = await sourceEdits.prepare(file.path, expectedContent);
-		if (preparation.kind === "unmanaged") {
+		const outcome = await sourceEdits.change({
+			mode: "direct-add",
+			path: file.path,
+			expectedContent,
+			changes: [{ kind: "add", content }],
+		});
+		if (outcome.kind === "unmanaged") {
 			const formatted = sourceEdits.formatSnippet?.(content, expectedContent);
 			if (!formatted) return failed();
 			if (formatted.kind === "validation-failed") {
@@ -73,14 +78,6 @@ export async function createCardInNote(
 			return written ? { status: "created" } : failed(strings.cardSourceChanging);
 		}
 
-		const outcome =
-			preparation.kind === "ready"
-				? await sourceEdits.change({
-						path: file.path,
-						expectedContent,
-						changes: [{ kind: "add", content }],
-					})
-				: preparation;
 		switch (outcome.kind) {
 			case "applied":
 				return { status: "created" };
@@ -95,9 +92,7 @@ export async function createCardInNote(
 			case "validation-failed":
 				return failed(strings.cardContentInvalid);
 			case "failed":
-				return "sourceWritten" in outcome && outcome.sourceWritten
-					? { status: "sync-pending" }
-					: failed();
+				return outcome.sourceWritten ? { status: "sync-pending" } : failed();
 		}
 	} catch {
 		return failed();

@@ -55,17 +55,33 @@ describe("WorkbenchStore", () => {
 		expect(store.getPartition("learning")).toEqual({ cards: { c1: { fsrsCard: {} } } });
 	});
 
-	it.each([true, 7, "invalid", ["invalid"]])(
-		"loads defaults for a persisted value that is not a document: %j",
-		async (data) => {
-			const store = new WorkbenchStore(createMockBackend(data));
-			await expect(store.loadSettings()).resolves.toEqual(DEFAULT_SETTINGS);
-			expect(store.getRawDocument()).toEqual({
-				schemaVersion: 2,
-				settings: DEFAULT_SETTINGS,
-			});
-		},
-	);
+	it("starts a fresh installation only when no data has been saved", async () => {
+		const store = new WorkbenchStore(createMockBackend(null));
+		await expect(store.loadSettings()).resolves.toEqual(DEFAULT_SETTINGS);
+		await store.savePartition("learning", { cards: {} });
+		expect(store.getRevision()).toBe(1);
+	});
+
+	it.each([
+		true,
+		7,
+		"invalid",
+		["invalid"],
+		{},
+		{ schemaVersion: 2 },
+		{ schemaVersion: 3, settings: {} },
+	])("protects unreadable or unsupported startup data from queued writes: %j", async (data) => {
+		const backend = createMockBackend(data);
+		const store = new WorkbenchStore(backend);
+		const loading = store.loadSettings();
+		const write = store.savePartition("learning", {});
+		await expect(loading).rejects.toThrow();
+		await expect(write).rejects.toThrow();
+		await expect(store.mutateDocument(() => {})).rejects.toThrow();
+		expect(backend.data).toBe(data);
+		expect(backend.saveCalls).toBe(0);
+		expect(store.getRevision()).toBe(0);
+	});
 
 	it("saves settings and publishes a revision update", async () => {
 		const backend = createMockBackend();
@@ -165,14 +181,32 @@ describe("WorkbenchStore", () => {
 			expect(store.getSettings().language).toBe("en");
 			expect(store.getPartition("learning")).toEqual(learning);
 			expect(store.getPartition("audioPractice")).toEqual(audioPractice);
-			await store.saveSettings({ ...store.getSettings(), dailyNewCards: 37 });
-			expect(backend.data).toMatchObject({
-				settings: { language: "en", dailyNewCards: 37 },
-				learning,
-				audioPractice,
-			});
+			await expect(
+				store.saveSettings({ ...store.getSettings(), dailyNewCards: 37 }),
+			).rejects.toThrow();
+			expect(backend.data).toBe(invalid);
+			expect(backend.saveCalls).toBe(0);
+			expect(listener).not.toHaveBeenCalled();
 		},
 	);
+
+	it("blocks writes on read failure and resumes on a successful external reload", async () => {
+		const backend = createMockBackend({ settings: { language: "en" } });
+		const store = new WorkbenchStore(backend);
+		await store.loadSettings();
+		vi.spyOn(backend, "loadData").mockRejectedValueOnce(new Error("read failed"));
+		await expect(store.reloadExternalSettings()).rejects.toThrow("read failed");
+		await expect(store.mutateDocument(() => {})).rejects.toThrow();
+		expect(backend.saveCalls).toBe(0);
+		backend.data = { settings: { language: "zh" }, learning: { cards: { remote: true } } };
+		await store.reloadExternalSettings();
+		await store.savePartition("audioPractice", {});
+		expect(backend.data).toMatchObject({
+			learning: { cards: { remote: true } },
+			audioPractice: {},
+		});
+		expect(store.getRevision()).toBe(2);
+	});
 
 	it("accepts valid legacy envelopes and follows remote partition deletions on valid v2 reloads", async () => {
 		const backend = createMockBackend({

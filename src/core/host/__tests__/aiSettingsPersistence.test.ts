@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vite-plus/test";
+import { Notice } from "obsidian";
 import FlashcardPlugin from "../main";
 import { DEFAULT_SETTINGS } from "../settingsSlices";
 import type { AiSettings } from "../../ai";
@@ -27,7 +28,12 @@ vi.mock("obsidian", () => ({
 	WorkspaceLeaf: class {},
 	Modal: class {},
 	AbstractInputSuggest: class {},
-	Notice: vi.fn(),
+	Notice: vi.fn(
+		class {
+			hide() {}
+		},
+	),
+	normalizePath: (path: string) => path,
 	Platform: { isDesktopApp: true },
 }));
 vi.mock("../settingsTab", () => ({ FlashcardSettingTab: class {} }));
@@ -59,6 +65,45 @@ async function createPlugin(saved: unknown = null) {
 	);
 	return { plugin, commit, host };
 }
+
+it("does not initialize over an existing data.json that loads as null", async () => {
+	const exists = vi.fn(async () => true);
+	const app = { vault: { adapter: { exists } } };
+	const plugin = new FlashcardPlugin(app as never, {} as never);
+	const saveData = vi.fn();
+	Object.assign(plugin, {
+		app,
+		manifest: { dir: "plugins/study-studio" },
+		loadData: async () => null,
+		saveData,
+	});
+	await expect(plugin.onload()).rejects.toThrow();
+	expect(exists).toHaveBeenCalledWith("plugins/study-studio/data.json");
+	expect(saveData).not.toHaveBeenCalled();
+	expect(Notice).toHaveBeenCalledWith(expect.stringContaining("data.json"), 0);
+});
+
+it("shows a single warning while sync is unreadable and clears it after recovery", async () => {
+	const { plugin, host, commit } = await createPlugin({ settings: { language: "en" } });
+	const log = vi.spyOn(console, "error").mockImplementation(() => {});
+	vi.mocked(Notice).mockClear();
+	try {
+		host.loadData.mockResolvedValue({ schemaVersion: 9, settings: {} });
+		await plugin.onExternalSettingsChange();
+		await plugin.onExternalSettingsChange();
+		expect(Notice).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("data.json"), 0);
+		const hide = vi.spyOn(vi.mocked(Notice).mock.instances[0]!, "hide");
+		await expect(commit({ dailyNewCards: 42 })).rejects.toThrow();
+		expect(host.saveData).not.toHaveBeenCalled();
+		host.loadData.mockResolvedValue({ settings: { language: "zh" } });
+		await plugin.onExternalSettingsChange();
+		expect(hide).toHaveBeenCalledOnce();
+		await commit({ dailyNewCards: 42 });
+		expect(plugin.settings).toMatchObject({ language: "zh", dailyNewCards: 42 });
+	} finally {
+		log.mockRestore();
+	}
+});
 
 it("applies concurrent feature patches to the settings committed at write time", async () => {
 	const { plugin, commit } = await createPlugin();
