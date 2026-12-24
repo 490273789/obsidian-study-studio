@@ -1,20 +1,36 @@
 import React from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import type { StudyHistoryEntry } from "../../../../../core/shared/types";
+import type { LearningFootprintSnapshot } from "../../../domain/history/dailyLearningActivity";
+import { FlashcardButton } from "../../../../../core/ui/primitives/Button";
 import { FlashcardHeader } from "../../../../../core/ui/primitives/Header";
-import { StatCards } from "../../../../../core/ui/primitives/StatCards";
-import { StatsView } from "../Stats/StatsView";
+import { LearningFootprint } from "../Home/LearningFootprint";
+import { StatsView, type StatsViewProps } from "../Stats/StatsView";
+
+const mockState = vi.hoisted(() => ({
+	nextState: null as unknown,
+	setState: vi.fn(),
+}));
 
 vi.mock("react", async (original) => ({
 	...(await original<typeof import("react")>()),
 	useMemo: (build: () => unknown) => build(),
+	useEffect: () => {},
+	useId: () => "stats-test",
+	useRef: (initial: unknown) => ({ current: initial }),
+	useState: (initial: unknown) => [
+		mockState.nextState !== null ? mockState.nextState : initial,
+		mockState.setState,
+	],
 }));
 
 vi.mock("../../../strings/context", () => ({
 	useFlashcardI18n: () => ({
 		language: "zh",
 		t: (key: string, vars?: Record<string, string | number>) => {
+			if (vars?.days !== undefined) return `${key}:${vars.days}`;
 			if (vars?.count !== undefined) return `${key}:${vars.count}`;
+			if (vars?.name !== undefined) return `${key}:${vars.name}`;
 			if (vars?.month !== undefined && vars?.day !== undefined) {
 				return `${vars.month}月${vars.day}日`;
 			}
@@ -27,16 +43,26 @@ vi.mock("../../../../../core/ui/primitives/Header", () => ({
 	FlashcardHeader: () => null,
 }));
 
-vi.mock("../../../../../core/ui/primitives/StatCards", () => ({
-	StatCards: () => null,
+vi.mock("../../../../../core/ui/primitives/Button", () => ({
+	FlashcardButton: () => null,
+}));
+
+vi.mock("../Home/LearningFootprint", () => ({
+	LearningFootprint: () => null,
 }));
 
 type NodeProps = {
 	children?: React.ReactNode;
 	className?: string;
 	title?: string;
-	items?: Array<{ key: string; value: React.ReactNode; label: React.ReactNode }>;
+	dateTime?: string;
+	backVariant?: string;
+	initialOpen?: boolean;
+	"aria-label"?: string;
+	"aria-pressed"?: boolean;
 	onBack?: () => void;
+	onClick?: () => void;
+	onOpenStats?: () => void;
 };
 
 function elements(node: React.ReactNode): React.ReactElement<NodeProps>[] {
@@ -51,43 +77,59 @@ function elements(node: React.ReactNode): React.ReactElement<NodeProps>[] {
 	return result;
 }
 
-function render(
-	component: unknown,
-	props: { history: ReadonlyArray<StudyHistoryEntry>; onBack: () => void },
-): React.ReactNode {
-	return (component as { type: (p: typeof props) => React.ReactNode }).type(props);
+function render(props: StatsViewProps): React.ReactNode {
+	return (StatsView as unknown as { type: (p: StatsViewProps) => React.ReactNode }).type(props);
+}
+
+function makeFootprint(
+	overrides: Partial<LearningFootprintSnapshot> = {},
+): LearningFootprintSnapshot {
+	return {
+		today: {
+			date: "2026-07-08",
+			answers: { study: 5, practice: 0, spelling: 2, challenge: 0 },
+			seconds: { study: 60, practice: 0, spelling: 30, challenge: 0, "word-list": 0 },
+			completedAnswers: { study: 5, practice: 0, spelling: 2, challenge: 0 },
+			completedSessions: { study: 1, practice: 0, spelling: 1, challenge: 0 },
+		},
+		todayTotalSeconds: 90,
+		currentStreak: 4,
+		bestStreak: 9,
+		weeks: [],
+		...overrides,
+	};
 }
 
 describe("StatsView", () => {
-	it("renders empty state when there are no history records", () => {
-		const tree = render(StatsView, {
-			history: [],
-			onBack: vi.fn(),
-		});
-
+	it("renders empty state with back CTA and omits overview when there is no history or footprint activity", () => {
+		mockState.nextState = null;
+		const onBack = vi.fn();
+		const tree = render({ history: [], onBack });
 		const allElements = elements(tree);
-		const statCardsEl = allElements.find((el) => el.type === StatCards);
-		expect(statCardsEl).toBeDefined();
-		expect(statCardsEl?.props.items).toHaveLength(4);
 
-		const items = statCardsEl?.props.items ?? [];
-		expect(items.map((i) => i.key)).toEqual(["duration", "cards", "days", "records"]);
-		expect(items.find((i) => i.key === "days")?.value).toBe("0");
-		expect(items.find((i) => i.key === "records")?.value).toBe("0");
+		const headerEl = allElements.find((el) => el.type === FlashcardHeader);
+		expect(headerEl?.props.title).toBe("stats.title");
+		expect(headerEl?.props.backVariant).toBe("back");
+		expect(headerEl?.props.onBack).toBe(onBack);
 
-		const hasEmptyTitle = allElements.some((el) => el.props.children === "stats.noRecords");
-		expect(hasEmptyTitle).toBe(true);
+		expect(
+			allElements.some((el) => el.type === "h2" && el.props.children === "stats.noRecords"),
+		).toBe(true);
+		expect(allElements.some((el) => el.type === LearningFootprint)).toBe(false);
+
+		const ctaButton = allElements.find((el) => el.type === FlashcardButton);
+		expect(ctaButton).toBeDefined();
+		expect(ctaButton?.props.children).toBe("stats.startStudying");
+		ctaButton?.props.onClick?.();
+		expect(onBack).toHaveBeenCalledTimes(1);
 	});
 
-	it("renders day cards and study session entries with mode, deck, cards and duration", () => {
-		const now = new Date();
-		const pad = (n: number) => String(n).padStart(2, "0");
-		const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-
+	it("renders overview hero, embedded LearningFootprint, mode breakdown, filters, and clickable deck links", () => {
+		mockState.nextState = null;
 		const history: StudyHistoryEntry[] = [
 			{
-				date: todayStr,
-				timestamp: now.getTime(),
+				date: "2026-07-08",
+				timestamp: new Date("2026-07-08T09:05:00").getTime(),
 				mode: "study",
 				deckId: "deck-1",
 				deckName: "Senior High School",
@@ -95,8 +137,8 @@ describe("StatsView", () => {
 				duration: 120,
 			},
 			{
-				date: todayStr,
-				timestamp: now.getTime() + 1000,
+				date: "2026-07-08",
+				timestamp: new Date("2026-07-08T09:05:00").getTime(),
 				mode: "spelling",
 				deckId: "deck-2",
 				deckName: "FC-Writing",
@@ -105,93 +147,118 @@ describe("StatsView", () => {
 			},
 		];
 
-		const onBack = vi.fn();
-		const tree = render(StatsView, {
+		const onOpenDeck = vi.fn();
+		const footprint = makeFootprint();
+		const tree = render({
 			history,
-			onBack,
+			footprint,
+			evaluatedAt: new Date("2026-07-08T12:00:00").getTime(),
+			decks: [{ id: "deck-1", name: "Senior High School" }],
+			onOpenDeck,
+			onBack: vi.fn(),
 		});
 
 		const allElements = elements(tree);
 
-		// Header is rendered with stats title and onBack handler
-		const headerEl = allElements.find((el) => el.type === FlashcardHeader);
-		expect(headerEl).toBeDefined();
-		expect(headerEl?.props.title).toBe("stats.title");
-		expect(headerEl?.props.onBack).toBe(onBack);
+		const footprintEl = allElements.find((el) => el.type === LearningFootprint);
+		expect(footprintEl?.props.initialOpen).toBe(true);
+		expect(footprintEl?.props.onOpenStats).toBeUndefined();
 
-		// Stat cards are rendered with calculated values
-		const statCardsEl = allElements.find((el) => el.type === StatCards);
-		expect(statCardsEl).toBeDefined();
-		const items = statCardsEl?.props.items ?? [];
-		expect(items.find((i) => i.key === "cards")?.value).toBe(25);
-		expect(items.find((i) => i.key === "days")?.value).toBe("1");
-		expect(items.find((i) => i.key === "records")?.value).toBe("2");
+		expect(allElements.some((el) => el.props.children === "stats.streakDays:4")).toBe(true);
+		expect(allElements.some((el) => el.props.children === "stats.windowScope:20")).toBe(true);
 
-		// Deck titles are present
-		const hasDeck1 = allElements.some((el) => el.props.children === "Senior High School");
-		expect(hasDeck1).toBe(true);
-		const hasDeck2 = allElements.some((el) => el.props.children === "FC-Writing");
-		expect(hasDeck2).toBe(true);
+		const deckLink = allElements.find(
+			(el) =>
+				el.type === "button" &&
+				el.props["aria-label"] === "stats.openDeck:Senior High School",
+		);
+		expect(deckLink).toBeDefined();
+		deckLink?.props.onClick?.();
+		expect(onOpenDeck).toHaveBeenCalledWith("study", "deck-1");
+
+		// Missing deck falls back to static text
+		expect(
+			allElements.some((el) => el.type === "span" && el.props.children === "FC-Writing"),
+		).toBe(true);
+
+		// Mode filter chips appear when >1 mode exists
+		const filterChips = allElements.filter(
+			(el) => el.type === "button" && el.props["aria-pressed"] !== undefined,
+		);
+		expect(filterChips.map((chip) => chip.props.children)).toEqual([
+			"stats.filterAll",
+			"stats.modeStudy",
+			"stats.modeSpelling",
+		]);
 	});
 
-	it("renders today, yesterday, localized weekday tags, and challenge mode without regex parsing", () => {
-		vi.useFakeTimers();
-		vi.setSystemTime(new Date("2026-07-08T12:00:00"));
-		try {
-			const olderWeekday = new Intl.DateTimeFormat("zh-CN", { weekday: "short" }).format(
-				new Date("2026-07-01T00:00:00"),
-			);
-			const history: StudyHistoryEntry[] = [
-				{
-					date: "2026-07-08",
-					timestamp: new Date("2026-07-08T09:00:00").getTime(),
-					mode: "challenge",
-					deckId: "challenge",
-					deckName: "Ignored Deck",
-					cardCount: 12,
-					duration: 90,
-				},
-				{
-					date: "2026-07-07",
-					timestamp: new Date("2026-07-07T09:00:00").getTime(),
-					mode: "study",
-					deckId: "deck-y",
-					deckName: "Yesterday Deck",
-					cardCount: 8,
-					duration: 45,
-				},
-				{
-					date: "2026-07-01",
-					timestamp: new Date("2026-07-01T09:00:00").getTime(),
-					mode: "word-list",
-					deckId: "deck-old",
-					deckName: "Older Deck",
-					cardCount: 0,
-					duration: 30,
-				},
-			];
+	it("renders non-zero-padded dates, relative tags, semantic <time> elements, and ignores invalid timestamps cleanly", () => {
+		mockState.nextState = null;
+		const olderWeekday = new Intl.DateTimeFormat("zh-CN", {
+			weekday: "short",
+			timeZone: "UTC",
+		}).format(new Date("2026-07-01T00:00:00Z"));
 
-			const tree = render(StatsView, { history, onBack: vi.fn() });
-			const allElements = elements(tree);
+		const history: StudyHistoryEntry[] = [
+			{
+				date: "2026-07-08",
+				timestamp: 0,
+				mode: "challenge",
+				deckId: "challenge",
+				deckName: "Ignored Deck",
+				cardCount: 12,
+				duration: 90,
+			},
+			{
+				date: "2026-07-07",
+				timestamp: Number.POSITIVE_INFINITY,
+				mode: "study",
+				deckId: "deck-y",
+				deckName: "Yesterday Deck",
+				cardCount: 1,
+				duration: 45,
+			},
+			{
+				date: "2026-07-01",
+				timestamp: new Date("2026-07-01T09:00:00").getTime(),
+				mode: "word-list",
+				deckId: "deck-old",
+				deckName: "Older Deck",
+				cardCount: 0,
+				duration: 30,
+			},
+		];
 
-			expect(allElements.some((el) => el.props.children === "07月08日")).toBe(true);
-			expect(
-				allElements.some(
-					(el) =>
-						el.props.children === "stats.today" &&
-						Boolean(el.props.className?.includes("isToday")),
-				),
-			).toBe(true);
-			expect(allElements.some((el) => el.props.children === "07月07日")).toBe(true);
-			expect(allElements.some((el) => el.props.children === "stats.yesterday")).toBe(true);
-			expect(allElements.some((el) => el.props.children === "07月01日")).toBe(true);
-			expect(allElements.some((el) => el.props.children === olderWeekday)).toBe(true);
-			expect(
-				allElements.filter((el) => el.props.children === "challenge.title").length,
-			).toBeGreaterThanOrEqual(2);
-			expect(allElements.some((el) => el.props.children === "Ignored Deck")).toBe(false);
-		} finally {
-			vi.useRealTimers();
-		}
+		const tree = render({
+			history,
+			evaluatedAt: new Date("2026-07-08T12:00:00").getTime(),
+			onBack: vi.fn(),
+		});
+		const allElements = elements(tree);
+
+		expect(allElements.some((el) => el.type === "time" && el.props.children === "7月8日")).toBe(
+			true,
+		);
+		expect(
+			allElements.some(
+				(el) =>
+					el.props.children === "stats.today" &&
+					Boolean(el.props.className?.includes("isToday")),
+			),
+		).toBe(true);
+		expect(allElements.some((el) => el.type === "time" && el.props.children === "7月7日")).toBe(
+			true,
+		);
+		expect(allElements.some((el) => el.props.children === "stats.yesterday")).toBe(true);
+		expect(allElements.some((el) => el.type === "time" && el.props.children === "7月1日")).toBe(
+			true,
+		);
+		expect(allElements.some((el) => el.props.children === olderWeekday)).toBe(true);
+		expect(
+			allElements.filter((el) => el.props.children === "challenge.title").length,
+		).toBeGreaterThanOrEqual(2);
+		expect(allElements.some((el) => el.props.children === "Ignored Deck")).toBe(false);
+		expect(allElements.some((el) => el.props.children === "stats.cardOne")).toBe(true);
+		expect(allElements.some((el) => el.props.children === "stats.wordListVisits:1")).toBe(true);
 	});
 });

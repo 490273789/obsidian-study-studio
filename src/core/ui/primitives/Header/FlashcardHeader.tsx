@@ -17,6 +17,8 @@ export interface FlashcardHeaderProps {
 	right?: React.ReactNode;
 	/** When provided, renders a back button on the left that calls this handler. */
 	onBack?: () => void;
+	/** Navigation icon style when `onBack` is provided. Defaults to "close" on desktop. */
+	backVariant?: "close" | "back";
 	/** Accessible label for the back/close button. */
 	backTitle?: string;
 	/** Extra CSS class names appended to the header. */
@@ -53,6 +55,7 @@ export const FlashcardHeader: React.FC<FlashcardHeaderProps> = ({
 	left,
 	right,
 	onBack,
+	backVariant = "close",
 	backTitle,
 	className = "",
 	onClick,
@@ -64,11 +67,12 @@ export const FlashcardHeader: React.FC<FlashcardHeaderProps> = ({
 }) => {
 	const { t } = useI18n();
 	const navigationLabel = backTitle ?? t("common.back");
+	const useBackArrowOnDesktop = backVariant === "back";
 	const desktopBackButton = (
 		<FlashcardButton
 			preset="icon"
-			icon={X}
-			iconSize={18}
+			icon={useBackArrowOnDesktop ? ArrowLeft : X}
+			iconSize={useBackArrowOnDesktop ? 20 : 18}
 			onClick={onBack}
 			title={navigationLabel}
 			aria-label={navigationLabel}
@@ -88,6 +92,7 @@ export const FlashcardHeader: React.FC<FlashcardHeaderProps> = ({
 		"flashcard-common-header",
 		"flashcard-navigation-header",
 		onBack ? "has-back" : "",
+		onBack && useBackArrowOnDesktop ? "is-back-nav" : "",
 		left ? "has-left" : "",
 		className,
 	]
@@ -120,7 +125,7 @@ export const FlashcardHeader: React.FC<FlashcardHeaderProps> = ({
 			</div>
 			<div className="flashcard-header-right">
 				{right}
-				{onBack && (
+				{onBack && !useBackArrowOnDesktop && (
 					<span className="flashcard-header-back-desktop">{desktopBackButton}</span>
 				)}
 			</div>

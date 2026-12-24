@@ -16,34 +16,41 @@ export interface StatCardsProps {
 	items: StatCardItem[];
 	className?: string;
 	columns?: number;
+	ariaLabel?: string;
 }
 
 /**
- * Modern stat card collection component.
- * Renders high-quality stat cards with subtle gradients, theme-tinted icon badges,
- * and single-line center-aligned values and labels.
+ * Compact stat summary component.
+ * Renders a semantic list of labeled metrics with theme-tinted icon badges
+ * and tabular numeric alignment.
  */
-export const StatCards: React.FC<StatCardsProps> = ({ items, className = "", columns }) => {
+export const StatCards: React.FC<StatCardsProps> = ({
+	items,
+	className = "",
+	columns,
+	ariaLabel,
+}) => {
 	if (!items || items.length === 0) return null;
 
 	const colClass = `columns-${columns ?? items.length}`;
 
 	return (
 		<div className={`flashcard-stat-cards-container ${className}`}>
-			<ul className={`flashcard-stat-cards ${colClass}`}>
+			<ul className={`flashcard-stat-cards ${colClass}`} aria-label={ariaLabel}>
 				{items.map(({ key, value, label, tone = "purple", icon: StatIcon }) => (
-					<li className={`flashcard-stat-card tone-${tone}`} key={key}>
+					<li className="flashcard-stat-card" key={key}>
 						{StatIcon && (
-							<div className={`flashcard-stat-card-icon tone-${tone}`}>
-								<StatIcon size={16} />
+							<div
+								className={`flashcard-stat-card-icon tone-${tone}`}
+								aria-hidden="true"
+							>
+								<StatIcon size={16} aria-hidden="true" />
 							</div>
 						)}
-						<div className="flashcard-stat-card-content">
-							<span className={`flashcard-stat-card-value tone-${tone}`}>
-								{value}
-							</span>
-							<span className="flashcard-stat-card-label">{label}</span>
-						</div>
+						<dl className="flashcard-stat-card-content">
+							<dt className="flashcard-stat-card-label">{label}</dt>
+							<dd className="flashcard-stat-card-value">{value}</dd>
+						</dl>
 					</li>
 				))}
 			</ul>

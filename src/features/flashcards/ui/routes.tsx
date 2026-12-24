@@ -394,7 +394,16 @@ function resolveViewState(viewState: Readonly<ViewState>, deckHome: DeckHome): R
 			return page("stats", 1, (context) => (
 				<DeckHomeSnapshotRoute home={context.deckHome}>
 					{(snapshot) => (
-						<StatsView history={snapshot.studyHistory} onBack={context.shell.goHome} />
+						<StatsView
+							history={snapshot.studyHistory}
+							footprint={snapshot.learningFootprint}
+							evaluatedAt={snapshot.evaluatedAt}
+							decks={snapshot.decks}
+							onOpenDeck={(destination, deckId) =>
+								void context.shell.navigate(destination, deckId)
+							}
+							onBack={context.shell.goHome}
+						/>
 					)}
 				</DeckHomeSnapshotRoute>
 			));

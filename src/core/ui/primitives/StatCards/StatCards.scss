@@ -38,6 +38,13 @@
 			}
 		}
 
+		@container flashcard-pane (max-width: #{breakpoints.$tablet}) {
+			&.columns-4,
+			&.columns-5 {
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+			}
+		}
+
 		@media (max-width: #{breakpoints.$phone}) {
 			&.columns-3,
 			&.columns-4,
@@ -46,7 +53,24 @@
 			}
 		}
 
+		@container flashcard-pane (max-width: #{breakpoints.$phone}) {
+			&.columns-3,
+			&.columns-4,
+			&.columns-5 {
+				grid-template-columns: repeat(2, minmax(0, 1fr));
+			}
+		}
+
 		@media (max-width: 360px) {
+			&.columns-2,
+			&.columns-3,
+			&.columns-4,
+			&.columns-5 {
+				grid-template-columns: 1fr;
+			}
+		}
+
+		@container flashcard-pane (max-width: 360px) {
 			&.columns-2,
 			&.columns-3,
 			&.columns-4,
@@ -68,15 +92,6 @@
 			background: var(--fc-surface-card);
 			backdrop-filter: var(--fc-glass-backdrop);
 			-webkit-backdrop-filter: var(--fc-glass-backdrop);
-			box-shadow: none;
-			transition: all 0.18s ease;
-
-			&:hover {
-				transform: translateY(-1px);
-				background: color-mix(in srgb, var(--fc-surface-card) 96%, var(--fc-text));
-				border-color: color-mix(in srgb, var(--fc-text) 18%, transparent);
-				box-shadow: none;
-			}
 
 			.flashcard-stat-card-icon {
 				width: 34px;
@@ -93,41 +108,38 @@
 				&.tone-purple {
 					background: color-mix(in srgb, var(--fc-violet) 14%, var(--fc-surface-card));
 					color: var(--fc-violet);
-					border: 1px solid color-mix(in srgb, var(--fc-violet) 22%, transparent);
 				}
 				&.tone-green {
 					background: color-mix(in srgb, var(--fc-lime) 14%, var(--fc-surface-card));
 					color: var(--fc-lime);
-					border: 1px solid color-mix(in srgb, var(--fc-lime) 22%, transparent);
 				}
 				&.tone-blue {
 					background: color-mix(in srgb, var(--fc-blue) 14%, var(--fc-surface-card));
 					color: var(--fc-blue);
-					border: 1px solid color-mix(in srgb, var(--fc-blue) 22%, transparent);
 				}
 				&.tone-orange {
 					background: color-mix(in srgb, var(--fc-orange) 14%, var(--fc-surface-card));
 					color: var(--fc-orange);
-					border: 1px solid color-mix(in srgb, var(--fc-orange) 22%, transparent);
 				}
 				&.tone-red {
 					background: color-mix(in srgb, var(--fc-red) 14%, var(--fc-surface-card));
 					color: var(--fc-red);
-					border: 1px solid color-mix(in srgb, var(--fc-red) 22%, transparent);
 				}
 			}
 
 			.flashcard-stat-card-content {
 				display: flex;
-				flex-direction: column;
+				flex-direction: column-reverse;
 				align-items: flex-start;
 				gap: 2px;
+				margin: 0;
 				min-width: 0;
 				overflow: hidden;
 			}
 
 			.flashcard-stat-card-value {
-				font-family: var(--fc-font-data);
+				margin: 0;
+				font-family: var(--fc-font-ui);
 				font-size: var(--fc-font-lg);
 				font-weight: var(--fc-weight-semibold);
 				font-variant-numeric: tabular-nums;

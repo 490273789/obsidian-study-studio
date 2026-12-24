@@ -3,9 +3,11 @@ import type { StudyHistoryEntry } from "../../../../../core/shared/types";
 import {
 	appendStudyHistory,
 	formatLocalDateKey,
+	isValidLocalDateKey,
 	MAX_STUDY_HISTORY_DAYS,
 	pruneStudyHistory,
 	summarizeStudyHistory,
+	summarizeStudyModes,
 } from "../studyHistory";
 
 function makeEntry(date: string, mode: StudyHistoryEntry["mode"] = "study"): StudyHistoryEntry {
@@ -224,6 +226,47 @@ describe("studyHistory", () => {
 				duration: 100,
 				cards: 10,
 			});
+		});
+
+		it("ignores invalid calendar dates and clamps negative or non-finite values", () => {
+			expect(isValidLocalDateKey("2026-07-08")).toBe(true);
+			expect(isValidLocalDateKey("2026-02-30")).toBe(false);
+			expect(isValidLocalDateKey("bad-date")).toBe(false);
+
+			const summary = summarizeStudyHistory(
+				[
+					{ ...makeEntry("2026-02-30"), duration: 50, cardCount: 5 },
+					{
+						...makeEntry("2026-07-08"),
+						duration: Number.NaN,
+						cardCount: -3,
+						timestamp: Number.POSITIVE_INFINITY,
+					},
+					{ ...makeEntry("2026-07-08"), duration: 30, cardCount: 2, timestamp: 10 },
+				],
+				new Date("2026-07-08T12:00:00"),
+			);
+
+			expect(summary.dayGroups).toHaveLength(1);
+			expect(summary.totals).toEqual({ duration: 30, cards: 2 });
+			expect(summary.dayGroups[0]?.entries[0]?.timestamp).toBe(10);
+		});
+	});
+
+	describe("summarizeStudyModes", () => {
+		it("aggregates modes in canonical order and ignores invalid dates", () => {
+			const modes = summarizeStudyModes([
+				{ ...makeEntry("2026-07-08", "spelling"), cardCount: 4, duration: 40 },
+				{ ...makeEntry("2026-07-08", "study"), cardCount: 10, duration: 100 },
+				{ ...makeEntry("2026-07-08", "word-list"), cardCount: 0, duration: 25 },
+				{ ...makeEntry("invalid", "practice"), cardCount: 5, duration: 50 },
+			]);
+
+			expect(modes).toEqual([
+				{ mode: "study", sessions: 1, cards: 10, duration: 100 },
+				{ mode: "spelling", sessions: 1, cards: 4, duration: 40 },
+				{ mode: "word-list", sessions: 1, cards: 0, duration: 25 },
+			]);
 		});
 	});
 });

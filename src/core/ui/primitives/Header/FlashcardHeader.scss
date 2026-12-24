@@ -32,8 +32,19 @@
 		calc((100% - var(--page-content-width, var(--fc-layout-max-width))) / 2 + var(--fc-space-4))
 	);
 
-	&.has-left {
+	&.has-left,
+	&.is-back-nav {
 		grid-template-columns: auto minmax(0, 1fr) auto;
+	}
+
+	&.is-back-nav {
+		.flashcard-header-left {
+			display: flex;
+		}
+
+		.flashcard-header-back-mobile {
+			display: inline-flex;
+		}
 	}
 
 	.flashcard-header-left,
@@ -126,7 +137,7 @@
 	}
 }
 
-@media (max-width: #{breakpoints.$phone}) {
+@mixin header-phone-layout {
 	.flashcard-common-header {
 		grid-template-columns: auto minmax(0, 1fr) auto;
 		gap: var(--fc-space-2);
@@ -211,4 +222,12 @@
 	.flashcard-common-header .flashcard-header-back-desktop {
 		display: none;
 	}
+}
+
+@media (max-width: #{breakpoints.$phone}) {
+	@include header-phone-layout;
+}
+
+@container flashcard-pane (max-width: #{breakpoints.$phone}) {
+	@include header-phone-layout;
 }
