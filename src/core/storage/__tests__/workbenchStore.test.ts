@@ -117,7 +117,22 @@ describe("WorkbenchStore", () => {
 		expect((backend.data as any).settings.language).toBe("en");
 	});
 
-	it.each([null, {}, true, "unfinished", 42, []].map((invalid) => ({ invalid })))(
+	it.each(
+		[
+			null,
+			{},
+			true,
+			"unfinished",
+			42,
+			[],
+			{ schemaVersion: 2 },
+			{ settings: null },
+			{ settings: "bad" },
+			{ settings: [] },
+			{ schemaVersion: "2", settings: {} },
+			{ foreign: true },
+		].map((invalid) => ({ invalid })),
+	)(
 		"preserves the committed document after an invalid external reload ($invalid)",
 		async ({ invalid }) => {
 			const learning = { cards: { known: true } };
@@ -150,6 +165,38 @@ describe("WorkbenchStore", () => {
 			});
 		},
 	);
+
+	it("accepts valid legacy envelopes and follows remote partition deletions on valid v2 reloads", async () => {
+		const backend = createMockBackend({
+			schemaVersion: 2,
+			settings: { language: "en" },
+			learning: { cards: { local: true } },
+			audioPractice: { materials: [{ id: "a" }] },
+		});
+		const store = new WorkbenchStore(backend);
+		await store.loadSettings();
+
+		// Valid v1 legacy envelope without nested settings
+		backend.data = {
+			schemaVersion: 1,
+			flashcardTags: ["#study"],
+			decks: { "d-1": { id: "d-1" } },
+		};
+		await store.reloadExternalSettings();
+		expect(store.getSettings().flashcardTags).toEqual(["#study"]);
+		expect(store.getPartition("decks")).toEqual({ "d-1": { id: "d-1" } });
+
+		// Valid v2 envelope where remote intentionally cleared optional partitions
+		backend.data = {
+			schemaVersion: 2,
+			settings: { language: "zh" },
+		};
+		await store.reloadExternalSettings();
+		expect(store.getSettings().language).toBe("zh");
+		expect(store.getPartition("learning")).toBeUndefined();
+		expect(store.getPartition("audioPractice")).toBeUndefined();
+		expect(store.getPartition("decks")).toBeUndefined();
+	});
 
 	it("reloads externally synchronized data and publishes revision", async () => {
 		const backend = createMockBackend({

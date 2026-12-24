@@ -63,6 +63,19 @@ export class WorkbenchStoreConflictError extends Error {
 	}
 }
 
+function isValidExternalDocument(data: unknown): data is Record<string, unknown> {
+	if (!isRecord(data)) return false;
+	if (data.schemaVersion !== undefined && typeof data.schemaVersion !== "number") return false;
+	if (isRecord(data.settings)) return true;
+	return (
+		!("settings" in data) &&
+		("flashcardTags" in data ||
+			"flashcardTag" in data ||
+			isRecord(data.decks) ||
+			Array.isArray(data.studyHistory))
+	);
+}
+
 /**
  * WorkbenchStore - the single atomic persistence authority for the entire plugin.
  *
@@ -192,7 +205,7 @@ export class WorkbenchStore {
 	async reloadExternalSettings(): Promise<void> {
 		await this.enqueueWrite(async () => {
 			const data = await this.backend.loadData();
-			if (!isRecord(data) || Object.keys(data).length === 0) {
+			if (!isValidExternalDocument(data)) {
 				throw new Error("Invalid synchronized Study Studio document");
 			}
 			this.restoreDocument(data);
@@ -220,7 +233,7 @@ export class WorkbenchStore {
 		const document = isRecord(data) ? data : {};
 		const legacySettings = "flashcardTags" in document || "flashcardTag" in document;
 		this.settings = normalizeSettingsDocument(
-			document.settings || (legacySettings ? document : {}),
+			isRecord(document.settings) ? document.settings : legacySettings ? document : {},
 		);
 		this.document = { ...document, schemaVersion: 2, settings: this.settings };
 	}
