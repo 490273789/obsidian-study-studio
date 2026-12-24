@@ -53,6 +53,22 @@ vi.mock("react", async (original) => {
 			}
 			return slot.value as string;
 		},
+		useState: (initial: unknown) => {
+			const slot = (hooks.slots[hooks.cursor++] ??= { hasValue: false, value: undefined });
+			if (!slot.hasValue) {
+				slot.value = typeof initial === "function" ? (initial as () => unknown)() : initial;
+				slot.hasValue = true;
+			}
+			return [
+				slot.value,
+				(next: unknown) => {
+					slot.value =
+						typeof next === "function"
+							? (next as (current: unknown) => unknown)(slot.value)
+							: next;
+				},
+			];
+		},
 		useMemo: memoized,
 		useCallback: (callback: unknown, deps?: readonly unknown[]) =>
 			memoized(() => callback, deps),

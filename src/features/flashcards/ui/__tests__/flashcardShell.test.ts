@@ -572,6 +572,7 @@ describe("FlashcardShell navigation, lifecycle, and confirmation", () => {
 
 	it("releases its owner, clears pending confirmations and editing, and supports remount", () => {
 		const { shell, lifecycle, home, cleanup } = mounted({ initial: active() });
+		expect(home.listeners).toHaveLength(0);
 		void shell.exit(active().reference);
 		cleanup();
 		expect(shell.getSnapshot().confirmation).toBeNull();
@@ -580,8 +581,26 @@ describe("FlashcardShell navigation, lifecycle, and confirmation", () => {
 		expect(home.actions).toContainEqual({ kind: "release-owner", ownerId: "view-a" });
 		const secondCleanup = shell.mount();
 		expect(lifecycle.listeners).toHaveLength(1);
-		expect(home.listeners).toHaveLength(1);
+		expect(home.listeners).toHaveLength(0);
 		secondCleanup();
+	});
+
+	it("subscribes to DeckHome only while idle on a deck route and unsubscribes during active sessions", () => {
+		const { shell, lifecycle, home, cleanup } = mounted();
+		expect(home.listeners).toHaveLength(0);
+
+		shell.show(routes.wordList("deck"));
+		expect(home.listeners).toHaveLength(1);
+
+		lifecycle.publish(active());
+		expect(home.listeners).toHaveLength(0);
+
+		home.decks = [];
+		lifecycle.publish(idle());
+		expect(shell.getSnapshot().view).toEqual(routes.home());
+		expect(home.listeners).toHaveLength(0);
+
+		cleanup();
 	});
 
 	it("cancels challenge replacement when declined and starts with expectedRoundId when confirmed", async () => {

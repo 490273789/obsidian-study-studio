@@ -507,6 +507,7 @@ function renderHome(context: FlashcardPageContext): React.ReactNode {
 			onOpenSourceFile={context.onOpenSourceFile}
 			onOpenStats={() => context.shell.show(stats())}
 			onOpenSettings={context.onOpenSettings}
+			onOpenDeckSettings={context.onOpenDeckSettings}
 			onOpenAddCard={() => context.shell.openCreateCard()}
 			onOpenChallenge={() => context.shell.show(challengeSetup())}
 			shortcuts={context.shortcuts}

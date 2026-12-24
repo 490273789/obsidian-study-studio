@@ -15,7 +15,6 @@ import { DEFAULT_SETTINGS } from "../../../../../../core/host/settingsSlices";
 import { FlashcardInput } from "../../../../../../core/ui/primitives/Input";
 import { FlashcardMenu } from "../../../../../../core/ui/primitives/Menu";
 import { DeckList } from "../DeckList";
-import { DeckSettingsModal } from "../../DeckSettings";
 import { createHomeViewState } from "../HomeRoute";
 import { ReorderableList } from "../../../../../../core/ui/primitives/Sortable/Sortable";
 import type { SortableInteraction } from "../../../../../../core/ui/primitives/Sortable/sortableInteraction";
@@ -88,7 +87,6 @@ vi.mock("@dnd-kit/core", async (original) => ({
 vi.mock("../../../../strings/context", () => ({
 	useFlashcardI18n: () => ({ language: "en", t: translate }),
 }));
-vi.mock("../../DeckSettings", () => ({ DeckSettingsModal: () => null }));
 vi.mock("../LearningFootprint", () => ({ LearningFootprint: () => null }));
 
 beforeEach(() => {
@@ -798,14 +796,25 @@ describe("deck row presentation state", () => {
 		expect(exporting[1]!.props.isExporting).toBe(true);
 	});
 
-	it("delegates opening deck settings to DeckHome", () => {
+	it("delegates opening deck settings to onOpenDeckSettings when provided and falls back to DeckHome", () => {
+		const onOpenDeckSettings = vi.fn();
 		const h = harness();
+		h.props.onOpenDeckSettings = onOpenDeckSettings;
 		h.render();
 		const card = h.findAll(h.tree(), (element) => element.props.deck !== undefined)[0]!;
 		const onOpenSettings = (
 			card.props as unknown as { onOpenSettings: (deckId: string) => void }
 		).onOpenSettings;
 		onOpenSettings("first");
+		expect(onOpenDeckSettings).toHaveBeenCalledWith("first");
+		expect(h.act).not.toHaveBeenCalled();
+
+		h.props.onOpenDeckSettings = undefined;
+		h.render();
+		const fallbackCard = h.findAll(h.tree(), (element) => element.props.deck !== undefined)[0]!;
+		(
+			fallbackCard.props as unknown as { onOpenSettings: (deckId: string) => void }
+		).onOpenSettings("first");
 		expect(h.act).toHaveBeenCalledWith({
 			kind: "open-settings",
 			ownerId: "view",
@@ -813,7 +822,7 @@ describe("deck row presentation state", () => {
 		});
 	});
 
-	it("renders DeckSettingsModal with mutation saving state and routes modal actions through DeckHome", async () => {
+	it("keeps DeckSettingsModal isolated from DeckList even when this view owns a settings draft", () => {
 		const h = harness();
 		h.props.snapshot = {
 			...h.props.snapshot,
@@ -822,29 +831,12 @@ describe("deck row presentation state", () => {
 		};
 		h.render();
 
-		const modal = h.findElement(
-			h.tree(),
-			(element) => element.type === DeckSettingsModal,
-		) as React.ReactElement<{
-			isSaving: boolean;
-			onChange: (change: { field: "dailyNewCards"; value: number }) => void;
-			onSave: () => Promise<void>;
-			onClose: () => void;
-		}>;
-		expect(modal.props.isSaving).toBe(true);
-
-		modal.props.onChange({ field: "dailyNewCards", value: 15 });
-		expect(h.act).toHaveBeenCalledWith({
-			kind: "change-settings",
-			ownerId: "view",
-			change: { field: "dailyNewCards", value: 15 },
-		});
-
-		await modal.props.onSave();
-		expect(h.act).toHaveBeenCalledWith({ kind: "save-settings", ownerId: "view" });
-
-		modal.props.onClose();
-		expect(h.act).toHaveBeenCalledWith({ kind: "cancel-settings", ownerId: "view" });
+		expect(
+			h.findAll(
+				h.tree(),
+				(element) => (element.props as unknown as { draft?: unknown }).draft !== undefined,
+			),
+		).toEqual([]);
 	});
 });
 

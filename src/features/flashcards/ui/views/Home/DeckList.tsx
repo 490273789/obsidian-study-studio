@@ -49,7 +49,6 @@ import { FlashcardButton } from "../../../../../core/ui/primitives/Button";
 import { FlashcardHeader } from "../../../../../core/ui/primitives/Header";
 import { FlashcardInput } from "../../../../../core/ui/primitives/Input";
 import { FlashcardMenu, type FlashcardMenuItem } from "../../../../../core/ui/primitives/Menu";
-import { DeckSettingsModal } from "../DeckSettings";
 import { useFlashcardI18n } from "../../../strings/context";
 import { selectContinueDeck, selectDeckVisualState } from "../../homePresentation";
 import { acceptsShortcutKey, isShortcutSurfaceBlocked } from "../../shortcutSurface";
@@ -70,6 +69,7 @@ interface DeckListProps {
 	onOpenSourceFile: (filePath: string) => void;
 	onOpenStats: () => void;
 	onOpenSettings: () => void;
+	onOpenDeckSettings?: (deckId: string) => void;
 	onOpenAddCard: () => void;
 	onOpenChallenge?: () => void;
 	shortcuts: readonly WorkbenchFeatureShortcut[];
@@ -87,6 +87,7 @@ export const DeckList = React.memo(function DeckList({
 	onOpenSourceFile,
 	onOpenStats,
 	onOpenSettings,
+	onOpenDeckSettings,
 	onOpenAddCard,
 	onOpenChallenge,
 	shortcuts,
@@ -104,7 +105,6 @@ export const DeckList = React.memo(function DeckList({
 		snapshot.mutation.kind === "preparing-migration" ||
 		snapshot.mutation.kind === "awaiting-confirmation" ||
 		snapshot.mutation.kind === "migrating";
-	const draft = snapshot.settingsDraft?.ownerId === ownerId ? snapshot.settingsDraft : null;
 	const rootRef = useRef<HTMLDivElement>(null);
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const searchInputRef = useRef<HTMLInputElement>(null);
@@ -273,10 +273,6 @@ export const DeckList = React.memo(function DeckList({
 		[buildReorderedDeckIds, home, positions, sortingSnapshot.busy, zones],
 	);
 
-	const handleCloseModal = useCallback(() => {
-		void home.act({ kind: "cancel-settings", ownerId });
-	}, [home, ownerId]);
-
 	const handleExportDeck = useCallback(
 		async (deckId: string) => {
 			await home.act({ kind: "export", deckId });
@@ -286,9 +282,13 @@ export const DeckList = React.memo(function DeckList({
 
 	const handleOpenDeckSettings = useCallback(
 		(deckId: string) => {
-			void home.act({ kind: "open-settings", ownerId, deckId });
+			if (onOpenDeckSettings) {
+				onOpenDeckSettings(deckId);
+			} else {
+				void home.act({ kind: "open-settings", ownerId, deckId });
+			}
 		},
-		[home, ownerId],
+		[home, onOpenDeckSettings, ownerId],
 	);
 
 	const recommendedDeck = useMemo(() => selectContinueDeck(snapshot.decks), [snapshot.decks]);
@@ -1313,26 +1313,6 @@ export const DeckList = React.memo(function DeckList({
 					)}
 				</div>
 			</div>
-
-			{draft && (
-				<DeckSettingsModal
-					draft={draft}
-					isSaving={
-						snapshot.mutation.kind === "saving-settings" &&
-						snapshot.mutation.deckId === draft.deckId
-					}
-					isMigratingIdentity={isMigrating}
-					onChange={(change) => {
-						void home.act({ kind: "change-settings", ownerId, change });
-					}}
-					onSave={async () => {
-						await home.act({ kind: "save-settings", ownerId });
-					}}
-					onOpenSourceFile={() => onOpenSourceFile(draft.filePath)}
-					onMigrateIdentity={() => onRequestMigration(draft.deckId)}
-					onClose={handleCloseModal}
-				/>
-			)}
 		</>
 	);
 });

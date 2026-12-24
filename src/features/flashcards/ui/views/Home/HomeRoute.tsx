@@ -39,6 +39,7 @@ interface HomeRouteProps {
 	onOpenSourceFile: (filePath: string) => void;
 	onOpenStats: () => void;
 	onOpenSettings: () => void;
+	onOpenDeckSettings?: (deckId: string) => void;
 	onOpenAddCard: () => void;
 	onOpenChallenge?: () => void;
 	shortcuts: readonly WorkbenchFeatureShortcut[];
@@ -66,6 +67,7 @@ export const HomeRoute = React.memo(function HomeRoute({ home, ...props }: HomeR
 			onOpenSourceFile={props.onOpenSourceFile}
 			onOpenStats={props.onOpenStats}
 			onOpenSettings={props.onOpenSettings}
+			onOpenDeckSettings={props.onOpenDeckSettings}
 			onOpenAddCard={props.onOpenAddCard}
 			onOpenChallenge={props.onOpenChallenge}
 			shortcuts={props.shortcuts}

@@ -163,9 +163,7 @@ export class FlashcardShell {
 		const lease = {};
 		this.lease = lease;
 		this.unsubscribeLifecycle = this.options.lifecycle.subscribe(this.lifecycleChanged);
-		this.unsubscribeHome = this.options.home.subscribe(this.homeChanged);
 		this.lifecycleChanged();
-		this.homeChanged();
 		return () => {
 			if (this.lease === lease) this.release();
 		};
@@ -737,29 +735,55 @@ export class FlashcardShell {
 		if (this.pending?.reference && !this.matches(this.pending.reference)) {
 			this.finishConfirmation(false);
 		}
-		if (snapshot.kind !== "idle" || !snapshot.lastEnd) return;
-		const noticeId = snapshot.lastEnd.id;
-		if (this.lastEndNotice !== noticeId) {
-			this.lastEndNotice = noticeId;
-			this.show(routes.home());
-			this.options.notify(
-				this.t(
-					snapshot.lastEnd.mode === "challenge"
-						? "challenge.sourceEnded"
-						: "identity.sessionEndedBySourceChange",
-				),
-			);
+		if (snapshot.kind !== "idle") {
+			this.syncHomeSubscription();
+			return;
 		}
-		const lease = this.lease;
-		// Let all mounted views see the termination before consuming the shared notice.
-		queueMicrotask(() => {
-			if (this.lease !== lease || !this.matches(snapshot.reference)) return;
-			void this.options.lifecycle.act(snapshot.reference, {
-				kind: "acknowledge-end",
-				noticeId,
+		if (snapshot.lastEnd) {
+			const noticeId = snapshot.lastEnd.id;
+			if (this.lastEndNotice !== noticeId) {
+				this.lastEndNotice = noticeId;
+				this.show(routes.home());
+				this.options.notify(
+					this.t(
+						snapshot.lastEnd.mode === "challenge"
+							? "challenge.sourceEnded"
+							: "identity.sessionEndedBySourceChange",
+					),
+				);
+			}
+			const lease = this.lease;
+			// Let all mounted views see the termination before consuming the shared notice.
+			queueMicrotask(() => {
+				if (this.lease !== lease || !this.matches(snapshot.reference)) return;
+				void this.options.lifecycle.act(snapshot.reference, {
+					kind: "acknowledge-end",
+					noticeId,
+				});
 			});
-		});
+		}
+		this.syncHomeSubscription();
+		this.homeChanged();
 	};
+
+	/**
+	 * Subscribes to `DeckHome` only while resting on a deck-specific route so
+	 * active sessions leave `DeckHome` with zero subscribers and defer rebuilds.
+	 */
+	private syncHomeSubscription(): void {
+		const needsHome =
+			this.lease !== null &&
+			this.options.lifecycle.getSnapshot().kind === "idle" &&
+			"deckId" in this.snapshot.view;
+		if (needsHome) {
+			if (!this.unsubscribeHome) {
+				this.unsubscribeHome = this.options.home.subscribe(this.homeChanged);
+			}
+		} else if (this.unsubscribeHome) {
+			this.unsubscribeHome();
+			this.unsubscribeHome = null;
+		}
+	}
 
 	private homeChanged = (): void => {
 		if (!this.lease) return;
@@ -848,6 +872,7 @@ export class FlashcardShell {
 			editor: view === this.snapshot.view ? this.snapshot.editor : null,
 			preparing: view === this.snapshot.view ? this.snapshot.preparing : false,
 		});
+		this.syncHomeSubscription();
 		this.publish();
 	}
 
