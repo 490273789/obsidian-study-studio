@@ -640,4 +640,43 @@ describe("TranslatorView UI", () => {
 		clearBtn?.props.onClick?.();
 		expect(clearHistory).toHaveBeenCalledOnce();
 	});
+
+	it("copies Study Studio ??/;; format on no-note and skips clipboard fallback when card creation fails", async () => {
+		const writeText = vi.fn().mockResolvedValue(undefined);
+		const originalNavigator = globalThis.navigator;
+		Object.defineProperty(globalThis, "navigator", {
+			value: { clipboard: { writeText } },
+			configurable: true,
+		});
+		try {
+			const runtime = createMockRuntime(mockSnapshot());
+			const failedCreate = vi.fn().mockResolvedValue("failed" as const);
+			const failedTree = renderView({
+				runtime,
+				language: "zh",
+				onOpenSettings: vi.fn(),
+				onCreateCard: failedCreate,
+			});
+			const failedBtn = elements(failedTree).find((el) => el.props.children === "制为闪卡");
+			await failedBtn?.props.onClick?.();
+			expect(failedCreate).toHaveBeenCalledWith("你好世界", "Hello world");
+			expect(writeText).not.toHaveBeenCalled();
+
+			const noNoteCreate = vi.fn().mockResolvedValue("no-note" as const);
+			const noNoteTree = renderView({
+				runtime,
+				language: "zh",
+				onOpenSettings: vi.fn(),
+				onCreateCard: noNoteCreate,
+			});
+			const noNoteBtn = elements(noNoteTree).find((el) => el.props.children === "制为闪卡");
+			await noNoteBtn?.props.onClick?.();
+			expect(writeText).toHaveBeenCalledWith("你好世界\n??\nHello world\n;;\n");
+		} finally {
+			Object.defineProperty(globalThis, "navigator", {
+				value: originalNavigator,
+				configurable: true,
+			});
+		}
+	});
 });

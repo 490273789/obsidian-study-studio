@@ -47,6 +47,17 @@ export type CardSourceChangeOutcome =
 				| { type: "reserved-marker"; marker: "??" | "::" | ";;" };
 	  };
 
+export type CardSnippetFormatResult =
+	| { readonly kind: "formatted"; readonly text: string }
+	| {
+			readonly kind: "validation-failed";
+			readonly error:
+				| {
+						readonly type: "missing-front" | "missing-back" | "source-file-invalid";
+				  }
+				| { readonly type: "reserved-marker"; readonly marker: "??" | "::" | ";;" };
+	  };
+
 export interface CardSourceMutation {
 	prepare(path: string, expectedContent: string): Promise<CardSourcePreparation>;
 	change(request: {
@@ -54,4 +65,9 @@ export interface CardSourceMutation {
 		expectedContent: string;
 		changes: readonly CardSourceOperation[];
 	}): Promise<CardSourceChangeOutcome>;
+	/** Formats a Study Studio card block for unmanaged notes or clipboard fallback. */
+	formatSnippet?(
+		content: CardSourceContent,
+		options?: { readonly newline?: "\n" | "\r\n"; readonly forEmptyDeck?: boolean },
+	): CardSnippetFormatResult;
 }

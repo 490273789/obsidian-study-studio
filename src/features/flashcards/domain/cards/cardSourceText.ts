@@ -143,6 +143,43 @@ export function editCards(
 }
 
 /**
+ * Formats one Study Studio card snippet using the single card-syntax authority.
+ * When `starterTag` and `createIdentity` are supplied (initializing an empty note
+ * as a deck), the output includes the deck tag header and a stable identity marker;
+ * otherwise it omits any identity marker so unmanaged notes never gain orphaned IDs.
+ */
+export function formatCardSnippet(
+	content: CardSourceContent,
+	options: {
+		readonly newline: CardSourceNewline;
+		readonly starterTag?: string;
+		readonly createIdentity?: () => string;
+	},
+): string {
+	assertValidContent(content);
+	if (options.starterTag && options.createIdentity) {
+		const rawTag = options.starterTag.trim();
+		const normalizedTag = rawTag
+			? rawTag.startsWith("#")
+				? rawTag
+				: `#${rawTag}`
+			: "#wordTag";
+		return editCards(
+			`${normalizedTag}${options.newline}`,
+			[{ kind: "add", content }],
+			options.createIdentity,
+		).nextContent;
+	}
+	const block = formatCardBlock(
+		content.front,
+		content.back,
+		options.newline,
+		content.explanation,
+	);
+	return `${block}${options.newline}${CARD_END_SEPARATOR}${options.newline}`;
+}
+
+/**
  * Identity maintenance for sources that are not (yet) addressable by identity:
  * register missing markers during synchronization/migration, or restore the
  * exact marker list during an explicit repair.

@@ -41,7 +41,17 @@ interface TranslatorViewProps {
 	focusController?: TranslatorFocusController;
 	onOpenSettings: () => void;
 	onInsertNote?: (text: string, sourceText: string) => Promise<boolean> | boolean;
-	onCreateCard?: (sourceText: string, targetText: string) => Promise<boolean> | boolean | void;
+	onCreateCard?: (
+		sourceText: string,
+		targetText: string,
+	) =>
+		| Promise<boolean | "created" | "no-note" | "failed">
+		| boolean
+		| "created"
+		| "no-note"
+		| "failed"
+		| void;
+	formatCardClipboard?: (sourceText: string, targetText: string) => string;
 }
 
 interface ActionFeedback {
@@ -147,6 +157,7 @@ export const TranslatorView = React.memo(function TranslatorView({
 	onOpenSettings,
 	onInsertNote,
 	onCreateCard,
+	formatCardClipboard,
 }: TranslatorViewProps) {
 	const snapshot = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot);
 	const [activeTab, setActiveTab] = useState<string | null>(null);
@@ -368,8 +379,8 @@ export const TranslatorView = React.memo(function TranslatorView({
 
 	const makeCard = async (result: TranslationResultState): Promise<void> => {
 		if (onCreateCard) {
-			const success = await onCreateCard(translatedSource, result.text);
-			if (success === true) {
+			const outcome = await onCreateCard(translatedSource, result.text);
+			if (outcome === true || outcome === "created") {
 				setAppliedMap((prev) => ({
 					...prev,
 					[result.id]: {
@@ -380,8 +391,14 @@ export const TranslatorView = React.memo(function TranslatorView({
 				showFeedback({ id: result.id, type: "card", message: strings.cardCreated });
 				return;
 			}
+			if (outcome === "failed") {
+				showFeedback({ id: result.id, type: "error", message: strings.cardCreateFailed });
+				return;
+			}
 		}
-		const cardFormat = `#flashcards\n\nQ: ${translatedSource}\nA: ${result.text}\n\n`;
+		const cardFormat = formatCardClipboard
+			? formatCardClipboard(translatedSource, result.text)
+			: `${translatedSource.trim()}\n??\n${result.text.trim()}\n;;\n`;
 		try {
 			if (!navigator.clipboard) throw new Error("Clipboard API unavailable");
 			await navigator.clipboard.writeText(cardFormat);

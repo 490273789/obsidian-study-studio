@@ -2,6 +2,7 @@ import { MarkdownView, Notice } from "obsidian";
 import { Languages } from "lucide-react";
 import type { AiService } from "../../core/ai";
 import type { OutboundPort } from "../../core/net";
+import type { CardSourceMutation } from "../../core/shared/cardSourceMutation";
 import { translationStrings } from "./strings/translation";
 import { translationSettingsStrings } from "./strings/settings";
 import { normalizeTranslationSettings } from "./domain/configuration";
@@ -9,6 +10,7 @@ import { TranslationRuntime } from "./domain/translationRuntime";
 import { createSharedTranslator } from "../../core/i18n";
 import { TranslatorFocusController, TranslatorView } from "./ui";
 import { createReactItemView } from "../../core/host/reactItemView";
+import { createCardInNote, formatTranslationCardClipboard } from "./obsidian/createCardInNote";
 import { TranslationSettingsEditor } from "./obsidian/settingsEditor";
 import { AI_ENGINE_SECTION_ID } from "../../core/host/sectionIds";
 import type {
@@ -32,6 +34,7 @@ const SELECTION_COMMAND_ID = "translate-selection";
 interface TranslationFeatureDeps {
 	ai: AiService;
 	net: OutboundPort;
+	sourceEdits?: CardSourceMutation;
 }
 
 export interface TranslationFeature extends WorkbenchModule<"translation"> {
@@ -201,18 +204,33 @@ export function createTranslationFeature(deps: TranslationFeatureDeps): Translat
 							onCreateCard={async (sourceText, targetText) => {
 								const targetView = findTargetMarkdownView();
 								if (!targetView?.file) {
-									return false;
+									return "no-note";
 								}
-								const cardBlock = `\n\n#flashcards\n\nQ: ${sourceText.trim()}\nA: ${targetText.trim()}\n`;
-								await host.app.vault.append(targetView.file, cardBlock);
+								const outcome = await createCardInNote({
+									vault: host.app.vault,
+									file: targetView.file,
+									content: { front: sourceText, back: targetText },
+									sourceEdits: deps.sourceEdits,
+									language,
+								});
+								if (outcome.status === "failed") {
+									new Notice(outcome.message);
+									return "failed";
+								}
 								const noteName = targetView.file
 									? ` (${targetView.file.basename})`
 									: "";
 								new Notice(
 									`${translationStrings(language).cardCreated}${noteName}`,
 								);
-								return true;
+								return "created";
 							}}
+							formatCardClipboard={(sourceText, targetText) =>
+								formatTranslationCardClipboard(
+									{ front: sourceText, back: targetText },
+									deps.sourceEdits,
+								)
+							}
 						/>
 					),
 				}),

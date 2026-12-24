@@ -83,7 +83,11 @@ export function createWorkbenchModules(deps: WorkbenchModuleDeps): AnyWorkbenchM
 		net: deps.net,
 		plugin: deps.plugin,
 	});
-	const translation = createTranslationFeature({ ai: deps.ai, net: deps.net });
+	const translation = createTranslationFeature({
+		ai: deps.ai,
+		net: deps.net,
+		sourceEdits: flashcards.sourceEditAdapter,
+	});
 	const dictionary = createDictionaryFeature({
 		ai: deps.ai,
 		net: deps.net,
