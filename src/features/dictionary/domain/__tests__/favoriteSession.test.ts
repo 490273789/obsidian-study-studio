@@ -439,4 +439,16 @@ describe("DictionaryFavoriteSession - integration with FavoriteCategoryManager",
 
 		expect(session.pathSuggestions("words")).toEqual(["words/suggested.md"]);
 	});
+
+	it("keeps subscribe and getSnapshot bound when detached", () => {
+		const { session } = setupWordSession();
+		const { subscribe, getSnapshot } = session;
+		const listener = vi.fn();
+		const unsubscribe = subscribe(listener);
+		expect(getSnapshot().word).toBe("");
+		session.setWord("apple");
+		expect(listener).toHaveBeenCalled();
+		expect(getSnapshot().word).toBe("apple");
+		unsubscribe();
+	});
 });

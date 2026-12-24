@@ -677,14 +677,14 @@ class DefaultSessionLifecycle implements SessionLifecycle, ContinuitySessionAdap
 		this.listeners.clear();
 	}
 
-	getSnapshot(): SessionLifecycleSnapshot {
+	readonly getSnapshot = (): SessionLifecycleSnapshot => {
 		return this.snapshot;
-	}
+	};
 
-	subscribe(listener: () => void): () => void {
+	readonly subscribe = (listener: () => void): (() => void) => {
 		this.listeners.add(listener);
 		return () => this.listeners.delete(listener);
-	}
+	};
 
 	async start(request: SessionStartRequest): Promise<LifecycleOutcome> {
 		if (!(await this.acquireInteractive())) return this.rejected("busy");

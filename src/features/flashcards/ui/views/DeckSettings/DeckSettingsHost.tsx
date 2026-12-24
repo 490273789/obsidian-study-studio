@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useSyncExternalStore } from "react";
+import React, { useEffect, useSyncExternalStore } from "react";
 import type { DeckHome } from "../../../domain/decks/deckHome";
 import { DeckSettingsModal } from "./DeckSettingsModal";
 
@@ -23,12 +23,7 @@ export const DeckSettingsHost = React.memo(function DeckSettingsHost({
 	onRequestMigration,
 	onDismissed,
 }: DeckSettingsHostProps) {
-	const subscribe = useCallback(
-		(listener: () => void) => deckHome.subscribe(listener),
-		[deckHome],
-	);
-	const readSnapshot = useCallback(() => deckHome.getSnapshot(), [deckHome]);
-	const snapshot = useSyncExternalStore(subscribe, readSnapshot, readSnapshot);
+	const snapshot = useSyncExternalStore(deckHome.subscribe, deckHome.getSnapshot);
 
 	const draft = snapshot.settingsDraft?.ownerId === ownerId ? snapshot.settingsDraft : null;
 

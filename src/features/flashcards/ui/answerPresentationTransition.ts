@@ -204,9 +204,9 @@ class DefaultAnswerPresentationTransition implements AnswerPresentationTransitio
 		this.snapshot = this.buildSnapshot();
 	}
 
-	getSnapshot(): AnswerPresentationSnapshot {
+	readonly getSnapshot = (): AnswerPresentationSnapshot => {
 		return this.snapshot;
-	}
+	};
 
 	setWordLearningDecks(decks: Readonly<Record<string, boolean>>): void {
 		const previouslyEnabled = this.getCardPresentation().pronunciationEnabled;
@@ -226,7 +226,7 @@ class DefaultAnswerPresentationTransition implements AnswerPresentationTransitio
 		void this.pronunciationRuntime.speak(normalized, "manual");
 	}
 
-	subscribe(listener: () => void): () => void {
+	readonly subscribe = (listener: () => void): (() => void) => {
 		const firstSubscriber = this.listeners.size === 0;
 		this.listeners.add(listener);
 		if (firstSubscriber) this.activate();
@@ -234,7 +234,7 @@ class DefaultAnswerPresentationTransition implements AnswerPresentationTransitio
 			this.listeners.delete(listener);
 			if (this.listeners.size === 0) this.deactivate();
 		};
-	}
+	};
 
 	async act(action: AnswerPresentationAction): Promise<AnswerPresentationOutcome> {
 		if (this.listeners.size === 0) return { kind: "rejected", reason: "inactive" };

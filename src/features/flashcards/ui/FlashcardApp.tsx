@@ -109,18 +109,9 @@ export const FlashcardApp: React.FC<FlashcardAppProps> = ({
 	useLayoutEffect(() => {
 		answerPresentationTransition.setWordLearningDecks(settings.wordLearningDecks);
 	}, [answerPresentationTransition, settings.wordLearningDecks]);
-	const subscribeAnswerPresentation = useCallback(
-		(listener: () => void) => answerPresentationTransition.subscribe(listener),
-		[answerPresentationTransition],
-	);
-	const readAnswerPresentation = useCallback(
-		() => answerPresentationTransition.getSnapshot(),
-		[answerPresentationTransition],
-	);
 	const answerPresentationSnapshot = useSyncExternalStore(
-		subscribeAnswerPresentation,
-		readAnswerPresentation,
-		readAnswerPresentation,
+		answerPresentationTransition.subscribe,
+		answerPresentationTransition.getSnapshot,
 	);
 
 	const renderMarkdown = useCallback(

@@ -36,9 +36,9 @@ export class SelectionHelper {
 		this.actions = options.actions ?? [];
 	}
 
-	getSnapshot(): SelectionHelperSnapshot {
+	readonly getSnapshot = (): SelectionHelperSnapshot => {
 		return this.snapshot;
-	}
+	};
 
 	get registeredActions(): readonly SelectionAction[] {
 		return this.actions;
@@ -49,10 +49,10 @@ export class SelectionHelper {
 		return this.actions.filter((action) => eligibleIds.has(action.id));
 	}
 
-	subscribe(listener: () => void): () => void {
+	readonly subscribe = (listener: () => void): (() => void) => {
 		this.listeners.add(listener);
 		return () => this.listeners.delete(listener);
-	}
+	};
 
 	/** One source lease per document or web page, shared by all its captures. */
 	openSource(owner: object): SelectionSourceLease {

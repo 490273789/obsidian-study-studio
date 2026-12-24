@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { useId, useMemo, useState, useSyncExternalStore } from "react";
 import {
 	ArrowRight,
 	BookOpenText,
@@ -66,9 +66,7 @@ export function ReadingSetup({
 	const { deck, choices, selected, level, topic } = draft;
 	const daily = source === "daily";
 	const legendId = useId();
-	const subscribeHome = useCallback((listener: () => void) => home.subscribe(listener), [home]);
-	const readHome = useCallback(() => home.getSnapshot(), [home]);
-	const homeSnapshot = useSyncExternalStore(subscribeHome, readHome, readHome);
+	const homeSnapshot = useSyncExternalStore(home.subscribe, home.getSnapshot);
 	const snapshotDecks = homeSnapshot.decks;
 
 	const allDiagnostics = deckWordDiagnostics(home, "", daily);

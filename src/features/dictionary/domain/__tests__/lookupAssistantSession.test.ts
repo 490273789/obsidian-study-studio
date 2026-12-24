@@ -236,4 +236,23 @@ describe("LookupAssistantSession", () => {
 			session.dispose();
 		},
 	);
+
+	it("keeps subscribe and getSnapshot bound when detached", () => {
+		const session = new LookupAssistantSession({
+			initialWord: "hello",
+			availableSources: [],
+			selectedDictionaries: [],
+			selectionRequired: false,
+			createQuerySession: () => null,
+		});
+		const { subscribe, getSnapshot } = session;
+		const listener = vi.fn();
+		const unsubscribe = subscribe(listener);
+		expect(getSnapshot().displayedWord).toBe("hello");
+		session.lookup("world");
+		expect(listener).toHaveBeenCalled();
+		expect(getSnapshot().displayedWord).toBe("world");
+		unsubscribe();
+		session.dispose();
+	});
 });

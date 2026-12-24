@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import React, { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { Bookmark, RotateCcw, Sparkles } from "lucide-react";
 import { cls } from "../../../core/shared/classNames";
 import type { SelectionSlotProps } from "../../../core/selectionHelper/domain/types";
@@ -72,10 +72,7 @@ export function LookupAssistantCardView(props: LookupAssistantCardProps) {
 
 	useEffect(() => session.mount(), [session]);
 
-	const snapshot = useSyncExternalStore(
-		useCallback((listener: () => void) => session.subscribe(listener), [session]),
-		useCallback(() => session.getSnapshot(), [session]),
-	);
+	const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
 
 	const { displayedWord, hasSources, query, activeSource } = snapshot;
 

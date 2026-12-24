@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { Notice } from "obsidian";
 import type {
@@ -37,9 +37,7 @@ export const PronunciationButton: React.FC<PronunciationButtonRuntimeProps> = ({
 	runtime,
 }) => {
 	const { t } = useFlashcardI18n();
-	const subscribe = useCallback((listener: () => void) => runtime.subscribe(listener), [runtime]);
-	const getSnapshot = useCallback(() => runtime.getSnapshot(), [runtime]);
-	const snapshot = useSyncExternalStore(subscribe, getSnapshot);
+	const snapshot = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot);
 	const normalizedText = normalizePronunciationText(text);
 	const [availability, setAvailability] = useState({
 		text: "",

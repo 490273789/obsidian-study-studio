@@ -29,9 +29,7 @@ export const SelectionPopupHost: React.FC<SelectionPopupHostProps> = ({
 	theme,
 	slots,
 }) => {
-	const subscribe = useCallback((listener: () => void) => helper.subscribe(listener), [helper]);
-	const getSnapshot = useCallback(() => helper.getSnapshot(), [helper]);
-	const state = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+	const state = useSyncExternalStore(helper.subscribe, helper.getSnapshot);
 	const target = state.target;
 	const mode = state.mode;
 

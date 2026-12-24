@@ -170,16 +170,16 @@ class DictionaryQuerySessionModule implements DictionaryQuerySession {
 		}
 	}
 
-	getSnapshot(): DictionaryViewState {
+	readonly getSnapshot = (): DictionaryViewState => {
 		return this.snapshot;
-	}
+	};
 
-	subscribe(listener: () => void): () => void {
+	readonly subscribe = (listener: () => void): (() => void) => {
 		this.listeners.add(listener);
 		return () => {
 			this.listeners.delete(listener);
 		};
-	}
+	};
 
 	private setInput(value: string): void {
 		if (this.disposed) return;

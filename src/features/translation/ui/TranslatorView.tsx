@@ -148,9 +148,7 @@ export const TranslatorView = React.memo(function TranslatorView({
 	onInsertNote,
 	onCreateCard,
 }: TranslatorViewProps) {
-	const subscribe = useCallback((listener: () => void) => runtime.subscribe(listener), [runtime]);
-	const getSnapshot = useCallback(() => runtime.getSnapshot(), [runtime]);
-	const snapshot = useSyncExternalStore(subscribe, getSnapshot);
+	const snapshot = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot);
 	const [activeTab, setActiveTab] = useState<string | null>(null);
 	const [feedbackMap, setFeedbackMap] = useState<Record<string, ActionFeedback>>({});
 	const feedbackTimeoutsRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});

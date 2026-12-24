@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useSyncExternalStore } from "react";
 import { AlertCircle, Check, Eraser, FileText, Save, Sparkles } from "lucide-react";
 import type { DictionaryFavoriteSession } from "../domain/favoriteSession";
 import { dictionaryStrings } from "../strings/dictionary";
@@ -72,9 +72,7 @@ export function DictionaryFavoriteView(props: DictionaryFavoriteViewProps): Reac
 	const wordInputRef = props.wordInputRef ?? internalWordRef;
 	const internalMeaningRef = useRef<HTMLTextAreaElement | null>(null);
 	const meaningInputRef = props.meaningInputRef ?? internalMeaningRef;
-	const subscribe = useCallback((listener: () => void) => session.subscribe(listener), [session]);
-	const getSnapshot = useCallback(() => session.getSnapshot(), [session]);
-	const state = useSyncExternalStore(subscribe, getSnapshot);
+	const state = useSyncExternalStore(session.subscribe, session.getSnapshot);
 	const prevStatusRef = useRef(state.status);
 	const strings = dictionaryStrings(language);
 	const saving = state.status === "saving";

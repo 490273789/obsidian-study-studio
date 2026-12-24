@@ -356,6 +356,28 @@ describe("dictionary query session", () => {
 		expect(session.getSnapshot().history).toEqual(["polish", "diagnose"]);
 		expect(settings.current().history).toEqual(["polish", "diagnose"]);
 	});
+
+	it("keeps subscribe and getSnapshot bound when detached", async () => {
+		const settings = dictionarySettings([]);
+		const session = createDictionaryQuerySession({
+			settings: settings.store,
+			notify: vi.fn(),
+			aiEngineInfo: () => ({ configId: null, name: null }),
+			resolveSource: (source) =>
+				dictionarySource(source.id, source.kind, source.label, async (word) =>
+					result(source.id, source.label, word),
+				),
+		});
+		const { subscribe, getSnapshot } = session;
+		const listener = vi.fn();
+		const unsubscribe = subscribe(listener);
+		expect(getSnapshot().input).toBe("");
+		await session.send({ type: "change-input", value: "apple" });
+		expect(listener).toHaveBeenCalled();
+		expect(getSnapshot().input).toBe("apple");
+		unsubscribe();
+		session.dispose();
+	});
 });
 
 function dictionarySettings(sources: DictionarySettings["sources"]): {

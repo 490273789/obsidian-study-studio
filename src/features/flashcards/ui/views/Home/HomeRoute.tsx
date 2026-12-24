@@ -1,4 +1,4 @@
-import React, { useCallback, useSyncExternalStore } from "react";
+import React, { useSyncExternalStore } from "react";
 import type {
 	DeckHome,
 	DeckHomeDestination,
@@ -54,9 +54,7 @@ interface HomeRouteProps {
  * session no longer pays for a home snapshot on every committed answer.
  */
 export const HomeRoute = React.memo(function HomeRoute({ home, ...props }: HomeRouteProps) {
-	const subscribe = useCallback((listener: () => void) => home.subscribe(listener), [home]);
-	const readSnapshot = useCallback(() => home.getSnapshot(), [home]);
-	const snapshot = useSyncExternalStore(subscribe, readSnapshot, readSnapshot);
+	const snapshot = useSyncExternalStore(home.subscribe, home.getSnapshot);
 	return (
 		<DeckList
 			snapshot={snapshot}
@@ -89,8 +87,6 @@ export function DeckHomeSnapshotRoute({
 	home: DeckHome;
 	children: (snapshot: DeckHomeSnapshot) => React.ReactNode;
 }) {
-	const subscribe = useCallback((listener: () => void) => home.subscribe(listener), [home]);
-	const readSnapshot = useCallback(() => home.getSnapshot(), [home]);
-	const snapshot = useSyncExternalStore(subscribe, readSnapshot, readSnapshot);
+	const snapshot = useSyncExternalStore(home.subscribe, home.getSnapshot);
 	return <>{children(snapshot)}</>;
 }

@@ -120,14 +120,14 @@ export class FavoriteBatchController {
 
 	constructor(private readonly options: FavoriteBatchOptions) {}
 
-	getSnapshot(): FavoriteBatchSnapshot {
+	readonly getSnapshot = (): FavoriteBatchSnapshot => {
 		return this.snapshot;
-	}
+	};
 
-	subscribe(listener: () => void): () => void {
+	readonly subscribe = (listener: () => void): (() => void) => {
 		this.listeners.add(listener);
 		return () => this.listeners.delete(listener);
-	}
+	};
 
 	get categories(): readonly FavoriteCategory[] {
 		return this.options.categories.categories;

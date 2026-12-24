@@ -1640,6 +1640,18 @@ describe("DeckHome settings draft", () => {
 		expect(home.getSnapshot().mutation).toEqual({ kind: "idle" });
 		home.dispose();
 	});
+
+	it("keeps subscribe and getSnapshot bound when passed detached to useSyncExternalStore", () => {
+		const { home, repository } = setupDraft();
+		const { subscribe, getSnapshot } = home;
+		const listener = vi.fn();
+		const unsubscribe = subscribe(listener);
+		expect(getSnapshot()).toBe(home.getSnapshot());
+		repository.commit(() => {});
+		expect(listener).toHaveBeenCalledOnce();
+		unsubscribe();
+		home.dispose();
+	});
 });
 
 describe("isDeckSettingsLocked", () => {

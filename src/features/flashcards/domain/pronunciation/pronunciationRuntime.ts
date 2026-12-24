@@ -66,7 +66,7 @@ class BrowserPronunciationRuntime implements PronunciationRuntime {
 		);
 	}
 
-	getSnapshot(): PronunciationSnapshot {
+	readonly getSnapshot = (): PronunciationSnapshot => {
 		if (this.snapshot) return this.snapshot;
 		this.snapshot = Object.freeze({
 			revision: this.revision,
@@ -77,12 +77,12 @@ class BrowserPronunciationRuntime implements PronunciationRuntime {
 			speakingText: this.speakingText,
 		});
 		return this.snapshot;
-	}
+	};
 
-	subscribe(listener: () => void): () => void {
+	readonly subscribe = (listener: () => void): (() => void) => {
 		this.listeners.add(listener);
 		return () => this.listeners.delete(listener);
-	}
+	};
 
 	configure(patch: Partial<PronunciationSettings>): Promise<PronunciationConfigureOutcome> {
 		this.stop();

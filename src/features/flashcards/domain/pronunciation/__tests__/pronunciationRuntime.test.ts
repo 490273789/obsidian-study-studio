@@ -338,4 +338,23 @@ describe("BrowserPronunciationRuntime (local speech synthesis)", () => {
 		expect(runtime.getSnapshot().speakingText).toBeNull();
 		runtime.dispose();
 	});
+
+	it("keeps subscribe and getSnapshot bound when detached", async () => {
+		const synthesis = new FakeSpeechSynthesis();
+		synthesis.voices = [makeVoice("en-US")];
+		const runtime = createPronunciationRuntime(makeSettings(), {
+			speechSynthesis: synthesis as unknown as SpeechSynthesis,
+			createUtterance: makeUtterance,
+		});
+		const { subscribe, getSnapshot } = runtime;
+		let notifications = 0;
+		const unsubscribe = subscribe(() => {
+			notifications++;
+		});
+		expect(getSnapshot()).toBe(runtime.getSnapshot());
+		await runtime.configure({ rate: "slow" });
+		expect(notifications).toBeGreaterThan(0);
+		unsubscribe();
+		runtime.dispose();
+	});
 });

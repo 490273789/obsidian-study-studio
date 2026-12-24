@@ -1607,4 +1607,19 @@ describe("presented card encounters", () => {
 
 		unsubscribe();
 	});
+
+	it("keeps subscribe and getSnapshot bound when detached", () => {
+		const lifecycle = new ScriptedLifecycle(activeStudy("hello", 1));
+		const transition = createAnswerPresentationTransition({
+			lifecycle,
+			clock: new FakeClock(),
+		});
+		const { subscribe, getSnapshot } = transition;
+		const listener = vi.fn();
+		const unsubscribe = subscribe(listener);
+		expect(getSnapshot()).toBe(transition.getSnapshot());
+		transition.setWordLearningDecks({ deck: true });
+		expect(listener).toHaveBeenCalled();
+		unsubscribe();
+	});
 });

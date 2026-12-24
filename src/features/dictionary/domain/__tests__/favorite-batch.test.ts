@@ -309,4 +309,14 @@ describe("favorite batch", () => {
 		});
 		expect(generate).toHaveBeenCalledTimes(1);
 	});
+
+	it("keeps subscribe and getSnapshot bound when detached", () => {
+		const { controller } = setup("apple\n");
+		const { subscribe, getSnapshot } = controller;
+		const listener = vi.fn();
+		const unsubscribe = subscribe(listener);
+		expect(getSnapshot().status).toBe("idle");
+		unsubscribe();
+		controller.dispose();
+	});
 });

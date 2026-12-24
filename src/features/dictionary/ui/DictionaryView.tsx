@@ -106,9 +106,7 @@ export function DictionaryView({
 	onPlayAudio,
 	theme,
 }: DictionaryViewProps): React.ReactElement {
-	const subscribe = useCallback((listener: () => void) => query.subscribe(listener), [query]);
-	const getSnapshot = useCallback(() => query.getSnapshot(), [query]);
-	const state = useSyncExternalStore(subscribe, getSnapshot);
+	const state = useSyncExternalStore(query.subscribe, query.getSnapshot);
 	const strings = dictionaryStrings(language);
 	const [copiedWord, setCopiedWord] = useState<string | null>(null);
 	const [historyExpanded, setHistoryExpanded] = useState(false);

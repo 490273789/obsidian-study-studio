@@ -1436,4 +1436,22 @@ describe("study lapse practice", () => {
 			selection: { kind: "random", questionCount: 1 },
 		});
 	});
+
+	it("keeps subscribe and getSnapshot bound when detached", async () => {
+		const subject = makeLifecycle([makeCard("a1")]);
+		const { subscribe, getSnapshot } = subject.lifecycle;
+		const listener = vi.fn();
+		const unsubscribe = subscribe(listener);
+		expect(getSnapshot().kind).toBe("idle");
+		await subject.lifecycle.start({
+			mode: "practice",
+			deckId: DECK_ID,
+			direction: "normal",
+			selection: { kind: "random", questionCount: 1 },
+		});
+		expect(listener).toHaveBeenCalled();
+		expect(getSnapshot().kind).toBe("active");
+		unsubscribe();
+		subject.lifecycle.dispose();
+	});
 });

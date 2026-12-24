@@ -364,6 +364,18 @@ describe("SelectionHelper", () => {
 			target: { text: "manual" },
 		});
 	});
+
+	it("keeps subscribe and getSnapshot bound when detached", () => {
+		const { helper } = setup();
+		const { subscribe, getSnapshot } = helper;
+		const listener = vi.fn();
+		const unsubscribe = subscribe(listener);
+		expect(getSnapshot().visible).toBe(false);
+		select(helper, candidate("hello"));
+		expect(listener).toHaveBeenCalled();
+		expect(getSnapshot().visible).toBe(true);
+		unsubscribe();
+	});
 });
 
 function setup(

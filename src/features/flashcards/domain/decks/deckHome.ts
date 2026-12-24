@@ -497,15 +497,15 @@ class DefaultDeckHome implements DeckHome {
 		this.unsubscribeRepository = options.repository.subscribe(() => this.publish());
 	}
 
-	getSnapshot(): DeckHomeSnapshot {
+	readonly getSnapshot = (): DeckHomeSnapshot => {
 		if (this.dirty) {
 			this.dirty = false;
 			this.snapshot = this.buildSnapshot();
 		}
 		return this.snapshot;
-	}
+	};
 
-	subscribe(listener: () => void): () => void {
+	readonly subscribe = (listener: () => void): (() => void) => {
 		if (this.disposed) return () => undefined;
 		const firstSubscriber = this.listeners.size === 0;
 		this.listeners.add(listener);
@@ -520,7 +520,7 @@ class DefaultDeckHome implements DeckHome {
 			this.listeners.delete(listener);
 			if (this.listeners.size === 0) this.stopTimer();
 		};
-	}
+	};
 
 	async act(action: DeckHomeAction): Promise<DeckHomeOutcome> {
 		if (this.disposed) return { kind: "rejected", reason: "busy" };

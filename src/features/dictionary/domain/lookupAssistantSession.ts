@@ -114,17 +114,17 @@ export class LookupAssistantSession {
 		this.snapshot = buildSnapshot(this.displayedWord, this.activeSourceIds, null);
 	}
 
-	getSnapshot(): LookupAssistantSnapshot {
+	readonly getSnapshot = (): LookupAssistantSnapshot => {
 		return this.snapshot;
-	}
+	};
 
-	subscribe(listener: () => void): () => void {
+	readonly subscribe = (listener: () => void): (() => void) => {
 		if (this.disposed) return () => {};
 		this.listeners.add(listener);
 		return () => {
 			this.listeners.delete(listener);
 		};
-	}
+	};
 
 	/**
 	 * Starts or restores query work after effect mount and returns a reversible
