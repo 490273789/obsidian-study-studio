@@ -80,6 +80,7 @@ const zh = {
 	shadowTranslationDescription: "选择一个已有的 AI 翻译配置。",
 	shadowFolder: "练习资料目录",
 	shadowFolderDescription: "字幕与主动保留的录音保存在资料库内；修改目录后，新资料使用新位置。",
+	shadowFolderInvalid: "练习资料目录必须是资料库内的有效相对路径。",
 	shadowFfmpeg: "FFmpeg 程序路径",
 	shadowFfmpegDescription: "留空时使用本机 PATH 中的 ffmpeg 和 ffprobe。路径只保存在本机。",
 	localDataDescription: "清除本机保存的播放队列、观看位置、倍速、折叠状态和浮窗位置。",
@@ -172,6 +173,7 @@ const en: typeof zh = {
 	shadowFolder: "Practice files folder",
 	shadowFolderDescription:
 		"Subtitles and kept recordings live in the vault; new files use the changed folder.",
+	shadowFolderInvalid: "Practice files folder must be a valid relative path inside the vault.",
 	shadowFfmpeg: "FFmpeg executable path",
 	shadowFfmpegDescription:
 		"Leave blank to use ffmpeg and ffprobe from PATH. This path stays on this device.",

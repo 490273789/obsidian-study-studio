@@ -181,9 +181,21 @@ describe("video player feature", () => {
 		await presentation.invoke({ action: openAiSettings.action, value: undefined });
 		expect(fake.settingsTab.open).toHaveBeenCalledWith(AI_ENGINE_SECTION_ID);
 
+		// Subscribes to AI engine updates only while the settings section is active.
+		expect(listeners.size).toBe(0);
+		section.activate?.();
+		section.activate?.();
+		expect(listeners.size).toBe(1);
 		for (const listener of listeners) listener();
+		expect(fake.settingsTab.refresh).toHaveBeenCalledTimes(1);
 		expect(fake.settingsTab.refresh).toHaveBeenCalledWith(VIDEO_PLAYER_SECTION_ID);
 
+		section.hide?.();
+		expect(listeners.size).toBe(0);
+
+		// Feature stop also releases an active subscription.
+		section.activate?.();
+		expect(listeners.size).toBe(1);
 		feature.stop();
 		expect(listeners.size).toBe(0);
 	});
@@ -270,13 +282,39 @@ describe("video player feature", () => {
 			DEFAULT_SETTINGS.videoPlayer.shortcuts.seekBackward,
 		);
 
+		const clearSeekBackward = rows.find((row) => row.key === "seekBackward")?.controls[1];
+		if (clearSeekBackward?.kind !== "button") throw new Error("Expected clear shortcut button");
+		expect(clearSeekBackward.disabled).toBe(false);
+		await presentation.invoke({ action: clearSeekBackward.action, value: undefined });
+		expect(fake.host.settings.read().videoPlayer.shortcuts.seekBackward).toBe("");
+		expect(fake.settingsTab.refresh).toHaveBeenCalledWith(VIDEO_PLAYER_SECTION_ID);
+		const updatedSeekRow = section
+			.presentation("zh")
+			.snapshot.groups.flatMap((group) => group.rows)
+			.find((row) => row.key === "seekBackward");
+		const updatedClear = updatedSeekRow?.controls[1];
+		const updatedReset = updatedSeekRow?.controls[2];
+		if (updatedClear?.kind !== "button" || updatedReset?.kind !== "button") {
+			throw new Error("Expected updated shortcut buttons");
+		}
+		expect(updatedClear.disabled).toBe(true);
+		expect(updatedReset.disabled).toBe(false);
+
 		const vaultFolder = rows.find((row) => row.key === "vault-folder")?.controls[0];
 		if (vaultFolder?.kind !== "text") throw new Error("Expected vault-folder text input");
 		await presentation.invoke({ action: vaultFolder.action, value: "../outside" });
-		expect(Notice).toHaveBeenCalledWith("练习资料目录必须是资料库内的有效相对路径。");
+		expect(Notice).toHaveBeenCalledWith(t.shadowFolderInvalid);
 		expect(fake.host.settings.read().videoPlayer.shadowVaultFolder).toBe(
 			DEFAULT_SETTINGS.videoPlayer.shadowVaultFolder,
 		);
+
+		const enPresentation = section.presentation("en");
+		const enVaultFolder = enPresentation.snapshot.groups
+			.flatMap((group) => group.rows)
+			.find((row) => row.key === "vault-folder")?.controls[0];
+		if (enVaultFolder?.kind !== "text") throw new Error("Expected English vault-folder input");
+		await enPresentation.invoke({ action: enVaultFolder.action, value: "../outside" });
+		expect(Notice).toHaveBeenCalledWith(videoPlayerStrings("en").shadowFolderInvalid);
 
 		const ffmpegPath = rows.find((row) => row.key === "ffmpeg-path")?.controls[0];
 		if (ffmpegPath?.kind !== "text") throw new Error("Expected ffmpeg-path text input");

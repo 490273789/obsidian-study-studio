@@ -35,6 +35,11 @@ export function createVideoPlayerSettingsSection(
 	deps: VideoPlayerSettingsSectionDeps,
 ): WorkbenchSettingsSection {
 	const { host, runtime, desktopAdapter, ai, shadowing } = deps;
+	let unsubscribeAi: (() => void) | null = null;
+	const stopAiSubscription = () => {
+		unsubscribeAi?.();
+		unsubscribeAi = null;
+	};
 	return {
 		id: VIDEO_PLAYER_SECTION_ID,
 		category: "content",
@@ -44,13 +49,25 @@ export function createVideoPlayerSettingsSection(
 			const settings = host.settings.read().videoPlayer;
 			const t = videoPlayerStrings(language);
 			const setShortcut = async (key: keyof VideoPlayerShortcuts, shortcut: string) => {
-				const current = host.settings.read().videoPlayer.shortcuts;
-				const shortcuts = { ...current, [key]: shortcut };
-				if (hasDuplicateShortcuts(shortcuts)) {
+				let conflicted = false;
+				await host.settings.update((current) => {
+					const shortcuts = { ...current.videoPlayer.shortcuts, [key]: shortcut };
+					if (hasDuplicateShortcuts(shortcuts)) {
+						conflicted = true;
+						return {};
+					}
+					return {
+						videoPlayer: {
+							...current.videoPlayer,
+							shortcuts,
+						} satisfies VideoPlayerSettings,
+					};
+				});
+				if (conflicted) {
 					new Notice(t.shortcutConflict);
 					return;
 				}
-				await updateSettings(host, { shortcuts });
+				host.settingsTab.refresh(VIDEO_PLAYER_SECTION_ID);
 			};
 
 			return defineSettings("video-player", (page) => {
@@ -188,7 +205,7 @@ export function createVideoPlayerSettingsSection(
 								onChange: (value) => {
 									const shadowVaultFolder = value.trim();
 									if (!validShadowVaultFolder(shadowVaultFolder)) {
-										new Notice("练习资料目录必须是资料库内的有效相对路径。");
+										new Notice(t.shadowFolderInvalid);
 										return;
 									}
 									return updateSettings(host, { shadowVaultFolder });
@@ -230,6 +247,11 @@ export function createVideoPlayerSettingsSection(
 				});
 			});
 		},
+		activate: () => {
+			if (!ai || unsubscribeAi) return;
+			unsubscribeAi = ai.subscribe(() => host.settingsTab.refresh(VIDEO_PLAYER_SECTION_ID));
+		},
+		hide: stopAiSubscription,
 	};
 }
 
@@ -247,10 +269,9 @@ async function updateSettings(
 		>
 	>,
 ): Promise<void> {
-	const current = host.settings.read().videoPlayer;
-	await host.settings.update({
-		videoPlayer: { ...current, ...patch } satisfies VideoPlayerSettings,
-	});
+	await host.settings.update((current) => ({
+		videoPlayer: { ...current.videoPlayer, ...patch } satisfies VideoPlayerSettings,
+	}));
 }
 
 /** ASR engines from the shared registry, offered by the same order the user sees elsewhere. */

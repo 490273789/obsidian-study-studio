@@ -460,15 +460,12 @@ export function createFlashcardSettingsSection(
 							...STUDY_SETTINGS_LIMITS.requestRetention,
 							value: settings.fsrsParameters.requestRetention,
 							onChange: (value) =>
-								writeSettings(
-									{
-										fsrsParameters: {
-											...host.settings.read().fsrsParameters,
-											requestRetention: value,
-										},
+								host.settings.update((current) => ({
+									fsrsParameters: {
+										...current.fsrsParameters,
+										requestRetention: value,
 									},
-									false,
-								),
+								})),
 						},
 					);
 					group.integer(
@@ -483,15 +480,12 @@ export function createFlashcardSettingsSection(
 							step: 1,
 							value: settings.fsrsParameters.maximumInterval,
 							onChange: (value) =>
-								writeSettings(
-									{
-										fsrsParameters: {
-											...host.settings.read().fsrsParameters,
-											maximumInterval: value,
-										},
+								host.settings.update((current) => ({
+									fsrsParameters: {
+										...current.fsrsParameters,
+										maximumInterval: value,
 									},
-									false,
-								),
+								})),
 						},
 					);
 				});

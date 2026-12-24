@@ -648,6 +648,35 @@ describe("FlashcardSettingTab", () => {
 		expect(presentation).toHaveBeenCalledTimes(2);
 	});
 
+	it("ignores refreshes before display and while hidden so background updates never render into a closed tab", () => {
+		const plugin = createMockPlugin();
+		const presentation = vi.spyOn(plugin.flashcardsSection, "presentation");
+		const tab = new FlashcardSettingTab({} as never, plugin as never);
+
+		tab.refresh();
+		tab.refresh("flashcards");
+		expect(presentation).not.toHaveBeenCalled();
+
+		tab.display();
+		expect(presentation).toHaveBeenCalledTimes(1);
+		const firstDispose = vi.spyOn(presentation.mock.results[0]!.value, "dispose");
+
+		tab.hide();
+		expect(firstDispose).toHaveBeenCalledOnce();
+		const container = tab.containerEl as unknown as MockElement;
+		const childrenAfterHide = container.children;
+
+		tab.refresh();
+		tab.refresh("flashcards");
+		tab.refresh("ai");
+		expect(presentation).toHaveBeenCalledTimes(1);
+		expect(container.children).toBe(childrenAfterHide);
+
+		tab.display();
+		expect(presentation).toHaveBeenCalledTimes(2);
+		tab.hide();
+	});
+
 	it("disposes replaced generations and preserves the installed pane when rebuilding fails", () => {
 		const plugin = createMockPlugin();
 		const first = defineSettings("flashcards", (page) => {

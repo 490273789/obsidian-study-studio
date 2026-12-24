@@ -40,11 +40,6 @@ export function createVideoPlayerFeature(
 	return defineFeatureLifetime({
 		id: "videoPlayer",
 		start(host, lifetime) {
-			if (deps.ai) {
-				lifetime.defer(
-					deps.ai.subscribe(() => host.settingsTab.refresh(VIDEO_PLAYER_SECTION_ID)),
-				);
-			}
 			const runtime = lifetime.own(
 				new VideoPlayerRuntime({
 					store: new ObsidianVideoPlayerStateStore(host.app),
@@ -157,15 +152,15 @@ export function createVideoPlayerFeature(
 				open: () => void open(),
 			});
 
-			host.settingsSection(
-				createVideoPlayerSettingsSection({
-					host,
-					runtime,
-					desktopAdapter,
-					ai: deps.ai,
-					shadowing: deps.shadowing,
-				}),
-			);
+			const settingsSection = createVideoPlayerSettingsSection({
+				host,
+				runtime,
+				desktopAdapter,
+				ai: deps.ai,
+				shadowing: deps.shadowing,
+			});
+			lifetime.defer(() => settingsSection.hide?.());
+			host.settingsSection(settingsSection);
 		},
 	});
 }

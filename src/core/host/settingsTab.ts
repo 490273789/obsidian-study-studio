@@ -11,6 +11,7 @@ interface ObsidianSettingsManager {
 
 export class FlashcardSettingTab extends PluginSettingTab implements WorkbenchSettingsTab {
 	plugin: FlashcardPlugin;
+	private visible = false;
 	private activeSectionId = "";
 	private renderedSectionId = "";
 	private renderedLanguage: Language | null = null;
@@ -56,6 +57,7 @@ export class FlashcardSettingTab extends PluginSettingTab implements WorkbenchSe
 	}
 
 	refresh(sectionId?: string): void {
+		if (!this.visible) return;
 		if (sectionId && this.renderedSectionId) {
 			const sections = this.sections();
 			const language = this.getSelectedLanguage();
@@ -73,12 +75,17 @@ export class FlashcardSettingTab extends PluginSettingTab implements WorkbenchSe
 	}
 
 	display(): void {
+		this.visible = true;
 		this.attachAppearance?.(this.containerEl.ownerDocument);
 		for (const section of this.sections()) section.activate?.();
 		this.renderSettings({ preserveScroll: false });
 	}
 
 	hide(): void {
+		this.visible = false;
+		this.renderedSectionId = "";
+		this.renderedLanguage = null;
+		this.renderedNavigationKey = "";
 		this.renderer.dispose();
 		for (const section of this.sections()) section.hide?.();
 		super.hide();

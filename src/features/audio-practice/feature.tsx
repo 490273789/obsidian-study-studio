@@ -1,10 +1,8 @@
 import { Headphones } from "lucide-react";
 import type { AiService } from "../../core/ai";
-import { AI_ENGINE_SECTION_ID } from "../../core/host/sectionIds";
 import { defineFeatureLifetime } from "../../core/host/featureLifetime";
 import { createReactItemView } from "../../core/host/reactItemView";
 import type { WorkbenchModule } from "../../core/host/workbench";
-import { defineSettings } from "../../core/settings/presentation";
 import type { WorkbenchStore } from "../../core/storage/workbenchStore";
 import type { OutboundPort } from "../../core/net/types";
 import { FlashcardButton } from "../../core/ui/primitives/Button";
@@ -15,14 +13,15 @@ import { createBrowserAudioPreparation } from "./domain/transcription/browserAud
 import { MediaTranscriptionEngine } from "../../core/media/transcription/mediaTranscriptionEngine";
 import { normalizeAudioPracticeData } from "./domain/repository";
 import type { AudioPracticeRepository } from "./domain/types";
+import {
+	AUDIO_PRACTICE_SECTION_ID,
+	createAudioPracticeSettingsSection,
+} from "./obsidian/settingsSection";
 import { createAudioPracticeCatalog, createAudioPracticeFiles } from "./obsidian/vaultFiles";
 import { AudioPracticeView } from "./ui/AudioPracticeView";
 import { audioPracticeStrings } from "./strings/audioPractice";
-import { audioSettingsCopy } from "./settings/copy";
-import type { AudioPracticeSettings } from "./settings/slice";
 
 export const AUDIO_PRACTICE_VIEW = "study-studio-audio-practice";
-const SECTION = "audio-practice";
 const DRAFT_PREFIX = "study-studio.audio-practice.draft.";
 const PARTITION = "audioPractice";
 
@@ -58,20 +57,7 @@ export function createAudioPracticeFeature(deps: {
 			const catalog = createAudioPracticeCatalog(host.app);
 			let mediaWindow: Window = window;
 			const readSettings = () => host.settings.read();
-			const openSettings = () => host.settingsTab.open(SECTION);
-			const openAiSettings = () => host.settingsTab.open(AI_ENGINE_SECTION_ID);
-			/** ASR engines come from the shared registry; credentials stay in its section. */
-			const asrEngines = () =>
-				deps.ai
-					.getSnapshot()
-					.settings.engines.filter((engine) => engine.kind === "asr")
-					.map((engine) => ({ id: engine.id, name: engine.name }));
-			let unsubscribeAiSettings: (() => void) | null = null;
-			const stopAiSubscription = () => {
-				unsubscribeAiSettings?.();
-				unsubscribeAiSettings = null;
-			};
-			lifetime.defer(stopAiSubscription);
+			const openSettings = () => host.settingsTab.open(AUDIO_PRACTICE_SECTION_ID);
 
 			const transcriptionEngine = new MediaTranscriptionEngine({
 				readRegistry: () => deps.store.getSettings().ai,
@@ -146,85 +132,24 @@ export function createAudioPracticeFeature(deps: {
 				}),
 			);
 			host.catalog({
-				id: SECTION,
+				id: AUDIO_PRACTICE_SECTION_ID,
 				title: (language) => audioPracticeStrings(language).title,
 				icon: Headphones,
 				order: 30,
 				openCommandId: "open-audio-practice",
 				shortcutKey: "audioPractice",
-				settingsSectionId: SECTION,
+				settingsSectionId: AUDIO_PRACTICE_SECTION_ID,
 				available: () => readSettings().audioPractice.enabled,
 				open: () => {
 					void host.activateView(AUDIO_PRACTICE_VIEW, { mainTab: true });
 				},
 			});
-			host.settingsSection({
-				id: SECTION,
-				category: "learning",
-				order: 5,
-				label: (language) => audioPracticeStrings(language).title,
-				presentation: (language) => {
-					const settings = readSettings().audioPractice;
-					const engines = asrEngines();
-					const copy = audioSettingsCopy(language);
-					const updateSettings = async (
-						patch: Partial<AudioPracticeSettings>,
-					): Promise<void> => {
-						await host.settings.update({
-							audioPractice: {
-								...readSettings().audioPractice,
-								...patch,
-							},
-						});
-					};
-					// Listening practice only selects an ASR engine; credentials, models,
-					// and Base URLs stay in the shared AI engine section (ADR-0016).
-					return defineSettings("audio-practice", (page) => {
-						page.group("general", copy.title, (group) => {
-							group.toggle(
-								"enabled",
-								{ name: copy.enabled },
-								{
-									value: settings.enabled,
-									onChange: (enabled) => updateSettings({ enabled }),
-								},
-							);
-							group.select(
-								"engine",
-								{ name: copy.engineLabel, description: copy.engineHint },
-								{
-									value: settings.transcriptionEngineId,
-									options: [
-										{ value: "", label: copy.defaultEngine },
-										...engines.map((engine) => ({
-											value: engine.id,
-											label: engine.name,
-										})),
-									],
-									missingValueLabel: `${copy.missingEngine}: ${settings.transcriptionEngineId}`,
-									onChange: (transcriptionEngineId) =>
-										updateSettings({ transcriptionEngineId }),
-								},
-							);
-							group.button(
-								"open-ai-settings",
-								{ name: copy.manageHeading, description: copy.manageHint },
-								{
-									label: copy.openAiSettings,
-									onPress: () => openAiSettings(),
-								},
-							);
-						});
-					});
-				},
-				activate: () => {
-					if (unsubscribeAiSettings) return;
-					unsubscribeAiSettings = deps.ai.subscribe(() =>
-						host.settingsTab.refresh(SECTION),
-					);
-				},
-				hide: stopAiSubscription,
+			const settingsSection = createAudioPracticeSettingsSection({
+				host,
+				ai: deps.ai,
 			});
+			lifetime.defer(() => settingsSection.hide?.());
+			host.settingsSection(settingsSection);
 			return () => {
 				if (!readSettings().audioPractice.enabled) {
 					runtime.pause();

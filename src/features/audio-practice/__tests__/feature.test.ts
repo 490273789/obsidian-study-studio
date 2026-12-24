@@ -188,8 +188,15 @@ describe("audio practice feature", () => {
 		if (engine?.kind !== "select") throw new Error("Expected an engine select");
 		await presentation.invoke({ action: engine.action, value: "asr-gateway" });
 
-		expect(fake.updateSettings).toHaveBeenCalledWith({
+		expect(fake.updateSettings).toHaveBeenCalledOnce();
+		const updater = fake.updateSettings.mock.calls[0]![0];
+		expect(typeof updater).toBe("function");
+		expect(updater(fake.host.settings.read())).toEqual({
 			audioPractice: { enabled: true, transcriptionEngineId: "asr-gateway" },
+		});
+		expect(fake.host.settings.read().audioPractice).toEqual({
+			enabled: true,
+			transcriptionEngineId: "asr-gateway",
 		});
 
 		feature.stop();

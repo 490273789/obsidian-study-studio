@@ -96,7 +96,7 @@ async function commitSelectionSettings(
 	host: SelectionHelperWorkbenchHost,
 	patch: Partial<SelectionHelperSettings>,
 ): Promise<void> {
-	await host.settings.update({
-		selectionPopup: { ...host.settings.read().selectionPopup, ...patch },
-	});
+	await host.settings.update((current) => ({
+		selectionPopup: { ...current.selectionPopup, ...patch },
+	}));
 }
