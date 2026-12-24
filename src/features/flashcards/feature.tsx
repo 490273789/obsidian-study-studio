@@ -339,6 +339,15 @@ export function createFlashcardFeature(deps: FlashcardFeatureDeps) {
 				sessions: sessionLifecycleWiring.continuitySessions,
 				createIdentity: createCardIdentity,
 			});
+			if (deps.plugin) {
+				lifetime.defer(
+					deps.store.registerBackupGuard(
+						() =>
+							sessionLifecycleWiring.lifecycle.getSnapshot().kind !== "active" &&
+							!cardIdentityContinuity.inspect().journal,
+					),
+				);
+			}
 			const pronunciationRuntime = lifetime.own(
 				createPronunciationRuntime(host.settings.read().pronunciation, {
 					persistSettings: async (pronunciation) => {

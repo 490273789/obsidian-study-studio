@@ -316,3 +316,22 @@ describe("persisted learning codec", () => {
 		});
 	});
 });
+
+it("round-trips writer receipts and bounds malformed or excessive sync metadata", () => {
+	const document = learningDocument();
+	document.journalSeq = 12;
+	document.journalWriters = [
+		["phone", 11],
+		["desktop", 12],
+	];
+	const encoded = encodePersistedLearning(document);
+	expect(decodePersistedLearning(encoded).journalWriters).toEqual(document.journalWriters);
+	expect(
+		decodePersistedLearning({ ...encoded, journalWriters: [null, ["x", -1], ["y", 0.5]] })
+			.journalWriters,
+	).toBeUndefined();
+	const many = Array.from({ length: 80 }, (_, i) => ["writer-" + i, i + 1]);
+	expect(decodePersistedLearning({ ...encoded, journalWriters: many }).journalWriters).toEqual(
+		many.slice(-32),
+	);
+});

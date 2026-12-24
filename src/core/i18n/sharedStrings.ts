@@ -49,6 +49,31 @@ export const sharedTranslations = {
 		"main.commandMigrateCardIdentities": "迁移旧题库卡片身份",
 		"main.commandRepairCardIdentities": "修复卡片身份冲突",
 		"main.viewTitle": "闪卡学习",
+		"backup.title": "数据备份与恢复",
+		"backup.manage": "管理备份",
+		"backup.scope":
+			"原样备份 data.json 中的设置和学习记录。副本未加密，不含 Markdown 笔记、媒体文件及未合并的评分日志。",
+		"backup.create": "创建本地备份",
+		"backup.retention":
+			"插件目录 backups/ 中保留最近 7 份每日备份。手动备份和恢复前副本会一直保留。",
+		"backup.now": "立即备份",
+		"backup.created": "本地备份已保存并校验。",
+		"backup.empty": "暂无可用备份。",
+		"backup.recovery":
+			"当前数据无法读取。请选择备份恢复，或关闭窗口检查原件。如有未合并的评分日志，恢复前会单独留存，重新启用时将尝试合并。",
+		"backup.daily": "每日备份",
+		"backup.manual": "手动备份",
+		"backup.before": "恢复前副本",
+		"backup.preview": "预览恢复",
+		"backup.confirm":
+			"确认用此备份替换当前设置及学习记录？备份之后的学习进度将被替换，变更可能同步到其他设备。恢复前会另存当前文件。不会修改 Markdown 笔记。",
+		"backup.restore": "确认恢复",
+		"backup.restored": "已恢复设置和学习记录。可从恢复前副本回退。",
+		"backup.restart": "已恢复，请重新启用 Study Studio。",
+		"backup.conflict": "当前数据或备份已变更。请重新预览。",
+		"backup.busy": "学习或数据处理尚未结束，请结束学习并等待保存完成后重试。",
+		"backup.failed": "操作失败。请检查备份文件、存储空间及读写权限。",
+		"backup.autoFailed": "Study Studio 自动备份失败，请检查插件目录的存储空间和权限。",
 		"notice.dataLoadFailed":
 			"Study Studio 无法读取 data.json，已停止启动。请检查文件或恢复备份后重新启用插件。",
 		"notice.dataSyncFailed":
@@ -153,6 +178,33 @@ export const sharedTranslations = {
 		"main.commandMigrateCardIdentities": "Migrate legacy card identities",
 		"main.commandRepairCardIdentities": "Repair card identity conflicts",
 		"main.viewTitle": "Flashcard Study",
+		"backup.title": "Backup and recovery",
+		"backup.manage": "Manage backups",
+		"backup.scope":
+			"Saves an unencrypted copy of data.json with settings and progress. Excludes Markdown notes, media and pending journal entries.",
+		"backup.create": "Create a local backup",
+		"backup.retention":
+			"The plugin’s backups/ folder keeps the latest 7 daily copies and all manual and pre-restore copies.",
+		"backup.now": "Back up now",
+		"backup.created": "Local backup saved and verified.",
+		"backup.empty": "No backups available.",
+		"backup.recovery":
+			"Data could not be loaded. Choose a backup or close to inspect the original. Any pending answer log will be copied separately and retried on restart.",
+		"backup.daily": "Daily",
+		"backup.manual": "Manual",
+		"backup.before": "Before restore",
+		"backup.preview": "Preview",
+		"backup.confirm":
+			"Replace current settings and progress with this backup? Later progress will be replaced, and changes may sync to other devices. The current file will be saved separately. Markdown notes stay unchanged.",
+		"backup.restore": "Restore backup",
+		"backup.restored": "Settings and progress restored. Use the pre-restore copy to undo.",
+		"backup.restart": "Data restored. Re-enable Study Studio.",
+		"backup.conflict": "Data or backup changed. Preview it again.",
+		"backup.busy": "Finish the session and wait for pending changes to save before retrying.",
+		"backup.failed":
+			"Operation failed. Check the backup, available space and file permissions.",
+		"backup.autoFailed":
+			"Study Studio automatic backup failed. Check storage space and plugin folder permissions.",
 		"notice.dataLoadFailed":
 			"Study Studio could not read data.json and stopped loading. Check the file or restore a backup, then re-enable the plugin.",
 		"notice.dataSyncFailed":

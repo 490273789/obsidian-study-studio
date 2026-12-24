@@ -41,6 +41,7 @@ vi.mock("../../../features", () => ({
 	createWorkbenchModules: () => [
 		{ id: "dictionary", render: captureDictionaryHost, stop: () => undefined },
 	],
+	configureBackups: () => undefined,
 	createAiEngineTesters: () => ({}),
 }));
 
@@ -369,4 +370,19 @@ it("restores all appearance choices after a restart and applies external changes
 		themeMode: "light",
 		frostedGlass: false,
 	});
+});
+
+it("adopts a Sync event that arrived during the very first settings read", async () => {
+	const app = { workspace: { getLeavesOfType: () => [] }, vault: { getMarkdownFiles: () => [] } };
+	const plugin = new FlashcardPlugin(app as never, {} as never);
+	const loadData = vi
+		.fn()
+		.mockResolvedValueOnce({ settings: { language: "zh" } })
+		.mockResolvedValue({ settings: { language: "en" } });
+	Object.assign(plugin, { app, loadData, saveData: vi.fn() });
+	const loading = plugin.onload();
+	await plugin.onExternalSettingsChange();
+	await loading;
+	expect(plugin.settings.language).toBe("en");
+	plugin.onunload();
 });

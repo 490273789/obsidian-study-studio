@@ -9,6 +9,7 @@ interface GeneralSettingsSectionOptions {
 	readLanguage(): Language;
 	updateLanguage(language: Language): Promise<void>;
 	refresh(): void;
+	openBackups?(): void;
 }
 
 /** Global preferences belong to the host rather than an individual learning tool. */
@@ -61,6 +62,15 @@ export function createGeneralSettingsSection(
 						group.row("save-error", { name: t("settings.saveFailed"), tone: "danger" });
 					}
 				});
+				const open = options.openBackups;
+				if (open)
+					page.group("backups", t("backup.title"), (group) => {
+						group.button(
+							"manage",
+							{ name: t("backup.title"), description: t("backup.scope") },
+							{ label: t("backup.manage"), onPress: open },
+						);
+					});
 			});
 		},
 	};

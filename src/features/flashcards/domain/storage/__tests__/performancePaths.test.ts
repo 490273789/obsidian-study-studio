@@ -23,6 +23,7 @@ const SAMPLES = 20;
 const WARMUP = 3;
 
 interface FixtureOptions {
+	large?: boolean;
 	sessionJournal?: SessionJournalStore;
 	journalTimer?: SessionJournalTimer;
 }
@@ -32,7 +33,9 @@ async function fixture(options: FixtureOptions = {}) {
 		options.sessionJournal instanceof MemorySessionJournal ? options.sessionJournal : null;
 	const journalTimer = options.journalTimer ? null : createManualJournalTimer();
 	const timer = options.journalTimer ?? journalTimer!.timer;
-	const paths = ["notes/words-a.md", "notes/words-b.md"];
+	const paths = options.large
+		? Array.from({ length: 100 }, (_, i) => "notes/deck-" + i + ".md")
+		: ["notes/words-a.md", "notes/words-b.md"];
 	const settings = {
 		...structuredClone(DEFAULT_SETTINGS),
 		dailyReviewCards: 1000,
@@ -69,14 +72,17 @@ async function fixture(options: FixtureOptions = {}) {
 			tag: settings.flashcardTags[0]!,
 			studyCount: 0,
 			lastStudied: null,
-			cards: Array.from({ length: deckIndex === 0 ? 1207 : 1206 }, (_, index) => ({
-				id: `550e8400-e29b-41d4-a716-${String(deckIndex * 1207 + index).padStart(12, "0")}`,
-				front: "word",
-				back: "释义",
-				sourceFile: path,
-				indexInFile: index,
-				fsrsCard: { ...createEmptyCard(new Date(NOW)), state: State.Review, reps: 1 },
-			})),
+			cards: Array.from(
+				{ length: options.large ? 1000 : deckIndex === 0 ? 1207 : 1206 },
+				(_, index) => ({
+					id: `550e8400-e29b-41d4-a716-${String(deckIndex * 1207 + index).padStart(12, "0")}`,
+					front: "word",
+					back: "释义",
+					sourceFile: path,
+					indexInFile: index,
+					fsrsCard: { ...createEmptyCard(new Date(NOW)), state: State.Review, reps: 1 },
+				}),
+			),
 		};
 		state.decks.set(path, deck);
 		return {
@@ -196,39 +202,61 @@ describe("synthetic performance paths (2413 cards / two decks / JSON backend)", 
 			f.repo.dispose();
 		}
 	});
-
-	it("answers through the session journal without rewriting data.json", async () => {
-		const f = await fixture({ sessionJournal: new MemorySessionJournal() });
-		try {
-			expect(
-				(
-					await f.lifecycle.start({
-						mode: "study",
-						deckId: f.path,
-						studyOrder: "sequential",
-						direction: "normal",
-					})
-				).kind,
-			).toBe("applied");
-			const journal = f.journal!;
-			const answerStart = f.writes();
-			for (let index = 0; index < 5; index++) {
-				const active = f.lifecycle.getSnapshot();
-				if (active.kind !== "active" || active.mode !== "study")
-					throw new Error("Expected study session");
-				expect(
-					(await f.lifecycle.act(active.reference, { kind: "answer", rating: 5 })).kind,
-				).toBe("applied");
-			}
-			expect(f.writes()).toBe(answerStart);
-			expect(journal.entries()).toHaveLength(5);
-
-			f.journalTimer.runAll();
-			await vi.waitFor(() => expect(f.writes()).toBe(answerStart + 1));
-			expect(journal.entries()).toHaveLength(0);
-		} finally {
-			f.home.dispose();
-			f.repo.dispose();
-		}
-	});
 });
+
+const large = process.env.STUDY_STUDIO_LARGE_VAULT === "1";
+it("answers through the session journal without rewriting data.json", async () => {
+	const start = performance.now();
+	const f = await fixture({ large, sessionJournal: new MemorySessionJournal() });
+	try {
+		const loaded = performance.now();
+		const initialWrites = f.writes();
+		expect((await f.home.act({ kind: "refresh" })).kind).toBe("applied");
+		expect(f.home.getSnapshot().totals.totalCards).toBe(large ? 100000 : 2413);
+		expect(f.writes()).toBe(initialWrites);
+		const refreshed = performance.now();
+		expect(
+			(
+				await f.lifecycle.start({
+					mode: "study",
+					deckId: f.path,
+					studyOrder: "sequential",
+					direction: "normal",
+				})
+			).kind,
+		).toBe("applied");
+		const journal = f.journal!;
+		const answering = performance.now();
+		const answerStart = f.writes();
+		for (let index = 0; index < 5; index++) {
+			const active = f.lifecycle.getSnapshot();
+			if (active.kind !== "active" || active.mode !== "study")
+				throw new Error("Expected study session");
+			expect(
+				(await f.lifecycle.act(active.reference, { kind: "answer", rating: 5 })).kind,
+			).toBe("applied");
+		}
+		expect(f.writes()).toBe(answerStart);
+		expect(journal.entries()).toHaveLength(5);
+
+		const flushing = performance.now();
+		f.journalTimer.runAll();
+		await vi.waitFor(() => expect(f.writes()).toBe(answerStart + 1), { timeout: 10000 });
+		if (large)
+			process.stdout.write(
+				JSON.stringify({
+					cards: 100000,
+					decks: 100,
+					setupMs: Math.round(loaded - start),
+					refreshMs: Math.round(refreshed - loaded),
+					fiveAnswersMs: Math.round(flushing - answering),
+					flushWaitMs: Math.round(performance.now() - flushing),
+					writes: f.writes() - answerStart,
+				}) + "\n",
+			);
+		expect(journal.entries()).toHaveLength(0);
+	} finally {
+		f.home.dispose();
+		f.repo.dispose();
+	}
+}, 60000);

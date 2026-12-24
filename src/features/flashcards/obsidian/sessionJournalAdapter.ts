@@ -33,13 +33,9 @@ class ObsidianSessionJournalStore implements SessionJournalStore {
 	}
 
 	async load(): Promise<SessionJournalEntry[]> {
-		try {
-			if (!(await this.adapter.exists(this.path))) return [];
-			return parseSessionJournal(await this.adapter.read(this.path));
-		} catch {
-			// A damaged journal must never prevent startup; data.json stays authoritative.
-			return [];
-		}
+		// Only absence means empty. The repository retries I/O failures without truncating.
+		if (!(await this.adapter.exists(this.path))) return [];
+		return parseSessionJournal(await this.adapter.read(this.path));
 	}
 
 	async append(entries: readonly SessionJournalEntry[]): Promise<void> {

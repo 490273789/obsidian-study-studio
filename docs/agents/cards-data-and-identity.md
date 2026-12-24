@@ -6,6 +6,8 @@ Read this guide before changing Markdown card syntax, parsing, indexing, card so
 
 - Markdown notes are authoritative for card content.
 - `data.json` (serialized atomically by `WorkbenchStore`) stores settings, FSRS state keyed by stable card identity, study history, spelling progress, deck statistics, and continuity state. It must never store card front/back/explanation text, parsed tags, or a derived deck index.
+- `WorkbenchBackups` manages whole-file copies in the plugin’s `backups/` directory. Route snapshots and restores through the store queue. Preserve exact prior content, check for active sessions and pending journals, and recheck both files before restore. A restore publishes an external revision.
+- New session journal entries carry a random writer ID per repository lifetime. Use the 32 most recent writer receipts for deduplication. Only legacy entries without a writer use the global `journalSeq`. An I/O failure must leave the journal available for retry.
 - `cache/deck-index.json` is local-only (not Sync-tracked) and stores parsed card text, tags, source locations, and snapshots; it must always be rebuildable from Markdown sources.
 - Persistence composition lives behind `createFlashcardPersistence` (see [Architecture](architecture.md#boundary-invariants)): never add independent plugin-data writes, drop legacy `flashcardTag` → `flashcardTags` normalization, or reset FSRS state when reparsing/rebuilding the deck index.
 
@@ -28,6 +30,7 @@ Read this guide before changing Markdown card syntax, parsing, indexing, card so
 - Deletions remove the block plus one adjacent blank separator (following for the first block, preceding otherwise); additions insert after the last `;;` before trailing prose. Malformed targets fail atomically with `DeckSourceEditException` while preserving untouched invalid regions and trailing unterminated text.
 - Route plugin-initiated card edits through `CardIdentityContinuity.prepareEdit()` and `CardIdentityContinuity.change()` rather than mutating Markdown and patching persisted state separately.
 - `src/features/flashcards/domain/identity/sourceEditGuard.ts` owns the single editability check shared by cross-feature `sourceEdits.prepare` and `prepareEdit` (pending identity journal blocks both; `prepareEdit` checks fresh source).
+- The Obsidian edit guard always reads the target and enumerates all other Markdown files, including untagged ones. Reuse only marker IDs from event-tracked files with matching path, mtime and size. Abort a check invalidated mid-scan.
 - `src/features/flashcards/domain/identity/sourceEditTransaction.ts` owns the single write transaction: fresh-content `replaceIfUnchanged` followed by synchronization with the edited path marked authoritative (recovering any pending journal first).
 - `cardIdentityContinuity.ts` owns synchronization, explicit legacy migration, duplicate repair, ambiguous successor resolution, resumable journals, and session reconciliation. Never guess successors from content similarity or position; affected sources keep their last-known-good deck state until explicit repair finishes.
 

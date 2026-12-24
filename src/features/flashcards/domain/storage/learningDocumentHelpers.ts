@@ -46,6 +46,7 @@ export function equalLearningDocument(
 	if (left === right) return true;
 	if (!left || !right) return false;
 	if (left.journalSeq !== right.journalSeq) return false;
+	if (!equalLearningValue(left.journalWriters, right.journalWriters)) return false;
 	if (!equalLearningValue(left.continuity, right.continuity)) return false;
 	if (!equalLearningValue(left.challengeProgress, right.challengeProgress)) return false;
 	if (!equalLearningValue(left.decks, right.decks)) return false;

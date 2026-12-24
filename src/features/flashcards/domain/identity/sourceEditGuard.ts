@@ -132,8 +132,14 @@ export async function guardSourceForEdit(input: {
 		// Only the target's existing identities need a global uniqueness check.
 		// Never filter other sources by tags: duplicates can live outside configured decks.
 		if (cards.length > 0) {
-			const documents = listed ?? (await sourceStore.list());
-			if (!hasUniqueIdentities(target, cards, documents)) {
+			const ids = new Set(cards.map((card) => card.id));
+			if (!hasUniqueMarkers(target, ids))
+				return { kind: "blocked", reason: "source-needs-repair" };
+			const result = sourceStore.checkOtherIdentities
+				? await sourceStore.checkOtherIdentities(input.path, ids)
+				: checkDocuments(input.path, ids, listed ?? (await sourceStore.list()));
+			if (result === "changed") return { kind: "source-changing" };
+			if (result === "duplicate") {
 				return { kind: "blocked", reason: "source-needs-repair" };
 			}
 		}
@@ -146,12 +152,7 @@ export async function guardSourceForEdit(input: {
 	}
 }
 
-function hasUniqueIdentities(
-	target: ContinuitySourceDocument,
-	cards: readonly FlashCard[],
-	documents: readonly ContinuitySourceDocument[],
-): boolean {
-	const ids = new Set(cards.map((card) => card.id));
+function hasUniqueMarkers(target: ContinuitySourceDocument, ids: ReadonlySet<string>): boolean {
 	const seen = new Set<string>();
 	for (const line of target.content.split(/\r?\n/)) {
 		const id = extractCardIdentityMarker(line);
@@ -159,13 +160,20 @@ function hasUniqueIdentities(
 		if (seen.has(id)) return false;
 		seen.add(id);
 	}
-	if (seen.size !== ids.size) return false;
+	return seen.size === ids.size;
+}
+
+function checkDocuments(
+	path: string,
+	ids: ReadonlySet<string>,
+	documents: readonly ContinuitySourceDocument[],
+): "duplicate" | "clear" {
 	for (const document of documents) {
-		if (document.path === target.path) continue;
+		if (document.path === path) continue;
 		for (const line of document.content.split(/\r?\n/)) {
 			const id = extractCardIdentityMarker(line);
-			if (id && ids.has(id)) return false;
+			if (id && ids.has(id)) return "duplicate";
 		}
 	}
-	return true;
+	return "clear";
 }

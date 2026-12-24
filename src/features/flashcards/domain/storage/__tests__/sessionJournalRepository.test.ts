@@ -297,6 +297,55 @@ describe("session journal integration", () => {
 		expect(learning.cards.c0?.fsrsCard.reps).toBe(1);
 	});
 
+	it("preserves pending answers when another device synced the same journal sequence", async () => {
+		const local = await fixture();
+		const remote = await fixture({ threshold: 1 });
+		await answer(local.repo, "c0", 9);
+		await answer(remote.repo, "c1", 10);
+		const synced = await readLearning(remote.authority);
+		expect(synced.journalSeq).toBe(1);
+		local.authority.replaceExternal(DEFAULT_SETTINGS, synced);
+
+		await vi.waitFor(() => expect(local.journal.entries()).toHaveLength(0));
+		const merged = await readLearning(local.authority);
+		expect(merged.cards.c0?.fsrsCard.reps).toBe(9);
+		expect(merged.cards.c1?.fsrsCard.reps).toBe(10);
+	});
+
+	it("replays offline spelling after a cold restart against a newer Sync file only once", async () => {
+		const phone = await fixture();
+		const desktop = await fixture({ threshold: 2 });
+		await spelling(phone.repo, "c0", true, 300);
+		await spelling(desktop.repo, "c1", true, 100);
+		await spelling(desktop.repo, "c1", false, 200);
+		// The phone process was killed before merging. Sync updated data.json while it was closed.
+		const synced = new MemoryFlashcardAuthority(
+			DEFAULT_SETTINGS,
+			await readLearning(desktop.authority),
+		);
+		phone.journal.failNextClear = true;
+		await openRepository(synced, phone.journal).repo.load();
+		expect(phone.journal.entries()).toHaveLength(1);
+		await openRepository(synced, phone.journal).repo.load();
+		const merged = await readLearning(synced);
+		expect(merged.spellingProgress.c0?.attempts).toBe(1);
+		expect(merged.spellingProgress.c1?.attempts).toBe(2);
+		expect(merged.journalSeq).toBe(2);
+		expect(phone.journal.entries()).toHaveLength(0);
+	});
+
+	it("still recognizes an already merged pre-upgrade journal without writer ids", async () => {
+		const local = await fixture();
+		await spelling(local.repo, "c0", true, 100);
+		const [entry] = local.journal.entries();
+		const legacy = JSON.stringify({ ...entry, writer: undefined });
+		local.journal.content = legacy;
+		await openRepository(local.authority, local.journal).repo.load();
+		local.journal.content = legacy;
+		await openRepository(local.authority, local.journal).repo.load();
+		expect((await readLearning(local.authority)).spellingProgress.c0?.attempts).toBe(1);
+	});
+
 	it("merges pending answers before adopting an external Sync document", async () => {
 		const f = await fixture();
 		await answer(f.repo, "c0", 1);

@@ -13,7 +13,7 @@ import {
 	type LearningStateDocument,
 	type SerializedFSRSCard,
 } from "../../domain/storage/persistenceTypes";
-import { WorkbenchFlashcardAuthority } from "../workbenchFlashcardAuthority";
+import { checkFlashcardBackup, WorkbenchFlashcardAuthority } from "../workbenchFlashcardAuthority";
 
 function createBackend(data: unknown): StorageBackend & { data: unknown } {
 	return {
@@ -425,4 +425,18 @@ describe("WorkbenchFlashcardAuthority", () => {
 		expect(write).not.toHaveBeenCalled();
 		authority.dispose();
 	});
+});
+
+it("rejects snapshots that would silently discard card or study data on decode", () => {
+	const learning = encodePersistedLearning(emptyLearning());
+	expect(() => checkFlashcardBackup({ learning })).not.toThrow();
+	for (const invalid of [
+		{ cardsFormat: 999 },
+		{ cards: { bad: [1] } },
+		{ studyHistory: {} },
+		{ spellingProgress: [] },
+		{ continuity: { journal: {} } },
+	]) {
+		expect(() => checkFlashcardBackup({ learning: { ...learning, ...invalid } })).toThrow();
+	}
 });

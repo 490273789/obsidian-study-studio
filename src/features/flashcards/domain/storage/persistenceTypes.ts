@@ -61,6 +61,8 @@ export interface LearningStateDocument {
 	 * Missing means 0 (no journal has ever been merged for this state).
 	 */
 	journalSeq?: number;
+	/** Recent writer-specific receipts, oldest first. */
+	journalWriters?: [string, number][];
 }
 
 export interface LegacyFlashcardDocument {

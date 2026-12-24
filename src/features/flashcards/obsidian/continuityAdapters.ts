@@ -1,5 +1,5 @@
 import { TFile, type App, type TAbstractFile } from "obsidian";
-import type { DiscoverySyntax } from "../domain/cards/cardFormat";
+import { extractCardIdentityMarker, type DiscoverySyntax } from "../domain/cards/cardFormat";
 import type {
 	ContinuitySourceDocument,
 	ContinuitySourceEntry,
@@ -58,29 +58,103 @@ interface DiscoveryCacheEntry {
 	syntax?: DiscoverySyntax;
 }
 
+interface IdentityEntry {
+	path: string;
+	size: number;
+	mtime: number;
+	identities: string[];
+}
+
 class ObsidianContinuitySourceStore implements ContinuitySourceStore {
 	// Keep one lightweight summary per live vault file without retaining removed files.
 	private discoveryCache?: WeakMap<TFile, DiscoveryCacheEntry>;
 	private discoveryCacheTags = "";
+	private identities?: WeakMap<TFile, IdentityEntry>;
+	private generation = 0;
+
+	private invalidate(file: TAbstractFile): void {
+		this.generation++;
+		if (file instanceof TFile) {
+			this.discoveryCache?.delete(file);
+			this.identities?.delete(file);
+		} else {
+			// Folder renames and deletions affect every descendant.
+			if (this.discoveryCache) this.discoveryCache = new WeakMap();
+			if (this.identities) this.identities = new WeakMap();
+		}
+	}
 
 	constructor(private readonly app: App) {}
 
 	trackDiscoveryChanges(): () => void {
 		const vault = this.app.vault;
 		this.discoveryCache = new WeakMap();
-		const invalidate = (file: TAbstractFile) => {
-			if (file instanceof TFile) this.discoveryCache?.delete(file);
-			else this.discoveryCache = new WeakMap(); // Folder events can affect descendant paths.
-		};
+		this.identities = new WeakMap();
+		const invalidate = (file: TAbstractFile) => this.invalidate(file);
 		const refs = [
+			vault.on("create", invalidate),
 			vault.on("modify", invalidate),
 			vault.on("rename", invalidate),
 			vault.on("delete", invalidate),
 		];
 		return () => {
 			for (const ref of refs) vault.offref(ref);
+			this.generation++;
+			this.identities = undefined;
 			this.discoveryCache = undefined;
 		};
+	}
+
+	/**
+	 * Only cache marker IDs, never the target text or a decision about an edit.
+	 * Enumerate current files on every check, even when metadata says they lack tags.
+	 * Without vault event tracking or reliable file stats, read the source afresh.
+	 */
+	async checkOtherIdentities(
+		path: string,
+		ids: ReadonlySet<string>,
+	): Promise<"clear" | "duplicate" | "changed"> {
+		const generation = this.generation;
+		const cache = this.identities;
+		const files = this.app.vault.getMarkdownFiles();
+		let cursor = 0;
+		let duplicate = false;
+		const worker = async () => {
+			while (!duplicate && cursor < files.length && generation === this.generation) {
+				const file = files[cursor++]!;
+				const name = file.path;
+				if (name === path) continue;
+				const { mtime, size } = file.stat ?? {};
+				const entry = cache?.get(file);
+				let markers: string[];
+				if (entry && entry.path === name && entry.mtime === mtime && entry.size === size) {
+					markers = entry.identities;
+				} else {
+					const text = await this.app.vault.read(file);
+					if (generation !== this.generation) return;
+					if (
+						file.path !== name ||
+						file.stat?.mtime !== mtime ||
+						file.stat?.size !== size
+					) {
+						this.invalidate(file);
+						return;
+					}
+					markers = [];
+					for (const line of text.split(/\r?\n/)) {
+						const id = extractCardIdentityMarker(line);
+						if (id) markers.push(id);
+					}
+					if (Number.isFinite(mtime) && Number.isFinite(size)) {
+						cache?.set(file, { path: name, mtime, size, identities: markers });
+					}
+				}
+				if (markers.some((id) => ids.has(id))) duplicate = true;
+			}
+		};
+		await Promise.all(Array.from({ length: Math.min(LIST_CONCURRENCY, files.length) }, worker));
+		if (generation !== this.generation) return "changed";
+		return duplicate ? "duplicate" : "clear";
 	}
 
 	private async discover(
@@ -257,7 +331,7 @@ class ObsidianContinuitySourceStore implements ContinuitySourceStore {
 			written = true;
 			return nextContent;
 		});
-		if (written) this.discoveryCache?.delete(file);
+		if (written) this.invalidate(file);
 		return written ? "written" : "stale";
 	}
 
@@ -275,6 +349,7 @@ class ObsidianContinuitySourceStore implements ContinuitySourceStore {
 			suffix += 1;
 		}
 		const file = await this.app.vault.create(candidate, content);
+		this.invalidate(file);
 		return {
 			path: file.path,
 			basename: file.basename,

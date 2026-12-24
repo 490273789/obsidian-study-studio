@@ -97,7 +97,7 @@ describe("Obsidian session journal adapter", () => {
 		await journal.clear();
 	});
 
-	it("tolerates an empty file, a corrupt tail, and unreadable files", async () => {
+	it("distinguishes a corrupt tail from an I/O failure so a retry can recover the journal", async () => {
 		const fake = fakeAdapter();
 		const journal = createSessionJournalStore(fake.adapter, PLUGIN_DIRECTORY)!;
 
@@ -110,8 +110,11 @@ describe("Obsidian session journal adapter", () => {
 		fake.files.set(PATH, "definitely not json");
 		expect(await journal.load()).toEqual([]);
 
+		fake.files.set(PATH, JSON.stringify(cardUpdate(1)));
 		fake.readError = new Error("permission denied");
-		expect(await journal.load()).toEqual([]);
+		await expect(journal.load()).rejects.toThrow("permission denied");
+		fake.readError = null;
+		expect(await journal.load()).toEqual([cardUpdate(1)]);
 	});
 
 	it("skips the disk write for an empty batch", async () => {

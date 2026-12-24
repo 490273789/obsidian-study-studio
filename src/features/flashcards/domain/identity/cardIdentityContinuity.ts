@@ -61,6 +61,11 @@ export interface ContinuitySourceStore {
 		configuredTags?: string[],
 		onReadFailure?: (path: string) => void,
 	): Promise<ContinuitySourceDocument[]>;
+	/** Checks all other Markdown sources, independent of tag discovery. */
+	checkOtherIdentities?(
+		path: string,
+		ids: ReadonlySet<string>,
+	): Promise<"clear" | "duplicate" | "changed">;
 	/** A normal sync can use syntax summaries in place of discovery-only text. */
 	listForSynchronization?(
 		configuredTags: string[],

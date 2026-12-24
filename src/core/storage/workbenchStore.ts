@@ -1,3 +1,5 @@
+import { isValidDocument } from "./workbenchDocument";
+import { BackupBusyError, type RestorePreview, type WorkbenchBackups } from "./workbenchBackups";
 import type { Plugin } from "obsidian";
 import { isRecord } from "../shared/isRecord";
 import type { FlashcardSettings } from "../shared/types";
@@ -63,25 +65,6 @@ export class WorkbenchStoreConflictError extends Error {
 	}
 }
 
-function isValidDocument(data: unknown): data is Record<string, unknown> {
-	if (!isRecord(data)) return false;
-	if (data.schemaVersion === 2) return isRecord(data.settings);
-	if (data.schemaVersion !== undefined && data.schemaVersion !== 1) return false;
-	if ("settings" in data) return isRecord(data.settings);
-
-	// Only legacy shapes that the settings or deck reader actually restores.
-	if ("flashcardTag" in data && typeof data.flashcardTag !== "string") return false;
-	if (
-		"flashcardTags" in data &&
-		(!Array.isArray(data.flashcardTags) ||
-			!data.flashcardTags.every((tag) => typeof tag === "string"))
-	)
-		return false;
-	if ("decks" in data && !isRecord(data.decks)) return false;
-	if ("studyHistory" in data && !Array.isArray(data.studyHistory)) return false;
-	return "flashcardTag" in data || "flashcardTags" in data || "decks" in data;
-}
-
 /**
  * WorkbenchStore - the single atomic persistence authority for the entire plugin.
  *
@@ -98,6 +81,7 @@ export class WorkbenchStore {
 	private openBatch: MutationBatch | null = null;
 	private revision = 0;
 	private readonly revisionListeners = new Set<(change: WorkbenchStoreChange) => void>();
+	private readonly backupGuards = new Set<() => boolean | Promise<boolean>>();
 	private loaded = false;
 	private writesBlocked = false;
 
@@ -205,6 +189,43 @@ export class WorkbenchStore {
 		});
 	}
 
+	/** Feature-local journals and active sessions must settle before a snapshot can be restored. */
+	registerBackupGuard(ready: () => boolean | Promise<boolean>): () => void {
+		this.backupGuards.add(ready);
+		return () => this.backupGuards.delete(ready);
+	}
+
+	private async checkBackupReady(): Promise<void> {
+		for (const ready of this.backupGuards) {
+			if (!(await ready())) throw new BackupBusyError();
+		}
+	}
+
+	restoreBackup(archive: WorkbenchBackups, preview: RestorePreview): Promise<void> {
+		return this.enqueueWrite(async () => {
+			await this.checkBackupReady();
+			const document = await archive.restore(
+				preview,
+				prepareDocument,
+				() => this.checkBackupReady(),
+				!this.loaded && this.writesBlocked,
+			);
+			this.document = document;
+			this.settings = document.settings;
+			this.loaded = true;
+			this.writesBlocked = false;
+			this.publishRevision({ kind: "external" });
+		});
+	}
+
+	createBackup(archive: WorkbenchBackups, kind: "daily" | "manual"): Promise<void> {
+		return this.enqueueWrite(async () => {
+			this.assertWritable(undefined);
+			await this.checkBackupReady();
+			await archive.create(kind);
+		});
+	}
+
 	/**
 	 * Reloads the Sync-tracked data.json document after Obsidian reports an external change.
 	 */
@@ -247,11 +268,8 @@ export class WorkbenchStore {
 	}
 
 	private restoreDocument(document: Record<string, unknown>): void {
-		const legacySettings = "flashcardTags" in document || "flashcardTag" in document;
-		this.settings = normalizeSettingsDocument(
-			isRecord(document.settings) ? document.settings : legacySettings ? document : {},
-		);
-		this.document = { ...document, schemaVersion: 2, settings: this.settings };
+		this.document = prepareDocument(document);
+		this.settings = this.document.settings;
 	}
 
 	/**
@@ -341,4 +359,12 @@ export class WorkbenchStore {
 			}
 		}
 	}
+}
+
+function prepareDocument(document: Record<string, unknown>): StoredWorkbenchDocument {
+	const legacySettings = "flashcardTags" in document || "flashcardTag" in document;
+	const settings = normalizeSettingsDocument(
+		isRecord(document.settings) ? document.settings : legacySettings ? document : {},
+	);
+	return { ...document, schemaVersion: 2, settings };
 }

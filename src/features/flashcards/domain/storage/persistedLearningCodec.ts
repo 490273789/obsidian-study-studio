@@ -1,3 +1,4 @@
+import { MAX_JOURNAL_WRITERS } from "./sessionJournal";
 import { isRecord } from "../../../../core/shared/isRecord";
 import { finiteNumberOrNull as finiteNumber } from "../../../../core/shared/utils";
 import type { State } from "ts-fsrs";
@@ -87,6 +88,20 @@ export function decodePersistedLearning(value: unknown): LearningStateDocument {
 		learning.challengeProgress =
 			source.challengeProgress as LearningStateDocument["challengeProgress"];
 	}
+	if (Array.isArray(source.journalWriters)) {
+		const receipts: [string, number][] = [];
+		for (const item of source.journalWriters.slice(-MAX_JOURNAL_WRITERS)) {
+			if (
+				Array.isArray(item) &&
+				typeof item[0] === "string" &&
+				item[0].length <= 64 &&
+				Number.isSafeInteger(item[1]) &&
+				item[1] > 0
+			)
+				receipts.push([item[0], item[1]]);
+		}
+		if (receipts.length) learning.journalWriters = receipts;
+	}
 	const journalSeq = source.journalSeq;
 	if (typeof journalSeq === "number" && Number.isInteger(journalSeq) && journalSeq > 0) {
 		learning.journalSeq = journalSeq;
@@ -124,6 +139,18 @@ function encodePersistedCard(persistedCard: PersistedCardLearningState): Compact
 	}
 	if (sourceFile !== undefined) tuple.push(sourceFile);
 	return tuple;
+}
+
+/** Check every entry without materializing a second card map during a backup. */
+export function canDecodeAllCards(value: unknown, format: unknown): boolean {
+	if (format !== undefined && format !== PERSISTED_LEARNING_CARDS_FORMAT) return false;
+	if (!isRecord(value)) return false;
+	for (const id in value) {
+		const entry = value[id];
+		if (!(Array.isArray(entry) ? decodeCompactCard(entry) : decodeObjectCard(entry)))
+			return false;
+	}
+	return true;
 }
 
 function decodePersistedCards(

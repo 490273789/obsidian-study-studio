@@ -31,6 +31,12 @@ Run `pnpm run build` at minimum after any code change, then add checks by risk a
 
 Keep focused tests in the affected module's `__tests__/` directory, testing pure logic and public deep-module interfaces (explicit mocks where React/Obsidian runtime is needed).
 
+### Stability regression checks
+
+- Run `STUDY_STUDIO_LARGE_VAULT=1 pnpm run test:watch --run performancePaths identityIndex` for 20,000 synthetic notes with 100,000 markers and a separate 100-deck, 100,000-card learning run. Assert file reads and writes. Use timings for local comparisons only.
+- In a disposable vault, create a manual backup, change the language, preview and cancel, then confirm and undo. Check that Markdown files are identical. With a truncated test data file, verify recovery mode and re-enable after restoring.
+- On mobile, background or terminate after an answer and reopen. With a second device, sync a different card while the first device is offline. Confirm both answers survive once and that a stale restore preview refuses to overwrite newer synced data.
+
 ## Commits and releases
 
 - Follow Conventional Commits (`<type>(<scope>): <subject>`, imperative, no trailing period) enforced with pre-commit checks via `scripts/setup-hooks.mjs` and `scripts/verify-commit-msg.mjs` (check that script for valid types and recommended scopes).

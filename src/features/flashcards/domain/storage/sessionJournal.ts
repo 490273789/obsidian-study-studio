@@ -23,6 +23,8 @@ interface SessionJournalSpellingAttempt {
 interface SessionJournalEntryBase {
 	/** Monotonic, starts at 1, and only advances across journal appends. */
 	readonly seq: number;
+	/** Omitted by legacy clients. Independent writers can issue identical sequences. */
+	readonly writer?: string;
 	/** Wall-clock append time used for ordering diagnostics. */
 	readonly at: number;
 }
@@ -51,13 +53,31 @@ export const realSessionJournalTimer: SessionJournalTimer = {
 /**
  * Local write-ahead log for per-answer durability. Implementations must make
  * `append` durable before resolving: the repository publishes the next card
- * only after it succeeds. `load` never throws, so a damaged journal cannot
- * block startup; it returns the longest parsable prefix.
+ * only after it succeeds. `load` returns the longest parsable prefix on
+ * corruption and rejects I/O errors so the repository can retry safely.
  */
 export interface SessionJournalStore {
 	load(): Promise<SessionJournalEntry[]>;
 	append(entries: readonly SessionJournalEntry[]): Promise<void>;
 	clear(): Promise<void>;
+}
+
+// Bound Sync metadata even after many restarts. A writer is local to a repository lifetime.
+export const MAX_JOURNAL_WRITERS = 32;
+
+export function mergedJournalWriters(
+	previous: [string, number][] | undefined,
+	pending: readonly SessionJournalEntry[],
+): [string, number][] | undefined {
+	if (!pending.length) return previous;
+	const receipts = new Map(previous);
+	for (const { writer, seq } of pending) {
+		if (!writer) continue;
+		const highest = Math.max(seq, receipts.get(writer) ?? 0);
+		receipts.delete(writer);
+		receipts.set(writer, highest);
+	}
+	return receipts.size ? [...receipts].slice(-MAX_JOURNAL_WRITERS) : undefined;
 }
 
 /** One line per entry; the adapter appends these to the JSONL file. */
@@ -77,6 +97,7 @@ export function parseSessionJournalLine(line: string): SessionJournalEntry | nul
 	const seq = positiveInteger(value.seq);
 	const at = finiteNumber(value.at);
 	if (seq === null || at === null) return null;
+	const writer = typeof value.writer === "string" && value.writer ? value.writer : undefined;
 	if (value.kind === "card-update") {
 		const update = value.cardUpdate;
 		if (!isRecord(update) || typeof update.deckId !== "string" || !update.deckId) return null;
@@ -84,6 +105,7 @@ export function parseSessionJournalLine(line: string): SessionJournalEntry | nul
 		if (!isSerializedFSRSCard(update.fsrsCard)) return null;
 		return {
 			seq,
+			...(writer ? { writer } : {}),
 			at,
 			kind: "card-update",
 			cardUpdate: {
@@ -101,6 +123,7 @@ export function parseSessionJournalLine(line: string): SessionJournalEntry | nul
 		if (typeof attempt.correct !== "boolean" || attemptedAt === null) return null;
 		return {
 			seq,
+			...(writer ? { writer } : {}),
 			at,
 			kind: "spelling-attempt",
 			spellingAttempt: {

@@ -1,3 +1,6 @@
+import { WorkbenchBackups } from "../core/storage/workbenchBackups";
+import { checkFlashcardBackup } from "./flashcards/obsidian/workbenchFlashcardAuthority";
+import { SESSION_JOURNAL_FILE_NAME } from "./flashcards/obsidian/sessionJournalAdapter";
 import type { Plugin } from "obsidian";
 import type { AiEngineTesters, AiService, TranslationEngineConfig } from "../core/ai";
 import type { WorkbenchStore } from "../core/storage/workbenchStore";
@@ -125,4 +128,15 @@ export function createWorkbenchModules(deps: WorkbenchModuleDeps): AnyWorkbenchM
 		sentencePractice,
 		selectionHelper,
 	];
+}
+
+/** Also available in recovery mode before the feature runtimes have started. */
+export function configureBackups(plugin: Plugin, directory: string) {
+	return new WorkbenchBackups(
+		plugin.app.vault.adapter,
+		directory,
+		Date.now,
+		checkFlashcardBackup,
+		directory + "/" + SESSION_JOURNAL_FILE_NAME,
+	);
 }

@@ -1,3 +1,5 @@
+import { isRecord } from "../../../core/shared/isRecord";
+import { BackupBusyError } from "../../../core/storage/workbenchBackups";
 import { normalizePath, type DataAdapter } from "obsidian";
 import {
 	WorkbenchStoreConflictError,
@@ -5,6 +7,7 @@ import {
 	type WorkbenchStoreChange,
 } from "../../../core/storage/workbenchStore";
 import {
+	canDecodeAllCards,
 	decodePersistedLearning,
 	encodePersistedLearning,
 	isCompactPersistedLearning,
@@ -244,4 +247,31 @@ function isLegacyFlashcardDocument(
 	value: Record<string, unknown>,
 ): value is Record<string, unknown> & LegacyFlashcardDocument {
 	return Boolean(value.decks) && typeof value.decks === "object";
+}
+
+/** Decoding tolerates damage on startup, but an explicit restore must not silently drop cards. */
+export function checkFlashcardBackup(document: Record<string, unknown>): void {
+	const { learning } = document;
+	if (
+		learning !== undefined &&
+		(!isRecord(learning) || !canDecodeAllCards(learning.cards, learning.cardsFormat))
+	) {
+		throw new Error("Unsupported or incomplete learning data");
+	}
+	const state = isRecord(learning) ? learning : document;
+	const { continuity } = state;
+	if (
+		(state.studyHistory !== undefined && !Array.isArray(state.studyHistory)) ||
+		(state.spellingProgress !== undefined && !isRecord(state.spellingProgress)) ||
+		(state.decks !== undefined && !isRecord(state.decks)) ||
+		(state.dailyLearningActivities !== undefined &&
+			!Array.isArray(state.dailyLearningActivities)) ||
+		(continuity !== undefined &&
+			(!isRecord(continuity) ||
+				!isRecord(continuity.sources) ||
+				!Array.isArray(continuity.issues)))
+	) {
+		throw new Error("Incomplete learning metadata");
+	}
+	if (isRecord(continuity) && continuity.journal) throw new BackupBusyError();
 }

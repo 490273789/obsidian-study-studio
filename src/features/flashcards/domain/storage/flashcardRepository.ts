@@ -39,6 +39,7 @@ import {
 import { CardCodec } from "./cardCodec";
 import {
 	realSessionJournalTimer,
+	mergedJournalWriters,
 	type SessionJournalEntry,
 	type SessionJournalStore,
 	type SessionJournalTimer,
@@ -147,6 +148,8 @@ export class FlashcardRepository
 	private operationTail: Promise<void> = Promise.resolve();
 
 	private watermarkSeq = 0;
+	private journalWriter?: string;
+	private journalWriters?: [string, number][];
 	private lastWrittenSeq = 0;
 	private pendingJournal: SessionJournalEntry[] = [];
 	private journalFileDirty = false;
@@ -815,6 +818,7 @@ export class FlashcardRepository
 	private async restoreLearningState(learning: LearningStateDocument): Promise<void> {
 		this.persistedCardDecks = null;
 		this.resetJournal(normalizeJournalSeq(learning.journalSeq));
+		this.journalWriters = learning.journalWriters;
 		this.deckIndexLoaded = false;
 		this.codec.reset();
 		this.deckIndex.clear();
@@ -947,7 +951,9 @@ export class FlashcardRepository
 			}
 		}
 
+		const journalWriters = mergedJournalWriters(this.journalWriters, this.pendingJournal);
 		return {
+			...(journalWriters ? { journalWriters } : {}),
 			cards,
 			decks: persistedDecks,
 			studyHistory: studyHistory.map((entry) => ({ ...entry })),
@@ -1044,6 +1050,7 @@ export class FlashcardRepository
 				});
 				this.authorityVersion = receipt.version;
 				this.persistedLearning = candidate.learning;
+				this.journalWriters = candidate.learning.journalWriters;
 				candidate.install();
 				this.persistedCardDecks = this.deckIndex.getDecksMap();
 				return;
@@ -1079,6 +1086,7 @@ export class FlashcardRepository
 
 	private resetJournal(watermark: number): void {
 		this.watermarkSeq = watermark;
+		this.journalWriters = undefined;
 		this.lastWrittenSeq = watermark;
 		this.pendingJournal = [];
 		this.journalFileDirty = false;
@@ -1129,24 +1137,30 @@ export class FlashcardRepository
 		const appliedSequences = new Set(this.pendingJournal.map((entry) => entry.seq));
 		const unseen = pending.filter((entry) => !appliedSequences.has(entry.seq));
 		if (unseen.length > 0) this.applyJournalEntriesToMemory(unseen);
+		this.pendingJournal = pending;
 		const highestWritten = entries.reduce(
 			(maximum, entry) => Math.max(maximum, entry.seq),
 			Math.max(this.watermarkSeq, this.lastWrittenSeq),
 		);
 		const mergeWatermark = Math.max(highestWritten, this.watermarkSeq);
-		await this.commitAuthorityCandidate(() => ({
-			learning: this.buildLearningState(
-				this.deckIndex.getDecksMap(),
-				this.studyHistory,
-				this.spellingProgress,
-				this.continuity,
-				this.dailyLearningActivity,
-				this.challengeProgress,
-				this.getCommittedCardStates(),
-				mergeWatermark,
-			),
-			install: () => {},
-		}));
+		await this.commitAuthorityCandidate(() => {
+			// A conflict retry reloads both files. Never acknowledge an unreadable journal.
+			if (this.journalFileDirty && !this.pendingJournal.length)
+				throw new Error("Session journal unavailable during merge");
+			return {
+				learning: this.buildLearningState(
+					this.deckIndex.getDecksMap(),
+					this.studyHistory,
+					this.spellingProgress,
+					this.continuity,
+					this.dailyLearningActivity,
+					this.challengeProgress,
+					this.getCommittedCardStates(),
+					Math.max(mergeWatermark, this.watermarkSeq),
+				),
+				install: () => {},
+			};
+		});
 		await this.adoptJournalFromDocument(mergeWatermark);
 	}
 
@@ -1219,8 +1233,13 @@ export class FlashcardRepository
 	private filterPendingJournalEntries(
 		entries: readonly SessionJournalEntry[],
 	): SessionJournalEntry[] {
+		const receipts = new Map(this.journalWriters);
 		return entries
-			.filter((entry) => entry.seq > this.watermarkSeq)
+			.filter(
+				(entry) =>
+					entry.seq >
+					(entry.writer ? (receipts.get(entry.writer) ?? 0) : this.watermarkSeq),
+			)
 			.sort((left, right) => left.seq - right.seq);
 	}
 
@@ -1273,11 +1292,15 @@ export class FlashcardRepository
 
 	private createJournalEntries(transition: SessionWriteSet): SessionJournalEntry[] {
 		const at = Date.now();
+		const writer = (this.journalWriter ??= crypto
+			.getRandomValues(new Uint32Array(4))
+			.join("-"));
 		let seq = this.lastWrittenSeq;
 		const entries: SessionJournalEntry[] = [];
 		for (const update of transition.cardUpdates) {
 			entries.push({
 				seq: ++seq,
+				writer,
 				at,
 				kind: "card-update",
 				cardUpdate: {
@@ -1290,6 +1313,7 @@ export class FlashcardRepository
 		for (const attempt of transition.spellingAttempts) {
 			entries.push({
 				seq: ++seq,
+				writer,
 				at,
 				kind: "spelling-attempt",
 				spellingAttempt: {

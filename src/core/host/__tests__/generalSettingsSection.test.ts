@@ -69,3 +69,19 @@ describe("general settings", () => {
 		log.mockRestore();
 	});
 });
+
+it("opens the backup manager without changing the settings document", async () => {
+	const openBackups = vi.fn();
+	const section = createGeneralSettingsSection({
+		readLanguage: () => "zh",
+		updateLanguage: vi.fn(),
+		refresh: vi.fn(),
+		openBackups,
+	});
+	const page = section.presentation("zh");
+	const button = page.snapshot.groups.find((group) => group.key === "backups")?.rows[0]
+		?.controls[0];
+	if (button?.kind !== "button") throw new Error("Missing backup action");
+	await page.invoke({ action: button.action, value: undefined });
+	expect(openBackups).toHaveBeenCalledOnce();
+});

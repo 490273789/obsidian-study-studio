@@ -7,7 +7,9 @@ import {
 import { normalizePath, Notice, Plugin } from "obsidian";
 import { createSharedTranslator } from "../i18n/sharedStrings";
 import { createWorkbench, type Workbench } from "./workbench";
-import { createAiEngineTesters, createWorkbenchModules } from "../../features";
+import { BackupBusyError, type WorkbenchBackups } from "../storage/workbenchBackups";
+import { BackupModal } from "./backupModal";
+import { configureBackups, createAiEngineTesters, createWorkbenchModules } from "../../features";
 import { AI_ENGINE_SECTION_ID, createAiEngineSection } from "./aiEngineSection";
 import {
 	FEATURE_OPEN_SHORTCUT_SECTION_ID,
@@ -39,6 +41,9 @@ export default class StudyStudioPlugin extends Plugin {
 	workbench!: Workbench;
 	private appearance?: ReturnType<typeof bindAppearance>;
 	private syncWarning?: Notice;
+	private backupModal?: BackupModal;
+	private disposed = false;
+	private startupSyncPending = false;
 	private settingsWriteQueue: Promise<void> = Promise.resolve();
 
 	async onload() {
@@ -58,11 +63,36 @@ export default class StudyStudioPlugin extends Plugin {
 			},
 			saveData: (data: unknown) => this.saveData(data),
 		});
+		const directory = this.manifest?.dir;
+		const backups = directory ? configureBackups(this, normalizePath(directory)) : undefined;
 		try {
-			this.settings = await this.store.loadSettings();
+			do {
+				this.startupSyncPending = false;
+				this.settings = await this.store.loadSettings();
+			} while (this.startupSyncPending && !this.disposed);
+			if (this.disposed) return;
 		} catch (error) {
-			new Notice(createSharedTranslator(this.settings.language)("notice.dataLoadFailed"), 0);
-			throw error;
+			const t = createSharedTranslator(this.settings.language);
+			new Notice(t("notice.dataLoadFailed"), 0);
+			if (!backups || !(await backups.list().catch(() => [])).length) throw error;
+			// Do not start features against defaults. Keep recovery reachable if the dialog is dismissed.
+			const recover = () => this.openBackupManager(backups, true);
+			this.addCommand({ id: "recover-data", name: t("backup.title"), callback: recover });
+			this.app.workspace.onLayoutReady(recover);
+			return;
+		}
+		if (backups) {
+			const daily = () => {
+				void this.store.createBackup(backups, "daily").catch((error) => {
+					if (!(error instanceof BackupBusyError) && !this.disposed) {
+						new Notice(
+							createSharedTranslator(this.settings.language)("backup.autoFailed"),
+						);
+					}
+				});
+			};
+			daily();
+			this.registerInterval(window.setInterval(daily, 60 * 60 * 1000));
 		}
 		if (typeof document !== "undefined") {
 			this.appearance = bindAppearance(this.app.workspace, document, this.settings);
@@ -91,6 +121,7 @@ export default class StudyStudioPlugin extends Plugin {
 		this.workbench.addSettingsSection(
 			createGeneralSettingsSection({
 				readLanguage: () => this.settings.language,
+				openBackups: backups ? () => this.openBackupManager(backups) : undefined,
 				updateLanguage: (language) => this.commitSettings({ language }),
 				refresh: () => this.workbench.settingsTab.refresh(GENERAL_SETTINGS_SECTION_ID),
 			}),
@@ -125,6 +156,8 @@ export default class StudyStudioPlugin extends Plugin {
 	}
 
 	onunload() {
+		this.disposed = true;
+		this.backupModal?.close();
 		this.syncWarning?.hide();
 		this.appearance?.dispose();
 		this.workbench?.dispose();
@@ -133,7 +166,11 @@ export default class StudyStudioPlugin extends Plugin {
 
 	/** Obsidian Sync changed data.json; reload the authoritative document as one transition. */
 	async onExternalSettingsChange(): Promise<void> {
-		if (!this.store) return;
+		if (this.disposed) return;
+		if (!this.workbench) {
+			this.startupSyncPending = true;
+			return;
+		}
 		await this.enqueueSettingsOperation(async () => {
 			try {
 				await this.store.reloadExternalSettings();
@@ -145,12 +182,33 @@ export default class StudyStudioPlugin extends Plugin {
 				console.error("Failed to reload externally synchronized Study Studio data:", error);
 				return;
 			}
-			this.syncWarning?.hide();
-			this.syncWarning = undefined;
-			const settings = this.store.getSettings();
-			this.aiService?.replaceSettings(settings.ai);
-			this.publishSettings(settings);
+			this.applyReloadedSettings();
 		});
+	}
+
+	private applyReloadedSettings(): void {
+		this.syncWarning?.hide();
+		this.syncWarning = undefined;
+		const settings = this.store.getSettings();
+		this.aiService?.replaceSettings(settings.ai);
+		this.publishSettings(settings);
+	}
+
+	private openBackupManager(backups: WorkbenchBackups, recovery = false): void {
+		if (this.disposed) return;
+		this.backupModal?.close();
+		this.backupModal = new BackupModal(this.app, this.settings.language, {
+			list: () => backups.list(),
+			create: recovery ? undefined : () => this.store.createBackup(backups, "manual"),
+			preview: (name) => backups.preview(name),
+			restore: (preview) =>
+				this.enqueueSettingsOperation(async () => {
+					if (this.disposed) throw new BackupBusyError();
+					await this.store.restoreBackup(backups, preview);
+					if (!recovery) this.applyReloadedSettings();
+				}),
+		});
+		this.backupModal.open();
 	}
 
 	/**
