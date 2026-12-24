@@ -40,10 +40,6 @@ const mocks = vi.hoisted(() => {
 	};
 });
 
-vi.mock("obsidian", () => ({
-	Platform: { isMobile: false },
-	normalizePath: (value: string) => value,
-}));
 vi.mock("../dictionary.worker?worker&inline", () => ({ default: mocks.MockQueryWorker }));
 vi.mock("../compiled-package", async () => ({
 	...(await import("../compiled-package/types")),
@@ -94,6 +90,7 @@ function reader(overrides: Partial<CompiledPackageReader> = {}): CompiledPackage
 
 function source(
 	workerClient: SharedDictionaryQueryWorker = new SharedDictionaryQueryWorker(),
+	options?: { readonly isMobile?: boolean },
 ): CompiledDictionarySource {
 	return new CompiledDictionarySource(
 		metadata,
@@ -101,6 +98,7 @@ function source(
 		"dictionaries/test",
 		{ requestHostPinned: vi.fn() },
 		workerClient,
+		options,
 	);
 }
 
@@ -134,6 +132,41 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("CompiledDictionarySource", () => {
+	it("computes desktop and mobile package cache budgets from injected options without obsidian Platform", async () => {
+		mocks.openCompiledPackage.mockResolvedValue(reader());
+		mocks.prepareDictionarySandboxDocument.mockResolvedValue({ html: "", styles: "" });
+
+		const desktop = source(undefined, { isMobile: false });
+		const desktopLookup = desktop.lookup({ text: "hello" });
+		const desktopQuery = await waitForPost("lookup");
+		worker().emit({
+			id: desktopQuery.id,
+			result: { definitions: [], suggestions: ["hello"] },
+			type: "lookup-result",
+		});
+		await desktopLookup;
+		expect(mocks.openCompiledPackage).toHaveBeenLastCalledWith(
+			expect.objectContaining({ cacheBytes: 24 * 1_048_576 }),
+		);
+		desktop.close();
+
+		mocks.workers.length = 0;
+		mocks.openCompiledPackage.mockClear();
+		const mobile = source(undefined, { isMobile: true });
+		const mobileLookup = mobile.lookup({ text: "hello" });
+		const mobileQuery = await waitForPost("lookup");
+		worker().emit({
+			id: mobileQuery.id,
+			result: { definitions: [], suggestions: ["hello"] },
+			type: "lookup-result",
+		});
+		await mobileLookup;
+		expect(mocks.openCompiledPackage).toHaveBeenLastCalledWith(
+			expect.objectContaining({ cacheBytes: 9 * 1_048_576 }),
+		);
+		mobile.close();
+	});
+
 	it("shares a failed open and retries once the compiled package becomes available", async () => {
 		const pendingOpen = deferred<CompiledPackageReader>();
 		mocks.openCompiledPackage

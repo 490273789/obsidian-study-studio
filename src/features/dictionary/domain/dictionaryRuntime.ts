@@ -35,6 +35,7 @@ interface DictionaryRuntimeOptions {
 	ai: AiService;
 	app: App;
 	favoriteStore?: DictionaryFavoriteStore;
+	isMobile?: boolean;
 	language: () => Language;
 	net: OutboundPort;
 	notify: (message: string) => void;
@@ -253,6 +254,7 @@ export class DictionaryRuntime {
 			metadata.id,
 			this.options.net,
 			this.queryWorker,
+			{ isMobile: this.options.isMobile },
 		);
 		this.localSources.set(metadata.id, { identity, source });
 		return source;

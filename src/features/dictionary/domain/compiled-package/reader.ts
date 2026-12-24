@@ -1,4 +1,5 @@
-import { normalizePath, type DataAdapter } from "obsidian";
+import type { DataAdapter } from "obsidian";
+import { normalizeVaultPath } from "../../../../core/shared/path";
 import {
 	assertCompiledPackageIdentity,
 	compiledPackageDirectory,
@@ -49,7 +50,7 @@ export async function inspectCompiledPackage(
 	request: InspectCompiledPackageRequest,
 ): Promise<CompiledPackageStatus> {
 	if (!isCompiledPackageCompatible(request.expected)) return "incompatible";
-	const manifestPath = normalizePath(compiledPackageManifestPath(request.dictionaryRoot));
+	const manifestPath = normalizeVaultPath(compiledPackageManifestPath(request.dictionaryRoot));
 	const manifestStat = await request.adapter.stat(manifestPath).catch(() => null);
 	if (!manifestStat) return "missing";
 	let manifestBytes: Uint8Array;
@@ -85,7 +86,7 @@ export async function inspectPackageFiles(
 			batch.map(async ([path, descriptor]) => {
 				const stat = await request.adapter
 					.stat(
-						normalizePath(
+						normalizeVaultPath(
 							`${compiledPackageDirectory(request.dictionaryRoot)}/${path}`,
 						),
 					)
@@ -105,7 +106,9 @@ async function readManifest(
 ): Promise<Uint8Array> {
 	try {
 		return new Uint8Array(
-			await adapter.readBinary(normalizePath(compiledPackageManifestPath(dictionaryRoot))),
+			await adapter.readBinary(
+				normalizeVaultPath(compiledPackageManifestPath(dictionaryRoot)),
+			),
 		);
 	} catch {
 		throw new CompiledPackageError("corrupt");
@@ -183,7 +186,7 @@ class DataAdapterCompiledPackageReader implements CompiledPackageReader {
 		try {
 			data = new Uint8Array(
 				await this.adapter.readBinary(
-					normalizePath(`${compiledPackageDirectory(this.dictionaryRoot)}/${path}`),
+					normalizeVaultPath(`${compiledPackageDirectory(this.dictionaryRoot)}/${path}`),
 				),
 			);
 		} catch {

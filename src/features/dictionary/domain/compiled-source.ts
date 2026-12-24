@@ -1,4 +1,4 @@
-import { Platform, type DataAdapter } from "obsidian";
+import type { DataAdapter } from "obsidian";
 import type { OutboundPort } from "../../../core/net/types";
 import { escapeHtml } from "../../../core/shared/utils";
 import { dictionaryText } from "./messages";
@@ -47,10 +47,11 @@ export class CompiledDictionarySource implements DictionarySource {
 		private readonly dictionaryRoot: string,
 		net: Pick<OutboundPort, "requestHostPinned">,
 		private readonly workerClient: SharedDictionaryQueryWorker,
+		options: { readonly isMobile?: boolean } = {},
 	) {
 		this.id = metadata.id;
 		this.label = metadata.name;
-		const totalBudget = Platform.isMobile ? 24 * 1_048_576 : 64 * 1_048_576;
+		const totalBudget = options.isMobile ? 24 * 1_048_576 : 64 * 1_048_576;
 		this.packageCacheBytes = (totalBudget * 3) / 8;
 		this.sandboxStorage = new LocalDictionarySandboxStorage(adapter, dictionaryRoot);
 		this.resources = new CompiledDictionaryResources({

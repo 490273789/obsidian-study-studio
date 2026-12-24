@@ -1,4 +1,5 @@
-import { normalizePath, type DataAdapter } from "obsidian";
+import type { DataAdapter } from "obsidian";
+import { normalizeVaultPath } from "../../../core/shared/path";
 import type { DictionarySandboxStorageMutation } from "./sandbox-document/protocol";
 
 const STORAGE_FILE_NAME = "sandbox-storage.json";
@@ -17,7 +18,7 @@ export class LocalDictionarySandboxStorage {
 		dictionaryRoot: string,
 	) {
 		this.lockName = "study-studio.dictionary.sandbox." + dictionaryRoot;
-		this.path = normalizePath(`${dictionaryRoot}/${STORAGE_FILE_NAME}`);
+		this.path = normalizeVaultPath(`${dictionaryRoot}/${STORAGE_FILE_NAME}`);
 	}
 
 	close(): void {

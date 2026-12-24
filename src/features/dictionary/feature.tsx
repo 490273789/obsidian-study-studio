@@ -263,6 +263,7 @@ export function createDictionaryFeature(deps: DictionaryFeatureDeps): Dictionary
 				new DictionaryRuntime({
 					favoriteStore: new ObsidianDictionaryFavoriteStore(host.app, deps.sourceEdits),
 					app: host.app,
+					isMobile: Platform.isMobile,
 					settings: store,
 					ai: deps.ai,
 					language: () => host.settings.read().language,
