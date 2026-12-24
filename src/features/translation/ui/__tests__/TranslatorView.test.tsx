@@ -641,6 +641,52 @@ describe("TranslatorView UI", () => {
 		expect(clearHistory).toHaveBeenCalledOnce();
 	});
 
+	it("marks a written card as created and directs the learner to sync instead of adding again", async () => {
+		const props = {
+			runtime: createMockRuntime(mockSnapshot()),
+			language: "zh" as const,
+			onOpenSettings: vi.fn(),
+			onCreateCard: vi.fn(() => "sync-pending" as const),
+			onInsertNote: vi.fn(() => true),
+			onRetryCardSync: vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true),
+		};
+		const render = () => renderView(props);
+		elements(render()).find((el) => el.props.children === "制为闪卡")!.props.onClick!();
+		await Promise.resolve();
+		expect(textOf(render())).toContain("已写入笔记");
+		expect(textOf(render())).toContain("同步");
+		expect(textOf(render())).not.toContain("请重试");
+		elements(render()).find((el) => el.props.children === "插入笔记")!.props.onClick!();
+		await Promise.resolve();
+		for (const attempt of [1, 2]) {
+			const result = elements(render()).find(
+				(el) => el.props["aria-label"] === "DeepSeek 的译文",
+			);
+			expect(elements(result).some((el) => el.props.children === "制为闪卡")).toBe(false);
+			elements(result).find((el) => el.props.children === "重新同步")!.props.onClick!();
+			await Promise.resolve();
+			expect(props.onRetryCardSync).toHaveBeenCalledTimes(attempt);
+			expect(props.onCreateCard).toHaveBeenCalledOnce();
+		}
+		expect(textOf(render())).toContain("卡组已同步");
+		expect(elements(render()).some((el) => el.props.children === "重新同步")).toBe(false);
+	});
+
+	it("keeps the specific failure guidance in the result instead of suggesting another write", async () => {
+		const props = {
+			runtime: createMockRuntime(mockSnapshot()),
+			language: "zh" as const,
+			onOpenSettings: vi.fn(),
+			onCreateCard: () => ({ status: "failed" as const, message: "请先添加卡组标签" }),
+			formatCardClipboard: vi.fn(),
+		};
+		elements(renderView(props)).find((el) => el.props.children === "制为闪卡")!.props
+			.onClick!();
+		await Promise.resolve();
+		expect(textOf(renderView(props))).toContain("请先添加卡组标签");
+		expect(props.formatCardClipboard).not.toHaveBeenCalled();
+	});
+
 	it("copies Study Studio ??/;; format on no-note and skips clipboard fallback when card creation fails", async () => {
 		const writeText = vi.fn().mockResolvedValue(undefined);
 		const originalNavigator = globalThis.navigator;
@@ -668,10 +714,24 @@ describe("TranslatorView UI", () => {
 				language: "zh",
 				onOpenSettings: vi.fn(),
 				onCreateCard: noNoteCreate,
+				formatCardClipboard: () => "你好世界\n??\nHello world\n;;\n",
 			});
 			const noNoteBtn = elements(noNoteTree).find((el) => el.props.children === "制为闪卡");
 			await noNoteBtn?.props.onClick?.();
 			expect(writeText).toHaveBeenCalledWith("你好世界\n??\nHello world\n;;\n");
+			writeText.mockClear();
+			const invalid = () =>
+				renderView({
+					runtime,
+					language: "zh",
+					onOpenSettings: vi.fn(),
+					onCreateCard: noNoteCreate,
+					formatCardClipboard: () => null,
+				});
+			await elements(invalid()).find((el) => el.props.children === "制为闪卡")!.props
+				.onClick!();
+			expect(writeText).not.toHaveBeenCalled();
+			expect(textOf(invalid())).toContain("保留分隔行");
 		} finally {
 			Object.defineProperty(globalThis, "navigator", {
 				value: originalNavigator,

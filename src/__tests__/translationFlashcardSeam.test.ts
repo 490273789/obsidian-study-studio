@@ -2,11 +2,16 @@ import type { TFile } from "obsidian";
 import { describe, expect, it, vi } from "vite-plus/test";
 import type { CardSourceMutation } from "../core/shared/cardSourceMutation";
 import {
-	DeckSourceEditException,
 	editCards,
 	formatCardSnippet,
+	maintainIdentities,
 } from "../features/flashcards/domain/cards/cardSourceText";
+import { cardSourceBodyStart } from "../features/flashcards/domain/cards/cardFormat";
 import { parseFlashcards } from "../features/flashcards/domain/cards/parser";
+import {
+	createCardIdentityContinuity,
+	type CardIdentityContinuityState,
+} from "../features/flashcards/domain/identity/cardIdentityContinuity";
 import {
 	createCardInNote,
 	formatTranslationCardClipboard,
@@ -17,33 +22,146 @@ const UUID = "11111111-2222-4333-8444-555555555555";
 function makeRealFlashcardFormatter(
 	starterTag = "#wordTag",
 ): NonNullable<CardSourceMutation["formatSnippet"]> {
-	return (content, options) => {
-		try {
-			const text = formatCardSnippet(content, {
-				newline: options?.newline ?? "\n",
-				...(options?.forEmptyDeck ? { starterTag, createIdentity: () => UUID } : {}),
-			});
-			return { kind: "formatted", text };
-		} catch (error) {
-			if (error instanceof DeckSourceEditException) {
-				const editError = error.editError;
-				if (editError.type === "reserved-marker") {
-					return { kind: "validation-failed", error: editError };
-				}
-				if (
-					editError.type === "missing-front" ||
-					editError.type === "missing-back" ||
-					editError.type === "source-file-invalid"
-				) {
-					return { kind: "validation-failed", error: { type: editError.type } };
-				}
-			}
-			return { kind: "validation-failed", error: { type: "source-file-invalid" } };
-		}
-	};
+	return (content, source) =>
+		formatCardSnippet(content, {
+			source,
+			configuredTags: [starterTag],
+			createIdentity: () => UUID,
+		});
 }
 
 describe("translation to flashcards card creation seam", () => {
+	it.each([";;", "??", "::", "<!-- wsr-card-id: " + UUID + " -->"])(
+		"rejects clipboard content containing a standalone %s",
+		(line) => {
+			const sourceEdits = {
+				prepare: vi.fn(),
+				change: vi.fn(),
+				formatSnippet: makeRealFlashcardFormatter(),
+			};
+			const unsafe = ["first", line, "second"].join("\r\n");
+			expect(
+				formatTranslationCardClipboard({ front: unsafe, back: "译文" }, sourceEdits),
+			).toBeNull();
+			expect(
+				formatTranslationCardClipboard({ front: "word", back: unsafe }, sourceEdits),
+			).toBeNull();
+		},
+	);
+	it("recovers a failed post-write sync without adding the translated card twice", async () => {
+		const doc = { path: "words.md", basename: "words", content: "#wordTag\n" };
+		let state: CardIdentityContinuityState = {
+			configuredTags: ["#wordTag"],
+			decks: new Map(),
+			continuity: { sources: {}, issues: [], journal: null },
+		};
+		const commit = vi.fn(async (next: CardIdentityContinuityState) => {
+			state = next;
+		});
+		commit.mockRejectedValueOnce(new Error("disk full"));
+		const continuity = createCardIdentityContinuity({
+			state: { load: async () => state, commit },
+			sources: {
+				list: async () => [{ ...doc }],
+				read: async () => ({ ...doc }),
+				replaceIfUnchanged: async (_, expected, next) => {
+					if (doc.content !== expected) return "stale";
+					doc.content = next;
+					return "written";
+				},
+			},
+			createIdentity: () => UUID,
+		});
+		const outcome = await createCardInNote({
+			file: { path: doc.path, basename: doc.basename } as TFile,
+			vault: { read: async () => doc.content, process: vi.fn() },
+			content: { front: "apple", back: "苹果" },
+			sourceEdits: continuity.sourceEdits,
+			language: "zh",
+		});
+		const written = doc.content;
+		expect(parseFlashcards(written, doc.path)).toHaveLength(1);
+		expect(outcome.status).toBe("sync-pending");
+		expect((await continuity.synchronize()).kind).toBe("current");
+		expect(doc.content).toBe(written);
+		expect(state.decks.get(doc.path)?.cards).toMatchObject([{ id: UUID, front: "apple" }]);
+	});
+	it.each([[], [" "], ["wordTag"], ["#not-a-tag"]].map((tags) => ({ tags })))(
+		"keeps an empty note untouched when no deck tag matches ($tags)",
+		async ({ tags }) => {
+			let note = "\uFEFF\r\n";
+			const process = vi.fn(
+				async (_file: TFile, change: (text: string) => string) => (note = change(note)),
+			);
+			const createIdentity = vi.fn(() => UUID);
+			const input = {
+				file: { path: "empty.md" } as TFile,
+				vault: { read: async () => note, process },
+				sourceEdits: {
+					prepare: async () => ({ kind: "unmanaged" as const }),
+					change: vi.fn(),
+					formatSnippet: (content, source) =>
+						formatCardSnippet(content, {
+							source,
+							configuredTags: tags,
+							createIdentity,
+						}),
+				} satisfies CardSourceMutation,
+				content: { front: "apple", back: "苹果" },
+				language: "zh" as const,
+			};
+			for (let i = 0; i < 2; i++) {
+				expect(await createCardInNote(input)).toMatchObject({
+					status: "failed",
+					message: expect.stringContaining("标签"),
+				});
+			}
+			expect(process).not.toHaveBeenCalled();
+			expect(createIdentity).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each([
+		"Reading notes\r\n",
+		"\uFEFF---\ntitle: Example\n---\nNotes\n??\nUnfinished",
+		"old\n??\n旧\n;;\n\nTail prose",
+	])("keeps prose outside the card through registration and deletion in %j", async (original) => {
+		let note = original;
+		const file = { path: "notes.md" } as TFile;
+		const result = await createCardInNote({
+			file,
+			vault: {
+				read: async () => note,
+				process: async (_, change) => (note = change(note)),
+			},
+			sourceEdits: {
+				prepare: async () => ({ kind: "unmanaged" }),
+				change: vi.fn(),
+				formatSnippet: makeRealFlashcardFormatter(),
+			},
+			content: { front: "lucid", back: "清晰的" },
+			language: "zh",
+		});
+		expect(result.status).toBe("created");
+		expect(note).not.toContain("wsr-card-id");
+		const register = (source: string) => {
+			const start = cardSourceBodyStart(source);
+			const tagged = source.slice(0, start) + "#wordTag\n" + source.slice(start);
+			let id = 0;
+			return maintainIdentities(
+				tagged,
+				{ kind: "register-missing" },
+				() => "11111111-2222-4333-8444-" + String(++id).padStart(12, "0"),
+			).nextContent;
+		};
+		const registered = register(note);
+		const cards = parseFlashcards(registered, file.path);
+		const added = cards[cards.length - 1]!;
+		expect(added).toMatchObject({ front: "lucid", back: "清晰的" });
+		const deleted = editCards(registered, [{ kind: "delete", identity: added.id }], () => UUID);
+		expect(deleted.nextContent).toBe(register(original));
+	});
+
 	it("produces Study Studio parser-compatible cards with wsr-card-id for managed decks, empty notes, and clipboard snippets", async () => {
 		let managedContent =
 			"#wordTag\n\n<!-- wsr-card-id: aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee -->\nold\n??\n旧\n;;\n";
@@ -112,7 +230,8 @@ describe("translation to flashcards card creation seam", () => {
 			{ front: "apple", back: "苹果" },
 			sourceEdits,
 		);
-		expect(parseFlashcards(clipboardText, "clipboard.md")).toMatchObject([
+		expect(clipboardText).not.toBeNull();
+		expect(parseFlashcards(clipboardText!, "clipboard.md")).toMatchObject([
 			{ front: "apple", back: "苹果" },
 		]);
 		expect(clipboardText).not.toContain("#flashcards");

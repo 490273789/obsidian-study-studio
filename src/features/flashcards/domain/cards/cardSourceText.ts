@@ -1,4 +1,5 @@
 import type {
+	CardSnippetFormatResult,
 	CardSourceContent,
 	CardSourceOperation,
 } from "../../../../core/shared/cardSourceMutation";
@@ -142,41 +143,44 @@ export function editCards(
 	return { nextContent: next, createdIdentities };
 }
 
-/**
- * Formats one Study Studio card snippet using the single card-syntax authority.
- * When `starterTag` and `createIdentity` are supplied (initializing an empty note
- * as a deck), the output includes the deck tag header and a stable identity marker;
- * otherwise it omits any identity marker so unmanaged notes never gain orphaned IDs.
- */
+/** Clipboard blocks and unmanaged notes stay marker-free unless initializing a new deck. */
 export function formatCardSnippet(
 	content: CardSourceContent,
 	options: {
-		readonly newline: CardSourceNewline;
-		readonly starterTag?: string;
-		readonly createIdentity?: () => string;
+		readonly source?: string;
+		readonly configuredTags: readonly string[];
+		readonly createIdentity: () => string;
 	},
-): string {
-	assertValidContent(content);
-	if (options.starterTag && options.createIdentity) {
-		const rawTag = options.starterTag.trim();
-		const normalizedTag = rawTag
-			? rawTag.startsWith("#")
-				? rawTag
-				: `#${rawTag}`
-			: "#wordTag";
-		return editCards(
-			`${normalizedTag}${options.newline}`,
-			[{ kind: "add", content }],
-			options.createIdentity,
-		).nextContent;
+): CardSnippetFormatResult {
+	try {
+		assertValidContent(content);
+		const { source } = options;
+		if (source === undefined) {
+			return { kind: "formatted", text: formatOperation(content, undefined, "\n", true) };
+		}
+		const newline = detectDocumentNewline(source);
+		if (!source.trim()) {
+			const tag = options.configuredTags.find(
+				(value) => findSourceTagLine(value)?.tag === value,
+			);
+			if (!tag) return { kind: "validation-failed", error: { type: "missing-deck-tag" } };
+			const header = (source.startsWith("\uFEFF") ? "\uFEFF" : "") + tag + newline;
+			return {
+				kind: "formatted",
+				text: editCards(header, [{ kind: "add", content }], options.createIdentity)
+					.nextContent,
+			};
+		}
+		return {
+			kind: "formatted",
+			text: insertAdditions(source, [{ content, identity: undefined }], newline),
+		};
+	} catch (error) {
+		if (!(error instanceof DeckSourceEditException)) throw error;
+		const issue = error.editError;
+		if (issue.type === "card-not-found") throw error;
+		return { kind: "validation-failed", error: issue };
 	}
-	const block = formatCardBlock(
-		content.front,
-		content.back,
-		options.newline,
-		content.explanation,
-	);
-	return `${block}${options.newline}${CARD_END_SEPARATOR}${options.newline}`;
 }
 
 /**
@@ -306,7 +310,7 @@ interface TextEdit {
 }
 
 interface FormattedAddition {
-	readonly identity: string;
+	readonly identity: string | undefined;
 	readonly content: CardSourceContent;
 }
 
@@ -503,7 +507,7 @@ function blockHasExplanationSection(lines: readonly SourceLine[], block: Scanned
 
 function formatOperation(
 	content: CardSourceContent,
-	identity: string,
+	identity: string | undefined,
 	newline: CardSourceNewline,
 	terminated: boolean,
 ): string {
@@ -525,12 +529,17 @@ function insertAdditions(
 		.reverse()
 		.find((line) => isMarkerLine(line.text, CARD_END_SEPARATOR));
 	const bodyStart = cardSourceBodyStart(current);
-	const insertion = lastTerminator?.end ?? findSourceTagLine(current)?.end ?? bodyStart;
+	// A tag after prose would include that prose in the new card's front.
+	const tag = lastTerminator ? null : findSourceTagLine(current);
+	const headerEnd = tag && !current.slice(bodyStart, tag.start).trim() ? tag.end : bodyStart;
+	const insertion = lastTerminator?.end ?? headerEnd;
 	let prefix = current.slice(0, insertion);
 	const suffix = current.slice(insertion);
 	for (const addition of additions) {
 		const separator =
-			prefix === "" || prefix === "\uFEFF"
+			prefix === "" ||
+			prefix === "\uFEFF" ||
+			(prefix.length === bodyStart && prefix.endsWith("\n"))
 				? ""
 				: prefix.endsWith(newline + newline)
 					? ""

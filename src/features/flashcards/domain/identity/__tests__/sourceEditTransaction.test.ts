@@ -59,6 +59,23 @@ describe("source edit transaction", () => {
 		expect(f.synchronize).not.toHaveBeenCalled();
 	});
 
+	it.each([true, false])(
+		"reports whether Markdown was written before sync threw (changed = %s)",
+		async (changed) => {
+			const f = fixture();
+			f.synchronize.mockRejectedValueOnce(new Error("sync"));
+			const result = await applySourceEditTransaction({
+				path: "words.md",
+				expectedContent: "old",
+				nextContent: changed ? "new" : "old",
+				sourceStore: f.sourceStore,
+				synchronize: f.synchronize,
+			});
+			expect(result.kind).toBe("failed");
+			expect("sourceWritten" in result && result.sourceWritten).toBe(changed);
+		},
+	);
+
 	it("maps synchronization failure and thrown write failures to failed outcomes", async () => {
 		const f = fixture();
 		f.synchronize.mockResolvedValueOnce({ kind: "failed", retryable: true, message: "sync" });
@@ -70,7 +87,7 @@ describe("source edit transaction", () => {
 				sourceStore: f.sourceStore,
 				synchronize: f.synchronize,
 			}),
-		).toEqual({ kind: "failed", retryable: true, message: "sync" });
+		).toEqual({ kind: "failed", retryable: true, message: "sync", sourceWritten: true });
 
 		const throwing = fixture();
 		throwing.replaceIfUnchanged.mockRejectedValueOnce(new Error("disk"));

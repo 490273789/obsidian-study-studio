@@ -5,7 +5,7 @@ import { Notice, Platform, type Plugin } from "obsidian";
 import { Layers } from "lucide-react";
 import { createTranslator, flashcardTranslator } from "./strings/index";
 import type { CardSourceMutation } from "../../core/shared/cardSourceMutation";
-import { DeckSourceEditException, formatCardSnippet } from "./domain/cards/cardSourceText";
+import { formatCardSnippet } from "./domain/cards/cardSourceText";
 import { createFlashcardSettingsSection, FLASHCARD_SECTION_ID } from "./obsidian/settingsSection";
 import type { OutboundPort } from "../../core/net";
 import type { WorkbenchStore } from "../../core/storage/workbenchStore";
@@ -504,42 +504,14 @@ export function createFlashcardFeature(deps: FlashcardFeatureDeps) {
 		prepare: (path, expectedContent) =>
 			activeServices().cardIdentityContinuity.sourceEdits.prepare(path, expectedContent),
 		change: (request) => activeServices().cardIdentityContinuity.sourceEdits.change(request),
-		formatSnippet: (content, options) => {
-			const newline = options?.newline ?? "\n";
-			const rawTag = deps.store
-				.getSettings()
-				.flashcardTags?.find((tag) => tag.trim())
-				?.trim();
-			const starterTag = !rawTag
-				? "#wordTag"
-				: rawTag.startsWith("#")
-					? rawTag
-					: `#${rawTag}`;
-			try {
-				const text = formatCardSnippet(content, {
-					newline,
-					...(options?.forEmptyDeck
-						? { starterTag, createIdentity: () => crypto.randomUUID() }
-						: {}),
-				});
-				return { kind: "formatted", text };
-			} catch (error) {
-				if (error instanceof DeckSourceEditException) {
-					const editError = error.editError;
-					if (editError.type === "reserved-marker") {
-						return { kind: "validation-failed", error: editError };
-					}
-					if (
-						editError.type === "missing-front" ||
-						editError.type === "missing-back" ||
-						editError.type === "source-file-invalid"
-					) {
-						return { kind: "validation-failed", error: { type: editError.type } };
-					}
-				}
-				return { kind: "validation-failed", error: { type: "source-file-invalid" } };
-			}
-		},
+		formatSnippet: (content, source) =>
+			formatCardSnippet(content, {
+				source,
+				configuredTags: deps.store.getSettings().flashcardTags,
+				createIdentity: createCardIdentity,
+			}),
 	};
-	return { ...module, sourceEditAdapter };
+	const refreshDecks = async () =>
+		(await activeServices().deckHome.act({ kind: "refresh" })).kind === "applied";
+	return { ...module, sourceEditAdapter, refreshDecks };
 }

@@ -87,6 +87,7 @@ export function createWorkbenchModules(deps: WorkbenchModuleDeps): AnyWorkbenchM
 		ai: deps.ai,
 		net: deps.net,
 		sourceEdits: flashcards.sourceEditAdapter,
+		refreshDecks: flashcards.refreshDecks,
 	});
 	const dictionary = createDictionaryFeature({
 		ai: deps.ai,

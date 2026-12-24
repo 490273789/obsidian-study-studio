@@ -35,6 +35,14 @@ import { formatTranslationString, translationStrings } from "../strings/translat
 import type { TranslatorFocusController } from "./translatorFocusController";
 import styles from "./Translator.module.scss";
 
+type CardActionResult =
+	| boolean
+	| "created"
+	| "no-note"
+	| "failed"
+	| "sync-pending"
+	| { readonly status: "failed"; readonly message: string };
+
 interface TranslatorViewProps {
 	runtime: TranslationRuntime;
 	language: Language;
@@ -44,14 +52,9 @@ interface TranslatorViewProps {
 	onCreateCard?: (
 		sourceText: string,
 		targetText: string,
-	) =>
-		| Promise<boolean | "created" | "no-note" | "failed">
-		| boolean
-		| "created"
-		| "no-note"
-		| "failed"
-		| void;
-	formatCardClipboard?: (sourceText: string, targetText: string) => string;
+	) => Promise<CardActionResult> | CardActionResult | void;
+	formatCardClipboard?: (sourceText: string, targetText: string) => string | null;
+	onRetryCardSync?: () => Promise<boolean>;
 }
 
 interface ActionFeedback {
@@ -157,6 +160,7 @@ export const TranslatorView = React.memo(function TranslatorView({
 	onOpenSettings,
 	onInsertNote,
 	onCreateCard,
+	onRetryCardSync,
 	formatCardClipboard,
 }: TranslatorViewProps) {
 	const snapshot = useSyncExternalStore(runtime.subscribe, runtime.getSnapshot);
@@ -166,7 +170,7 @@ export const TranslatorView = React.memo(function TranslatorView({
 	const [speakingId, setSpeakingId] = useState<string | null>(null);
 	const [showDiff, setShowDiff] = useState<boolean>(false);
 	const [appliedMap, setAppliedMap] = useState<
-		Record<string, { kind: "inserted" | "card"; key: string }>
+		Record<string, { kind: "inserted" | "card" | "sync-pending"; key: string }>
 	>({});
 	const focusAfterClear = useRef(false);
 	const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -353,13 +357,12 @@ export const TranslatorView = React.memo(function TranslatorView({
 		if (onInsertNote) {
 			const success = await onInsertNote(result.text, translatedSource);
 			if (success) {
-				setAppliedMap((prev) => ({
-					...prev,
-					[result.id]: {
-						kind: "inserted",
-						key: JSON.stringify([translationStamp, result.text]),
-					},
-				}));
+				const key = JSON.stringify([translationStamp, result.text]);
+				setAppliedMap((prev) => {
+					const previous = prev[result.id];
+					if (previous?.key === key && previous.kind === "sync-pending") return prev;
+					return { ...prev, [result.id]: { kind: "inserted", key } };
+				});
 				showFeedback({ id: result.id, type: "inserted", message: strings.insertedNotice });
 				return;
 			}
@@ -380,25 +383,36 @@ export const TranslatorView = React.memo(function TranslatorView({
 	const makeCard = async (result: TranslationResultState): Promise<void> => {
 		if (onCreateCard) {
 			const outcome = await onCreateCard(translatedSource, result.text);
-			if (outcome === true || outcome === "created") {
+			if (outcome === true || outcome === "created" || outcome === "sync-pending") {
 				setAppliedMap((prev) => ({
 					...prev,
 					[result.id]: {
-						kind: "card",
+						kind: outcome === "sync-pending" ? "sync-pending" : "card",
 						key: JSON.stringify([translationStamp, result.text]),
 					},
 				}));
-				showFeedback({ id: result.id, type: "card", message: strings.cardCreated });
+				showFeedback({
+					id: result.id,
+					type: "card",
+					message:
+						outcome === "sync-pending" ? strings.cardSyncPending : strings.cardCreated,
+				});
 				return;
 			}
-			if (outcome === "failed") {
-				showFeedback({ id: result.id, type: "error", message: strings.cardCreateFailed });
+			if (outcome === "failed" || typeof outcome === "object") {
+				showFeedback({
+					id: result.id,
+					type: "error",
+					message: outcome === "failed" ? strings.cardCreateFailed : outcome.message,
+				});
 				return;
 			}
 		}
-		const cardFormat = formatCardClipboard
-			? formatCardClipboard(translatedSource, result.text)
-			: `${translatedSource.trim()}\n??\n${result.text.trim()}\n;;\n`;
+		const cardFormat = formatCardClipboard?.(translatedSource, result.text);
+		if (!cardFormat) {
+			showFeedback({ id: result.id, type: "error", message: strings.cardContentInvalid });
+			return;
+		}
 		try {
 			if (!navigator.clipboard) throw new Error("Clipboard API unavailable");
 			await navigator.clipboard.writeText(cardFormat);
@@ -406,6 +420,27 @@ export const TranslatorView = React.memo(function TranslatorView({
 		} catch {
 			showFeedback({ id: result.id, type: "error", message: strings.copyFailed });
 		}
+	};
+
+	const retryCardSync = async (id: string, key: string) => {
+		let synced = false;
+		try {
+			synced = (await onRetryCardSync?.()) ?? false;
+		} catch {
+			// Keep the sync action available even if the view lost its host.
+		}
+		if (synced) {
+			setAppliedMap((prev) =>
+				prev[id]?.key === key && prev[id]?.kind === "sync-pending"
+					? { ...prev, [id]: { kind: "card", key } }
+					: prev,
+			);
+		}
+		showFeedback({
+			id,
+			type: synced ? "card" : "error",
+			message: synced ? strings.cardSynced : strings.cardSyncPending,
+		});
 	};
 
 	const otherSuccessResults = results.filter(
@@ -426,10 +461,9 @@ export const TranslatorView = React.memo(function TranslatorView({
 		const hasDetails = !result.setupIssue && Boolean(subtitle || usage);
 		const targetLang = resultsDirection === "zh-en" ? "en" : "zh";
 		const appliedEntry = appliedMap[result.id];
-		const applied =
-			appliedEntry?.key === JSON.stringify([translationStamp, result.text])
-				? appliedEntry.kind
-				: undefined;
+		const resultKey = JSON.stringify([translationStamp, result.text]);
+		const applied = appliedEntry?.key === resultKey ? appliedEntry.kind : undefined;
+		const needsSync = applied === "sync-pending";
 
 		return (
 			<article
@@ -565,10 +599,14 @@ export const TranslatorView = React.memo(function TranslatorView({
 									<FlashcardButton
 										size="sm"
 										variant={isParallel ? "ghost" : "secondary"}
-										icon={isCard ? Check : BookmarkPlus}
-										onClick={() => void makeCard(result)}
+										icon={needsSync ? RotateCcw : isCard ? Check : BookmarkPlus}
+										onClick={() =>
+											needsSync
+												? void retryCardSync(result.id, resultKey)
+												: void makeCard(result)
+										}
 									>
-										{strings.makeCard}
+										{needsSync ? strings.retryCardSync : strings.makeCard}
 									</FlashcardButton>
 								</>
 							)}

@@ -35,6 +35,7 @@ interface TranslationFeatureDeps {
 	ai: AiService;
 	net: OutboundPort;
 	sourceEdits?: CardSourceMutation;
+	refreshDecks?: () => Promise<boolean>;
 }
 
 export interface TranslationFeature extends WorkbenchModule<"translation"> {
@@ -201,6 +202,7 @@ export function createTranslationFeature(deps: TranslationFeatureDeps): Translat
 								);
 								return true;
 							}}
+							onRetryCardSync={deps.refreshDecks}
 							onCreateCard={async (sourceText, targetText) => {
 								const targetView = findTargetMarkdownView();
 								if (!targetView?.file) {
@@ -215,7 +217,11 @@ export function createTranslationFeature(deps: TranslationFeatureDeps): Translat
 								});
 								if (outcome.status === "failed") {
 									new Notice(outcome.message);
-									return "failed";
+									return outcome;
+								}
+								if (outcome.status === "sync-pending") {
+									new Notice(translationStrings(language).cardSyncPending);
+									return outcome.status;
 								}
 								const noteName = targetView.file
 									? ` (${targetView.file.basename})`

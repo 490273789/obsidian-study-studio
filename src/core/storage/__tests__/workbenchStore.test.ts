@@ -126,6 +126,14 @@ describe("WorkbenchStore", () => {
 			42,
 			[],
 			{ schemaVersion: 2 },
+			{ schemaVersion: 2, studyHistory: [] },
+			{ schemaVersion: 2, decks: {} },
+			{ schemaVersion: 2, flashcardTags: ["#study"] },
+			{ schemaVersion: 3, settings: {} },
+			{ schemaVersion: 1, flashcardTag: null },
+			{ flashcardTags: false },
+			{ flashcardTags: [42], decks: {} },
+			{ studyHistory: [] },
 			{ settings: null },
 			{ settings: "bad" },
 			{ settings: [] },
@@ -175,6 +183,10 @@ describe("WorkbenchStore", () => {
 		});
 		const store = new WorkbenchStore(backend);
 		await store.loadSettings();
+
+		backend.data = { flashcardTag: "#legacy" };
+		await store.reloadExternalSettings();
+		expect(store.getSettings().flashcardTags).toEqual(["#legacy"]);
 
 		// Valid v1 legacy envelope without nested settings
 		backend.data = {

@@ -33,7 +33,7 @@ export type CardSourceChangeOutcome =
 	| { kind: "applied" }
 	| CardSourceBlocked
 	| { kind: "source-changing" }
-	| CardSourceFailure
+	| (CardSourceFailure & { readonly sourceWritten?: true })
 	| {
 			kind: "validation-failed";
 			error:
@@ -53,7 +53,11 @@ export type CardSnippetFormatResult =
 			readonly kind: "validation-failed";
 			readonly error:
 				| {
-						readonly type: "missing-front" | "missing-back" | "source-file-invalid";
+						readonly type:
+							| "missing-front"
+							| "missing-back"
+							| "source-file-invalid"
+							| "missing-deck-tag";
 				  }
 				| { readonly type: "reserved-marker"; readonly marker: "??" | "::" | ";;" };
 	  };
@@ -65,9 +69,6 @@ export interface CardSourceMutation {
 		expectedContent: string;
 		changes: readonly CardSourceOperation[];
 	}): Promise<CardSourceChangeOutcome>;
-	/** Formats a Study Studio card block for unmanaged notes or clipboard fallback. */
-	formatSnippet?(
-		content: CardSourceContent,
-		options?: { readonly newline?: "\n" | "\r\n"; readonly forEmptyDeck?: boolean },
-	): CardSnippetFormatResult;
+	/** Returns the complete updated unmanaged note, or a clipboard block if source is omitted. */
+	formatSnippet?(content: CardSourceContent, source?: string): CardSnippetFormatResult;
 }

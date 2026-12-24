@@ -29,13 +29,13 @@ function makeMemoryVault(initial: string) {
 }
 
 function makeFormatter(starterTag = "#wordTag"): NonNullable<CardSourceMutation["formatSnippet"]> {
-	return (content, options) => {
-		const nl = options?.newline ?? "\n";
+	return (content, source) => {
+		const nl = source?.includes("\r\n") ? "\r\n" : "\n";
 		const front = content.front.trim();
 		const back = content.back.trim();
 		if (!front) return { kind: "validation-failed", error: { type: "missing-front" } };
 		if (!back) return { kind: "validation-failed", error: { type: "missing-back" } };
-		if (options?.forEmptyDeck) {
+		if (source === "") {
 			return {
 				kind: "formatted",
 				text: `${starterTag}${nl}${nl}<!-- wsr-card-id: ${UUID} -->${nl}${front}${nl}??${nl}${back}${nl};;${nl}`,
@@ -43,12 +43,44 @@ function makeFormatter(starterTag = "#wordTag"): NonNullable<CardSourceMutation[
 		}
 		return {
 			kind: "formatted",
-			text: `${front}${nl}??${nl}${back}${nl};;${nl}`,
+			text: `${front}${nl}??${nl}${back}${nl};;${nl}${source ?? ""}`,
 		};
 	};
 }
 
 describe("createCardInNote", () => {
+	it.each(["read", "process", "prepare", "change"] as const)(
+		"returns a localized failure if %s rejects",
+		async (step) => {
+			const mem = makeMemoryVault("Reading notes");
+			const sourceEdits = {
+				prepare: vi
+					.fn<CardSourceMutation["prepare"]>()
+					.mockResolvedValue(
+						step === "change" ? { kind: "ready", cards: [] } : { kind: "unmanaged" },
+					),
+				change: vi.fn<CardSourceMutation["change"]>(),
+				formatSnippet: makeFormatter(),
+			};
+			const operations = { ...mem.vault, ...sourceEdits };
+			operations[step].mockRejectedValueOnce(new Error("file unavailable"));
+			await expect(
+				createCardInNote({
+					vault: mem.vault,
+					file: mem.file,
+					sourceEdits,
+					content: { front: "lucid", back: "清晰的" },
+					language: "zh",
+				}),
+			).resolves.toEqual({
+				status: "failed",
+				message: translationStrings("zh").cardCreateFailed,
+			});
+			expect(mem.readContent()).toBe("Reading notes");
+			if (step !== "process") expect(mem.vault.process).not.toHaveBeenCalled();
+		},
+	);
+
 	it("routes managed deck additions through sourceEdits.change without raw vault writes", async () => {
 		const initial =
 			"#wordTag\n\n<!-- wsr-card-id: aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee -->\nold\n??\n旧\n;;\n";
@@ -175,7 +207,7 @@ describe("createCardInNote", () => {
 		);
 	});
 
-	it("appends a clean Study Studio card block without orphaned IDs to a non-empty unmanaged prose note", async () => {
+	it("inserts a clean Study Studio card block without orphaned IDs to a non-empty unmanaged prose note", async () => {
 		const mem = makeMemoryVault("Reading notes\r\n");
 		const sourceEdits: CardSourceMutation = {
 			prepare: vi.fn(async () => ({ kind: "unmanaged" as const })),
@@ -192,7 +224,7 @@ describe("createCardInNote", () => {
 		});
 
 		expect(outcome).toEqual({ status: "created" });
-		expect(mem.readContent()).toBe("Reading notes\r\n\r\nlucid\r\n??\r\n清晰的\r\n;;\r\n");
+		expect(mem.readContent()).toBe("lucid\r\n??\r\n清晰的\r\n;;\r\nReading notes\r\n");
 		expect(mem.readContent()).not.toContain("wsr-card-id");
 	});
 

@@ -19,6 +19,21 @@ function block(identity: string, front: string, back: string, newline: "\n" | "\
 }
 
 describe("card source bytes", () => {
+	it("keeps prose before a standalone deck tag out of the first added card", () => {
+		const original = "Reading notes\n#wordTag\n";
+		const added = editCards(
+			original,
+			[{ kind: "add", content: { front: "lucid", back: "清晰的" } }],
+			() => IDS[0],
+		);
+		expect(parseFlashcards(added.nextContent, "words.md")[0]?.front).toBe("lucid");
+		expect(extractFirstTag(added.nextContent)).toBe("#wordTag");
+		expect(
+			editCards(added.nextContent, [{ kind: "delete", identity: IDS[0] }], () => IDS[1])
+				.nextContent,
+		).toBe(original);
+	});
+
 	it("keeps the discovered legacy deck tag when the first card also contains a standalone hashtag", () => {
 		const front = "#wordTag vocabulary list\n## apple\n#biology";
 		const source = block(IDS[0], front, "before", "\n");

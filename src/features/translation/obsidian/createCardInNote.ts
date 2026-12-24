@@ -1,6 +1,5 @@
 import type { TFile, Vault } from "obsidian";
 import type {
-	CardSnippetFormatResult,
 	CardSourceContent,
 	CardSourceMutation,
 } from "../../../core/shared/cardSourceMutation";
@@ -9,6 +8,7 @@ import { translationStrings } from "../strings/translation";
 
 export type TranslationCardCreateOutcome =
 	| { readonly status: "created" }
+	| { readonly status: "sync-pending" }
 	| { readonly status: "failed"; readonly message: string };
 
 interface CreateCardInNoteInput {
@@ -19,59 +19,13 @@ interface CreateCardInNoteInput {
 	readonly language: Language;
 }
 
-const RESERVED_MARKER_LINES = new Set(["??", "::", ";;"]);
-
-function formatFallbackSnippet(
-	content: CardSourceContent,
-	newline: "\n" | "\r\n",
-): CardSnippetFormatResult {
-	const front = content.front.trim();
-	const back = content.back.trim();
-	if (!front) return { kind: "validation-failed", error: { type: "missing-front" } };
-	if (!back) return { kind: "validation-failed", error: { type: "missing-back" } };
-	for (const value of [front, back]) {
-		for (const line of value.split(/\r?\n/)) {
-			const trimmed = line.trim();
-			if (RESERVED_MARKER_LINES.has(trimmed)) {
-				return {
-					kind: "validation-failed",
-					error: { type: "reserved-marker", marker: trimmed as "??" | "::" | ";;" },
-				};
-			}
-		}
-	}
-	const text = `${front}\n??\n${back}\n;;\n`.replaceAll("\r\n", "\n").replaceAll("\n", newline);
-	return { kind: "formatted", text };
-}
-
-function appendPreservingBlankLine(
-	current: string,
-	snippet: string,
-	newline: "\n" | "\r\n",
-): string {
-	if (!current) return snippet;
-	const doubleNewline = `${newline}${newline}`;
-	const separator = current.endsWith(doubleNewline)
-		? ""
-		: current.endsWith(newline)
-			? newline
-			: doubleNewline;
-	return `${current}${separator}${snippet}`;
-}
-
-/**
- * Formats one Study Studio card snippet for clipboard fallback when no active note is open.
- * Delegates to the flashcards feature's snippet formatter whenever available.
- */
+/** A rejected snippet must never be copied as raw card syntax. */
 export function formatTranslationCardClipboard(
 	content: CardSourceContent,
 	sourceEdits?: CardSourceMutation,
-): string {
-	const formatted = sourceEdits?.formatSnippet
-		? sourceEdits.formatSnippet(content, { newline: "\n", forEmptyDeck: false })
-		: formatFallbackSnippet(content, "\n");
-	if (formatted.kind === "formatted") return formatted.text;
-	return `${content.front.trim()}\n??\n${content.back.trim()}\n;;\n`;
+): string | null {
+	const formatted = sourceEdits?.formatSnippet?.(content);
+	return formatted?.kind === "formatted" ? formatted.text : null;
 }
 
 /**
@@ -91,75 +45,61 @@ export async function createCardInNote(
 		return { status: "failed", message: strings.cardContentInvalid };
 	}
 
-	const expectedContent = await input.vault.read(input.file);
-	const preparation = input.sourceEdits
-		? await input.sourceEdits.prepare(input.file.path, expectedContent)
-		: ({ kind: "unmanaged" } as const);
+	const { sourceEdits, file, vault } = input;
+	const failed = (message = strings.cardCreateFailed): TranslationCardCreateOutcome => ({
+		status: "failed",
+		message,
+	});
+	if (!sourceEdits) return failed();
+	try {
+		const expectedContent = await vault.read(file);
+		const preparation = await sourceEdits.prepare(file.path, expectedContent);
+		if (preparation.kind === "unmanaged") {
+			const formatted = sourceEdits.formatSnippet?.(content, expectedContent);
+			if (!formatted) return failed();
+			if (formatted.kind === "validation-failed") {
+				return failed(
+					formatted.error.type === "missing-deck-tag"
+						? strings.cardTagRequired
+						: strings.cardContentInvalid,
+				);
+			}
+			let written = false;
+			await vault.process(file, (current) => {
+				if (current !== expectedContent) return current;
+				written = true;
+				return formatted.text;
+			});
+			return written ? { status: "created" } : failed(strings.cardSourceChanging);
+		}
 
-	if (preparation.kind === "blocked") {
-		return {
-			status: "failed",
-			message:
-				preparation.reason === "migration-required"
-					? strings.cardMigrationRequired
-					: strings.cardSourceNeedsRepair,
-		};
-	}
-	if (preparation.kind === "source-changing") {
-		return { status: "failed", message: strings.cardSourceChanging };
-	}
-	if (preparation.kind === "failed") {
-		return { status: "failed", message: strings.cardCreateFailed };
-	}
-
-	if (preparation.kind === "ready") {
-		const outcome = await input.sourceEdits!.change({
-			path: input.file.path,
-			expectedContent,
-			changes: [{ kind: "add", content }],
-		});
-		if (outcome.kind === "applied") return { status: "created" };
-		if (outcome.kind === "blocked") {
-			return {
-				status: "failed",
-				message:
+		const outcome =
+			preparation.kind === "ready"
+				? await sourceEdits.change({
+						path: file.path,
+						expectedContent,
+						changes: [{ kind: "add", content }],
+					})
+				: preparation;
+		switch (outcome.kind) {
+			case "applied":
+				return { status: "created" };
+			case "blocked":
+				return failed(
 					outcome.reason === "migration-required"
 						? strings.cardMigrationRequired
 						: strings.cardSourceNeedsRepair,
-			};
+				);
+			case "source-changing":
+				return failed(strings.cardSourceChanging);
+			case "validation-failed":
+				return failed(strings.cardContentInvalid);
+			case "failed":
+				return "sourceWritten" in outcome && outcome.sourceWritten
+					? { status: "sync-pending" }
+					: failed();
 		}
-		if (outcome.kind === "source-changing") {
-			return { status: "failed", message: strings.cardSourceChanging };
-		}
-		if (outcome.kind === "validation-failed") {
-			return { status: "failed", message: strings.cardContentInvalid };
-		}
-		return { status: "failed", message: strings.cardCreateFailed };
+	} catch {
+		return failed();
 	}
-
-	// Unmanaged Markdown note: format a Study Studio card block and write atomically.
-	// Empty notes are initialized as a fresh tagged deck with a stable identity marker;
-	// non-empty prose notes receive a plain `??`/`;;` block without orphaned ID markers.
-	const newline: "\n" | "\r\n" = expectedContent.includes("\r\n") ? "\r\n" : "\n";
-	const bom = expectedContent.startsWith("\uFEFF") ? "\uFEFF" : "";
-	const bodyWithoutBom = bom ? expectedContent.slice(1) : expectedContent;
-	const isEmptyNote = bodyWithoutBom.trim().length === 0;
-	const formatted = input.sourceEdits?.formatSnippet
-		? input.sourceEdits.formatSnippet(content, { newline, forEmptyDeck: isEmptyNote })
-		: formatFallbackSnippet(content, newline);
-	if (formatted.kind === "validation-failed") {
-		return { status: "failed", message: strings.cardContentInvalid };
-	}
-
-	let written = false;
-	await input.vault.process(input.file, (current) => {
-		if (current !== expectedContent) return current;
-		written = true;
-		if (isEmptyNote) return `${bom}${formatted.text}`;
-		return appendPreservingBlankLine(current, formatted.text, newline);
-	});
-	if (!written) {
-		return { status: "failed", message: strings.cardSourceChanging };
-	}
-	return { status: "created" };
 }

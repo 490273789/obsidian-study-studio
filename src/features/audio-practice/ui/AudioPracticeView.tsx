@@ -1485,24 +1485,37 @@ function renderPlayerDock(
  * so popovers work identically inside Obsidian desktop popout windows.
  */
 export function bindPopoverDismiss(
-	container: Pick<HTMLElement, "contains" | "ownerDocument"> | null,
+	container:
+		| (Pick<HTMLElement, "contains" | "ownerDocument"> & {
+				onWindowMigrated?: (listener: (win: Window) => void) => () => void;
+		  })
+		| null,
 	onDismiss: () => void,
 ): () => void {
-	const ownerDoc =
-		container?.ownerDocument ?? (typeof document !== "undefined" ? document : null);
-	if (!ownerDoc) return () => {};
+	if (!container) return () => {};
 	const handlePointerDown = (event: PointerEvent) => {
-		if (container?.contains(event.target as Node | null)) return;
+		if (container.contains(event.target as Node | null)) return;
 		onDismiss();
 	};
 	const handleKeyDown = (event: KeyboardEvent) => {
 		if (event.key === "Escape") onDismiss();
 	};
-	ownerDoc.addEventListener("pointerdown", handlePointerDown, true);
-	ownerDoc.addEventListener("keydown", handleKeyDown);
+	const bind = (doc: Document) => {
+		doc.addEventListener("pointerdown", handlePointerDown, true);
+		doc.addEventListener("keydown", handleKeyDown);
+		return () => {
+			doc.removeEventListener("pointerdown", handlePointerDown, true);
+			doc.removeEventListener("keydown", handleKeyDown);
+		};
+	};
+	let unbind = bind(container.ownerDocument);
+	const stopMigration = container.onWindowMigrated?.((win) => {
+		unbind();
+		unbind = bind(win.document);
+	});
 	return () => {
-		ownerDoc.removeEventListener("pointerdown", handlePointerDown, true);
-		ownerDoc.removeEventListener("keydown", handleKeyDown);
+		stopMigration?.();
+		unbind();
 	};
 }
 

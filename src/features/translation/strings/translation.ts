@@ -48,11 +48,16 @@ const zh = {
 	noActiveNote: "未检测到可编辑的 Markdown 笔记，已复制到剪贴板",
 	cardCopied: "已复制闪卡格式至剪贴板",
 	cardCreated: "已生成闪卡并写入笔记",
+	cardSyncPending: "闪卡已写入笔记，但卡组同步失败。请重新同步，无需再次制卡。",
+	retryCardSync: "重新同步",
+	cardSynced: "卡组已同步",
 	cardCreateFailed: "写入闪卡失败，请重试。",
+	cardTagRequired: "请先在闪卡设置中添加有效的卡组标签，再在空笔记中制卡。",
 	cardMigrationRequired: "当前笔记包含旧版闪卡，请先迁移卡片身份后再写入。",
 	cardSourceNeedsRepair: "当前笔记的闪卡身份需要修复或存在未完成事务，请先在闪卡中处理。",
 	cardSourceChanging: "当前笔记正在变动，未写入闪卡，请重试。",
-	cardContentInvalid: "内容为空或包含保留分隔行（?? / :: / ;;），无法直接生成闪卡。",
+	cardContentInvalid:
+		"内容为空或包含保留分隔行（?? / :: / ;;）或卡片身份标记，无法直接生成闪卡。",
 	undo: "撤销",
 	clearedNotice: "已清空输入与译文",
 	speak: "朗读发音",
@@ -124,13 +129,20 @@ const en: typeof zh = {
 	noActiveNote: "No active Markdown note; copied to clipboard instead",
 	cardCopied: "Flashcard copied to clipboard",
 	cardCreated: "Flashcard created and saved to note",
+	cardSyncPending:
+		"Card saved to the note. Sync failed. Retry sync without adding the card again.",
+	retryCardSync: "Retry sync",
+	cardSynced: "Decks synced",
 	cardCreateFailed: "Could not save flashcard. Please try again.",
+	cardTagRequired:
+		"Add a valid deck tag in Flashcard settings before creating a card in an empty note.",
 	cardMigrationRequired:
 		"This note has legacy flashcards. Migrate card identities before adding cards.",
 	cardSourceNeedsRepair:
 		"This note's flashcard identities need repair or have a pending transaction.",
 	cardSourceChanging: "This note changed while saving. Try creating the flashcard again.",
-	cardContentInvalid: "Text is empty or contains a reserved card marker line (?? / :: / ;;).",
+	cardContentInvalid:
+		"Text is empty or contains a reserved separator (?? / :: / ;;) or card identity marker.",
 	undo: "Undo",
 	clearedNotice: "Cleared input and translations",
 	speak: "Read aloud",

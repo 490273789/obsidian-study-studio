@@ -576,6 +576,37 @@ describe("subtitle draft review", () => {
 		expect(listeners.get("keydown")?.size ?? 0).toBe(0);
 	});
 
+	it("moves open popover listeners with the leaf and releases them on cleanup", () => {
+		const first = new EventTarget() as Document;
+		const second = new EventTarget() as Document;
+		let migrate: ((win: Window) => void) | undefined;
+		const unsubscribe = vi.fn();
+		const container = {
+			ownerDocument: first,
+			contains: () => false,
+			onWindowMigrated: (listener: (win: Window) => void) => {
+				migrate = listener;
+				return unsubscribe;
+			},
+		};
+		const dismiss = vi.fn();
+		const cleanup = bindPopoverDismiss(container, dismiss);
+		const trigger = (doc: Document) => {
+			doc.dispatchEvent(new Event("pointerdown"));
+			doc.dispatchEvent(Object.assign(new Event("keydown"), { key: "Escape" }));
+		};
+		container.ownerDocument = second;
+		migrate?.({ document: second } as Window);
+		trigger(first);
+		expect(dismiss).not.toHaveBeenCalled();
+		trigger(second);
+		expect(dismiss).toHaveBeenCalledTimes(2);
+		cleanup();
+		trigger(second);
+		expect(dismiss).toHaveBeenCalledTimes(2);
+		expect(unsubscribe).toHaveBeenCalledOnce();
+	});
+
 	it("reads cue text selection from the clicked element ownerDocument defaultView", async () => {
 		const { runtime, t } = await setup();
 		const selectCue = vi.spyOn(runtime, "selectCue");
