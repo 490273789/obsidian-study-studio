@@ -135,6 +135,7 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 	const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
 	const libraryId = useId();
 	const libraryAnchorRef = useRef<HTMLDivElement>(null);
+	const playerOptionsRef = useRef<HTMLDivElement>(null);
 	const materialActionsId = useId();
 	const playerOptionsId = useId();
 	const operation = snapshot.materialOperation;
@@ -165,38 +166,12 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 	}, [snapshot.currentCueId, snapshot.playing, completed, interaction]);
 	useEffect(() => {
 		if (libraryCollapsed) return;
-		const handlePointerDown = (event: PointerEvent) => {
-			if (libraryAnchorRef.current?.contains(event.target as Node | null)) return;
-			setLibraryCollapsed(true);
-		};
-		const handleKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "Escape") setLibraryCollapsed(true);
-		};
-		document.addEventListener("pointerdown", handlePointerDown, true);
-		document.addEventListener("keydown", handleKeyDown);
-		return () => {
-			document.removeEventListener("pointerdown", handlePointerDown, true);
-			document.removeEventListener("keydown", handleKeyDown);
-		};
+		return bindPopoverDismiss(libraryAnchorRef.current, () => setLibraryCollapsed(true));
 	}, [libraryCollapsed]);
 	useEffect(() => {
 		if (!playerOptionsOpen) return;
-		const handlePointerDown = (event: PointerEvent) => {
-			const target = event.target as Node | null;
-			const container = document.getElementById(playerOptionsId)?.parentElement;
-			if (container?.contains(target)) return;
-			setPlayerOptionsOpen(false);
-		};
-		const handleKeyDown = (event: KeyboardEvent) => {
-			if (event.key === "Escape") setPlayerOptionsOpen(false);
-		};
-		document.addEventListener("pointerdown", handlePointerDown, true);
-		document.addEventListener("keydown", handleKeyDown);
-		return () => {
-			document.removeEventListener("pointerdown", handlePointerDown, true);
-			document.removeEventListener("keydown", handleKeyDown);
-		};
-	}, [playerOptionsOpen, playerOptionsId]);
+		return bindPopoverDismiss(playerOptionsRef.current, () => setPlayerOptionsOpen(false));
+	}, [playerOptionsOpen]);
 	return (
 		<div className={cls("fc-page fc-page--fill", styles.page)}>
 			<FlashcardHeader
@@ -557,6 +532,7 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 								onKeyDown={interaction.handleKeyDown}
 								playerOptionsOpen={playerOptionsOpen}
 								playerOptionsId={playerOptionsId}
+								playerOptionsRef={playerOptionsRef}
 								onTogglePlayerOptions={() => setPlayerOptionsOpen((open) => !open)}
 								onOpenShortcutHelp={() => setShortcutHelpOpen(true)}
 								onGenerateSubtitles={
@@ -623,10 +599,7 @@ export function AudioPracticeView(props: AudioPracticeViewProps): React.ReactNod
 							edit.expectedMaterial?.id === material?.id)
 					}
 					error={edit.failure ? audioFailureCopy(language, edit.failure).message : null}
-					onCancel={() => {
-						if (edit.failure) runtime.dismissMaterialOperationFailure();
-						editSession.cancel();
-					}}
+					onCancel={() => editSession.cancel()}
 					onField={(field, value) => editSession.setField(field, value)}
 					onText={(value) => editSession.setText(value)}
 					onReadTextFile={(path) => void editSession.readTextFile(path)}
@@ -982,6 +955,7 @@ export function PracticeSurface({
 	onKeyDown,
 	playerOptionsOpen = false,
 	playerOptionsId = "audio-practice-player-options",
+	playerOptionsRef,
 	onTogglePlayerOptions,
 	onOpenShortcutHelp,
 	onGenerateSubtitles,
@@ -994,6 +968,7 @@ export function PracticeSurface({
 	onKeyDown?: (event: React.KeyboardEvent<HTMLElement>) => void;
 	playerOptionsOpen?: boolean;
 	playerOptionsId?: string;
+	playerOptionsRef?: React.Ref<HTMLDivElement>;
 	onTogglePlayerOptions?: () => void;
 	onOpenShortcutHelp?: () => void;
 	onGenerateSubtitles?: () => void;
@@ -1058,11 +1033,12 @@ export function PracticeSurface({
 									tabIndex={isFocusTarget ? 0 : -1}
 									className={styles.cueSelect}
 									aria-current={active ? "true" : undefined}
-									onClick={() => {
+									onClick={(event) => {
+										const ownerWindow =
+											event?.currentTarget?.ownerDocument?.defaultView ??
+											(typeof window !== "undefined" ? window : null);
 										const sel =
-											typeof window !== "undefined"
-												? window.getSelection()?.toString().trim()
-												: "";
+											ownerWindow?.getSelection()?.toString().trim() ?? "";
 										if (sel) return;
 										runtime.selectCue(cue.id, true);
 									}}
@@ -1260,6 +1236,7 @@ export function PracticeSurface({
 				cues.length,
 				playerOptionsOpen,
 				playerOptionsId,
+				playerOptionsRef,
 				onTogglePlayerOptions,
 			)}
 		</section>
@@ -1303,6 +1280,7 @@ function renderPlayerDock(
 	cueCount: number,
 	optionsOpen: boolean,
 	optionsId: string,
+	optionsRef?: React.Ref<HTMLDivElement>,
 	onToggleOptions?: () => void,
 ): React.ReactNode {
 	const duration = snapshot.duration ?? 0;
@@ -1387,7 +1365,7 @@ function renderPlayerDock(
 						onClick={() => runtime.next()}
 					/>
 				</fieldset>
-				<div className={styles.playerOptions} data-expanded={optionsOpen}>
+				<div ref={optionsRef} className={styles.playerOptions} data-expanded={optionsOpen}>
 					{snapshot.playbackRate !== 1 && (
 						<button
 							type="button"
@@ -1500,6 +1478,32 @@ function renderPlayerDock(
 			</div>
 		</footer>
 	);
+}
+
+/**
+ * Attaches outside-click and Escape dismissal to the container's own `ownerDocument`
+ * so popovers work identically inside Obsidian desktop popout windows.
+ */
+export function bindPopoverDismiss(
+	container: Pick<HTMLElement, "contains" | "ownerDocument"> | null,
+	onDismiss: () => void,
+): () => void {
+	const ownerDoc =
+		container?.ownerDocument ?? (typeof document !== "undefined" ? document : null);
+	if (!ownerDoc) return () => {};
+	const handlePointerDown = (event: PointerEvent) => {
+		if (container?.contains(event.target as Node | null)) return;
+		onDismiss();
+	};
+	const handleKeyDown = (event: KeyboardEvent) => {
+		if (event.key === "Escape") onDismiss();
+	};
+	ownerDoc.addEventListener("pointerdown", handlePointerDown, true);
+	ownerDoc.addEventListener("keydown", handleKeyDown);
+	return () => {
+		ownerDoc.removeEventListener("pointerdown", handlePointerDown, true);
+		ownerDoc.removeEventListener("keydown", handleKeyDown);
+	};
 }
 
 function fileName(path: string): string {

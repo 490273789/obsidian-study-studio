@@ -29,7 +29,8 @@ export interface MaterialEditSessionSnapshot {
 }
 
 interface MaterialEditSessionOptions {
-	readonly runtime: Pick<AudioPracticeRuntime, "addMaterial" | "editMaterial">;
+	readonly runtime: Pick<AudioPracticeRuntime, "addMaterial" | "editMaterial"> &
+		Partial<Pick<AudioPracticeRuntime, "getSnapshot" | "dismissMaterialOperationFailure">>;
 	readonly files: Pick<AudioPracticeFiles, "readText">;
 	readonly catalog: AudioPracticeCatalog;
 }
@@ -73,6 +74,7 @@ export class MaterialEditSession {
 	private readonly unsubscribeCatalog: () => void;
 	private readToken = 0;
 	private attempt = 0;
+	private failedOperationId: number | null = null;
 	private disposed = false;
 
 	constructor(private readonly options: MaterialEditSessionOptions) {
@@ -188,6 +190,9 @@ export class MaterialEditSession {
 		const mode = current.mode;
 		const expected = current.expectedMaterial;
 		const input = this.inputFor(current.fields);
+		const previousOperationId =
+			this.options.runtime.getSnapshot?.().materialOperation.id ?? null;
+		this.failedOperationId = null;
 		this.publish({ busy: true, failure: null });
 		try {
 			if (mode === "edit") {
@@ -200,23 +205,34 @@ export class MaterialEditSession {
 			this.close();
 		} catch (error) {
 			if (this.disposed || attempt !== this.attempt) return;
+			const operation = this.options.runtime.getSnapshot?.().materialOperation;
+			this.failedOperationId =
+				operation && operation.status === "failed" && operation.id !== previousOperationId
+					? operation.id
+					: null;
 			this.publish({ busy: false, failure: toAudioFailure(error) });
 		}
 	}
 
 	cancel(): void {
 		if (this.disposed || this.snapshot.busy) return;
+		const ownedFailureId = this.snapshot.failure ? this.failedOperationId : null;
 		this.close();
+		if (ownedFailureId !== null) {
+			this.options.runtime.dismissMaterialOperationFailure?.(ownedFailureId);
+		}
 	}
 
 	dismissFailure(): void {
 		if (this.disposed || !this.snapshot.failure) return;
+		this.failedOperationId = null;
 		this.publish({ failure: null });
 	}
 
 	private close(): void {
 		this.readToken++;
 		this.attempt++;
+		this.failedOperationId = null;
 		this.publish({
 			open: false,
 			mode: null,

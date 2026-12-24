@@ -6,7 +6,7 @@ import { emptyAudioPracticeData } from "../../domain/repository";
 import type { SubtitleDraftSnapshot } from "../../domain/subtitleDraftEngine";
 import type { AudioMaterial } from "../../domain/types";
 import { audioPracticeStrings } from "../../strings/audioPractice";
-import { PracticeSurface as Surface } from "../AudioPracticeView";
+import { bindPopoverDismiss, PracticeSurface as Surface } from "../AudioPracticeView";
 import { PracticeViewInteraction } from "../practiceViewInteraction";
 import { DraftReviewBody } from "../ReviewDialog";
 
@@ -528,6 +528,130 @@ describe("subtitle draft review", () => {
 		expect(generateBtn).toBeDefined();
 		generateBtn!.props.onClick!();
 		expect(generateTriggered).toBe(true);
+		runtime.dispose();
+	});
+
+	it("binds popover dismissal to the container ownerDocument for popout windows", () => {
+		const listeners = new Map<string, Set<(event: unknown) => void>>();
+		const popoutDoc = {
+			addEventListener: vi.fn((type: string, fn: (event: unknown) => void) => {
+				const set = listeners.get(type) ?? new Set();
+				set.add(fn);
+				listeners.set(type, set);
+			}),
+			removeEventListener: vi.fn((type: string, fn: (event: unknown) => void) => {
+				listeners.get(type)?.delete(fn);
+			}),
+		} as unknown as Document;
+		const insideNode = {} as Node;
+		const outsideNode = {} as Node;
+		const container = {
+			ownerDocument: popoutDoc,
+			contains: (target: Node | null) => target === insideNode,
+		};
+		const onDismiss = vi.fn();
+
+		const cleanup = bindPopoverDismiss(container, onDismiss);
+		expect(popoutDoc.addEventListener).toHaveBeenCalledWith(
+			"pointerdown",
+			expect.any(Function),
+			true,
+		);
+		expect(popoutDoc.addEventListener).toHaveBeenCalledWith("keydown", expect.any(Function));
+
+		// Clicking inside the popout popover must not dismiss it.
+		for (const fn of listeners.get("pointerdown") ?? []) fn({ target: insideNode });
+		expect(onDismiss).not.toHaveBeenCalled();
+
+		// Clicking outside in the popout document dismisses it.
+		for (const fn of listeners.get("pointerdown") ?? []) fn({ target: outsideNode });
+		expect(onDismiss).toHaveBeenCalledTimes(1);
+
+		// Pressing Escape in the popout document dismisses it.
+		for (const fn of listeners.get("keydown") ?? []) fn({ key: "Escape" });
+		expect(onDismiss).toHaveBeenCalledTimes(2);
+
+		cleanup();
+		expect(listeners.get("pointerdown")?.size ?? 0).toBe(0);
+		expect(listeners.get("keydown")?.size ?? 0).toBe(0);
+	});
+
+	it("reads cue text selection from the clicked element ownerDocument defaultView", async () => {
+		const { runtime, t } = await setup();
+		const selectCue = vi.spyOn(runtime, "selectCue");
+		const surface = PracticeSurface({
+			runtime,
+			snapshot: runtime.getSnapshot(),
+			t,
+		});
+		const cueButton = elements(surface).find((el) =>
+			el.props.className?.includes("cueSelect"),
+		)!;
+		expect(cueButton).toBeDefined();
+
+		const popoutEvent = {
+			currentTarget: {
+				ownerDocument: {
+					defaultView: {
+						getSelection: () => ({ toString: () => "selected text" }),
+					},
+				},
+			},
+		};
+		(cueButton.props.onClick as unknown as (event: unknown) => void)(popoutEvent);
+		expect(selectCue).not.toHaveBeenCalled();
+
+		const emptySelectionEvent = {
+			currentTarget: {
+				ownerDocument: {
+					defaultView: {
+						getSelection: () => ({ toString: () => "   " }),
+					},
+				},
+			},
+		};
+		(cueButton.props.onClick as unknown as (event: unknown) => void)(emptySelectionEvent);
+		expect(selectCue).toHaveBeenCalledOnce();
+		runtime.dispose();
+	});
+
+	it("guards dismissMaterialOperationFailure by expectedId on real AudioPracticeRuntime", async () => {
+		let failSaves = true;
+		const runtime = new AudioPracticeRuntime({
+			repository: {
+				load: emptyAudioPracticeData,
+				save: async () => {
+					if (failSaves) throw new Error("disk error");
+				},
+				subscribeExternal: () => () => {},
+			},
+			files: {
+				exists: () => true,
+				stat: () => ({ size: 1024, mtime: 10 }),
+				mediaUrl: (path) => path,
+				readText: async () => "",
+				readBinary: async () => new ArrayBuffer(0),
+				writeSubtitle: async () => "generated.srt",
+			},
+		});
+		await expect(runtime.addMaterial({ title: "A", audioPath: "a.mp3" })).rejects.toThrow();
+		const firstId = runtime.getSnapshot().materialOperation.id;
+		expect(runtime.getSnapshot().materialOperation.status).toBe("failed");
+
+		await expect(runtime.addMaterial({ title: "B", audioPath: "b.mp3" })).rejects.toThrow();
+		const secondId = runtime.getSnapshot().materialOperation.id;
+		expect(secondId).toBeGreaterThan(firstId);
+
+		// Dismissing with an older operation id must leave the newer failure intact.
+		runtime.dismissMaterialOperationFailure(firstId);
+		expect(runtime.getSnapshot().materialOperation.status).toBe("failed");
+		expect(runtime.getSnapshot().materialOperation.failure).not.toBeNull();
+
+		// Dismissing with the matching id clears it.
+		runtime.dismissMaterialOperationFailure(secondId);
+		expect(runtime.getSnapshot().materialOperation.status).toBe("idle");
+		expect(runtime.getSnapshot().materialOperation.failure).toBeNull();
+		failSaves = false;
 		runtime.dispose();
 	});
 });

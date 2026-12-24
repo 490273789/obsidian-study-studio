@@ -207,7 +207,8 @@ function harness() {
 		addMaterial: vi.fn(() => operation("add", null)),
 		selectMaterial: vi.fn((id: string) => operation("select", id)),
 		removeMaterial: vi.fn((id: string) => operation("remove", id)),
-		dismissMaterialOperationFailure: vi.fn(() => {
+		dismissMaterialOperationFailure: vi.fn((expectedId?: number) => {
+			if (expectedId !== undefined && snapshot.materialOperation.id !== expectedId) return;
 			snapshot = {
 				...snapshot,
 				materialOperation: { ...snapshot.materialOperation, failure: null },
@@ -502,4 +503,30 @@ describe("listening material operations view", () => {
 			).toHaveLength(1);
 		},
 	);
+
+	it("preserves a newer failure from another pane when the first pane cancels its failed edit dialog", async () => {
+		const h = harness();
+		h.clickEdit();
+		dialog(h.view()).props.onSubmit!();
+		h.fail();
+		await flush();
+		const firstFailureId = h.runtime.getSnapshot().materialOperation.id;
+
+		// A second pane subsequently triggers a remove operation that fails with a newer operation id.
+		const otherRemove = elements(h.other()).find((element) =>
+			element.props["aria-label"]?.startsWith("Remove"),
+		);
+		otherRemove!.props.onClick!();
+		confirmDialog(h.other()).props.onConfirm!();
+		h.fail();
+		await flush();
+		expect(h.runtime.getSnapshot().materialOperation.id).toBeGreaterThan(firstFailureId);
+
+		// Cancelling the first pane's dialog dismisses only its own operation id, keeping pane 2's failure visible.
+		dialog(h.view()).props.onCancel!();
+		expect(h.runtime.dismissMaterialOperationFailure).toHaveBeenCalledWith(firstFailureId);
+		expect(h.runtime.getSnapshot().materialOperation.failure).not.toBeNull();
+		expect(elements(h.other()).filter((node) => node.props.role === "alert")).toHaveLength(1);
+		expect(elements(h.view()).filter((node) => node.props.role === "alert")).toHaveLength(1);
+	});
 });

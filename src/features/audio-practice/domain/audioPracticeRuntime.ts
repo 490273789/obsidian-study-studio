@@ -457,8 +457,9 @@ export class AudioPracticeRuntime {
 			throw error;
 		}
 	}
-	dismissMaterialOperationFailure(): void {
+	dismissMaterialOperationFailure(expectedId?: number): void {
 		if (this.materialOperation.status !== "failed") return;
+		if (expectedId !== undefined && this.materialOperation.id !== expectedId) return;
 		this.materialOperation = {
 			...this.materialOperation,
 			status: "idle",
